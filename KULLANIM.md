@@ -30,13 +30,15 @@ Herkeste oyunun ve modların aynı sürümü, ayrıca Nearlan'ın aynı sürüm�
 
 Yalnızca Minecraft Java içindir. Diğer oyunlarda bu bölüme girmen gerekmez, oda aynı şekilde çalışır.
 
-1. Ana ekranda **Minecraft için Modlar**'a gir, sürümünü seç, mod ara ve **Ekle** de. Gerekli yardımcı modlar da kurulur.
+1. Ana ekranda **Minecraft için Modlar**'a gir. Mod yükleyiciyi ve sürümünü seç, mod ara ve **Ekle** de. Yükleyici ve gerekli yardımcı modlar da kurulur.
 2. Odadayken **Listemi odayla paylaş** de. Arkadaşların **Bak ve eşitle** ile farkları görüp aynı modları kurar. Onaylamadan kimseye bir şey kurulmaz.
 3. Minecraft Launcher açıksa kapatıp aç, **Nearlan** profilini seç, oyna. Bilgisayarında olmayan Minecraft sürümünü launcher ilk açılışta indirir.
 
-- Modlar [Modrinth](https://modrinth.com)'ten gelir ve [Fabric](https://fabricmc.net) ile çalışır. Forge ve NeoForge modları desteklenmez.
-- **CurseForge:** Anahtarsız indirme izni vermediği için doğrudan bağlanamaz. Oradan indirdiğin Fabric modunu mod klasörüne koyup **Tanınanları listeye al** de. Modrinth'te de olan modlar listeye girer ve eşitlenir; olmayanların arkadaşlarına yalnızca adı gösterilir.
-- Başka bir launcher kullanıyorsan **Klasörü değiştir** ile onun Minecraft klasörünü göster ve sürüm listesinden `fabric-loader` ile başlayanı seç.
+- Modlar [Modrinth](https://modrinth.com)'ten gelir.
+- **Mod yükleyici** modları çalıştıran parçadır: Fabric, NeoForge ya da Forge. Bir mod yalnızca kendi yükleyicisiyle çalışır. Emin değilsen Fabric'te kal; aradığın mod orada yoksa diğerlerine bak. Odadaki herkeste aynısı olmalı, eşitleyince kendiliğinden olur.
+- Forge (Minecraft 1.16.1 ve sonrası) ve NeoForge (1.20.2 ve sonrası) ilk modla birlikte kurulur, 1-2 dakika sürebilir. Nearlan resmî kurulum programını indirir, doğrular ve arka planda çalıştırır. Bilgisayarında uygun Java yoksa o da iner (60 MB, bir kez).
+- **CurseForge:** Anahtarsız indirme izni vermediği için doğrudan bağlanamaz. Oradan indirdiğin modu (seçtiğin yükleyiciye uygun olmalı) mod klasörüne koyup **Tanınanları listeye al** de. Modrinth'te de olan modlar listeye girer ve eşitlenir; olmayanların arkadaşlarına yalnızca adı gösterilir.
+- Başka bir launcher kullanıyorsan **Klasörü değiştir** ile onun Minecraft klasörünü göster ve sürüm listesinden Nearlan'ın ekranda yazdığı sürümü seç.
 - Kendi koyduğun mod dosyaları silinmez ve değiştirilmez.
 - Eski dünyanı modlarla açmadan önce `saves` klasöründen kopyasını al.
 - Modlar bilgisayarında program gibi çalışır. Yalnızca güvendiğin kişilerin listesini eşitle.
@@ -89,6 +91,6 @@ Dünyalar ve yedekler `C:\Users\<adın>\Nearlan-Verileri` klasöründedir. Sunuc
 - Buluşmak için n0 şirketinin ücretsiz iroh sunucuları kullanılır. Doğrudan bağlantı kurulamazsa şifreli trafik de oradan geçer. IP adresini, zamanı ve veri miktarını görürler, içeriği göremezler. Hız sınırı vardır ve kesintisiz çalışma sözü yoktur.
 - Bağlantı türünü anlamak ve kendi internetini ölçmek için Google ve Cloudflare'in STUN sunucularına sorulur; IP adresini görürler.
 - Oyununu bulmak için, yalnızca sunucuyu açacak kişi seçildiğinde, port açmış programların listesine bakılır. Liste bilgisayarında kalır; odaya yalnızca açılan oyunun adı ve portları gider.
-- Mod ararken ve kurarken Modrinth ile Fabric'in sunucularına bağlanılır. Listeni paylaşırsan odaya modların kimlikleri, sürümün ve Modrinth'te bulunmayan mod dosyalarının adları gider.
+- Mod ararken ve kurarken Modrinth'in ve seçtiğin yükleyicinin (Fabric, NeoForge, Forge) sunucularına bağlanılır. Forge ve NeoForge kurulumu Mojang'ın sunucusundan oyun dosyası, gerekirse Adoptium'dan Java indirir. Listeni paylaşırsan odaya modların kimlikleri, sürümün ve Modrinth'te bulunmayan mod dosyalarının adları gider.
 - Odadakiler de birbirinin IP adresini görebilir.
 - Sonradan eklenen oyun tarifleri senin onayın olmadan çalışmaz. Tarif, internetten program indirip çalıştırabilir; yalnızca güvendiğin kişiden al.

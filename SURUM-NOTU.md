@@ -1,18 +1,18 @@
-**Yeni: Minecraft için Modlar.** Ana ekrandan mod ara, tek tıkla kur, odadaki arkadaşlarınla eşitle.
+**Yeni: Forge ve NeoForge desteği.** Minecraft için Modlar ekranında artık Fabric'in yanında NeoForge ve Forge da seçilebilir.
 
-- Modlar Modrinth'ten iner, Fabric kendiliğinden eklenir. Gerekli yardımcı modlar da kurulur.
-- Listeni odayla paylaşırsın; arkadaşların farkları görüp onaylarsa aynı modlar onlara da kurulur.
-- Bilgisayarda olmayan Minecraft sürümünü, kişinin kendi Minecraft Launcher'ı ilk açılışta indirir.
-- Kendi koyduğun mod dosyalarına dokunulmaz.
+- Yükleyici, ilk modla birlikte kendiliğinden kurulur (1-2 dakika). Gerekirse Java da iner.
+- Odada paylaşılan liste yükleyiciyi de içerir; eşitleyen arkadaşına aynısı kurulur.
+- Forge için Minecraft 1.16.1 ve sonrası, NeoForge için 1.20.2 ve sonrası.
+- Kurulum yarıda kalırsa Minecraft klasörün ve eski modların değişmez.
 
-Diğer oyunlar için bir şey değişmedi; oda eskisi gibi çalışır. v0.2 ve v0.2.1 ile aynı odaya girilebilir ama mod eşitlemek için herkes bu sürümde olmalı.
+Diğer oyunlar için bir şey değişmedi. v0.3 ile aynı odaya girilebilir ve Fabric listesi eşitlenebilir; Forge ya da NeoForge listesi için herkes bu sürümde olmalı.
 
-**Kurulum:** `Nearlan-beta-v0.3-windows.zip` dosyasını indir, tümünü ayıkla, **Nearlan.exe** dosyasını aç. Ayrıntılar [kullanım kılavuzunda](https://github.com/soulforcode/nearlan/blob/main/KULLANIM.md).
+**Kurulum:** `Nearlan-beta-v0.4-windows.zip` dosyasını indir, tümünü ayıkla, **Nearlan.exe** dosyasını aç. Ayrıntılar [kullanım kılavuzunda](https://github.com/soulforcode/nearlan/blob/main/KULLANIM.md).
 
 **Bilmen gerekenler**
 
-- Yalnızca Fabric modları desteklenir; Forge ve NeoForge desteklenmez. CurseForge anahtarsız indirme izni vermediği için doğrudan bağlanamaz.
-- Mod indirme ve eşitleme tek bilgisayarda iki uygulamayla denendi. Kurulan modlarla oyunun açılması henüz denenmedi.
+- Mod kurma ve eşitleme tek bilgisayarda iki uygulamayla denendi. Kurulan modlarla oyunun açılması henüz denenmedi.
+- Modlar Modrinth'ten gelir. CurseForge anahtarsız indirme izni vermediği için doğrudan bağlanamaz.
 - Eski dünyanı modlarla açmadan önce kopyasını al.
 - v0.2.1 ile iki ayrı evden Minecraft Java oynandı. Başka oyunlarla henüz denenmedi.
 - Sanal ağ kartı kurulamazsa bağlantı türünü **Basit** yap.
