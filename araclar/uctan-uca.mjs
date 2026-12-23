@@ -1,5 +1,5 @@
 // Uçtan uca deneme: gerçek uygulamanın ayrı örneklerini açar ve arayüz düğmelerine basar.
-// Kullanım: node araclar/uctan-uca.mjs [--exe=paket\AyniEv.exe] [--kipler=basit,basit] [--resim=klasor]
+// Kullanım: node araclar/uctan-uca.mjs [--exe=paket\Nearlan.exe] [--kipler=basit,basit] [--resim=klasor]
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -26,7 +26,7 @@ class App {
     await fs.mkdir(this.data, { recursive: true });
     // Hep aynı kopya: her yeni yol için Windows yeniden izin sorar ve kalıcı kural bırakır.
     const args = [...(exe.endsWith('electron.exe') ? [ROOT] : []), `--remote-debugging-port=${this.port}`];
-    const env = { ...process.env, AYNIEV_VERI: this.data, AYNIEV_AG: path.join(ROOT, 'vendor', 'easytier') };
+    const env = { ...process.env, NEARLAN_VERI: this.data, NEARLAN_AG: path.join(ROOT, 'vendor', 'easytier') };
     delete env.ELECTRON_RUN_AS_NODE;
     this.proc = spawn(exe, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     for (const s of [this.proc.stdout, this.proc.stderr]) s.on('data', (d) => { this.out += d; });
@@ -72,12 +72,14 @@ class App {
   type(k, v) { return this.js(`(()=>{const e=document.querySelector('[data-k="${k}"]');e.focus();e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}))})()`); }
   text() { return this.js('document.body.innerText'); }
   has(t, what = t, ms) { return this.until(`document.body.innerText.includes(${JSON.stringify(t)})`, what, ms); }
-  state() { return this.js("window.ayniev.yap('durum').then(r=>r.value)"); }
-  async shot(n) {
+  state() { return this.js("window.nearlan.yap('durum').then(r=>r.value)"); }
+  async shot(n, size) {
     if (!shots) return;
+    if (size) { await this.cdp('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false }); await sleep(900); }
     const r = await this.cdp('Page.captureScreenshot', { format: 'png' });
     await fs.mkdir(shots, { recursive: true });
     await fs.writeFile(path.join(shots, n + '.png'), Buffer.from(r.result.data, 'base64'));
+    if (size) await this.cdp('Emulation.clearDeviceMetricsOverride');
   }
 }
 
@@ -86,7 +88,7 @@ async function securityCheck(target) {
   const cliExe = path.join(ROOT, 'vendor', 'easytier', 'easytier-cli.exe');
   const rpcOf = (like) => ps(`(Get-CimInstance Win32_Process -Filter "Name='easytier-core.exe'" | Where-Object { $_.ExecutablePath -like '${like}' } | Select-Object -First 1).CommandLine`).match(/--rpc-portal 127\.0\.0\.1:(\d+)/)?.[1];
   const ip = target?.session.room.members.find((m) => m.id === target.session.self).ip;
-  const rpc = target && rpcOf('*AyniEv\\vendor*');
+  const rpc = target && rpcOf('*vendor\\easytier*');
   const cli = (port, ...a) => execFileSync(cliExe, ['-p', `127.0.0.1:${port}`, ...a], { encoding: 'utf8' });
   let hit = 0;
   // Bütün kartlarda dinleyen, bağlanana hemen selam veren örnek servis: engel yoksa kesin görünür.
@@ -146,12 +148,13 @@ try {
   await Promise.all(apps.map((x) => x.open()));
   log('pencereler açık');
   await a.shot('1-karsilama');
+  await a.shot('1b-karsilama-dar', [804, 560]);
   for (const x of apps) { await x.type('ad', x.name); await x.js(`document.querySelector('[data-k=kip-${x.mode}]').click()`); }
   await a.click('odaac');
   const code = await a.until("document.querySelector('[data-k=kopya]')?.textContent", 'oda kodu');
   check('oda açıldı', /^([0-9A-Z]{4}-){3}[0-9A-Z]{4}$/.test(code));
   if (a.mode === 'tam') log('>>> Yönetici izni penceresi açıldıysa EVET denmeli <<<');
-  await a.until("window.ayniev.yap('durum').then(r=>1)", 'ipc');
+  await a.until("window.nearlan.yap('durum').then(r=>1)", 'ipc');
   for (let i = 0; i < 400 && (await a.state()).session.net !== 'hazir'; i++) {
     if ((await a.state()).session.net === 'hata') throw new Error('sahip ağı: ' + a.out.slice(-1200));
     await sleep(300);
@@ -196,8 +199,8 @@ try {
   await b.js('scrollTo(0, 1e6)');
   await b.shot('6-gunluk-yedek');
   if (modes.includes('tam')) {
-    log('   kural:', ps("Get-NetFirewallRule -Group 'AyniEv (gecici)' | ForEach-Object { \"$($_.DisplayName): $($_.Action)\" }").replace(/\r?\n/g, ' | '));
-    log('   kart:', ps("Get-NetIPAddress -InterfaceAlias AyniEv -AddressFamily IPv4 | ForEach-Object { \"$($_.IPAddress) $((Get-NetAdapter AyniEv).InterfaceDescription)\" }"));
+    log('   kural:', ps("Get-NetFirewallRule -Group 'Nearlan (gecici)' | ForEach-Object { \"$($_.DisplayName): $($_.Action)\" }").replace(/\r?\n/g, ' | '));
+    log('   kart:', ps("Get-NetIPAddress -InterfaceAlias Nearlan -AddressFamily IPv4 | ForEach-Object { \"$($_.IPAddress) $((Get-NetAdapter Nearlan).InterfaceDescription)\" }"));
   }
   if (sb.session.mode === 'tam') await securityCheck(sb);
   if (process.argv.includes('--cokme-sunucu')) {
@@ -218,6 +221,37 @@ try {
     await b.has('Sunucuyu aç', 'sunucu durdu');
     check('sunucu uzaktan durduruldu', (await b.state()).localServer.status === 'kapali');
     check('kapanış yedeği', (await fs.readdir(path.join(b.data, 'yedekler/test-sunucusu'))).some((n) => n.includes('_kapanis')));
+    // Kendi sunucum: oyuncunun kendi açtığı sunucunun yalnız yazdığı portu odaya açılır.
+    const mine = net.createServer((s) => { s.on('error', () => {}); s.end('benim dunyam'); }), other = net.createServer((s) => { s.on('error', () => {}); s.end('sizinti'); });
+    // İki uygulama aynı bilgisayarda: sunucu 127.0.0.1'i tutmazsa yönlendirme aynı porta kurulur ve bağlantı kendine döner.
+    for (const s of [mine, other]) await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    const read = (host, port) => new Promise((res) => { let d = ''; const s = net.connect(port, host); s.on('data', (x) => { d += x; }); s.on('error', () => {}); s.on('close', () => res(d)); setTimeout(() => s.destroy(), 4000); });
+    await a.click('oyun-kendi-sunucum');
+    await b.until("document.querySelector('[data-k=port]')", 'port alanı');
+    await b.type('port', '3389');
+    await b.click('sac');
+    await b.has('kendi servislerine ait');
+    check('uzak masaüstü portu reddedildi', true);
+    await b.type('port', String(mine.address().port));
+    await b.shot('9-kendi');
+    await b.click('sac');
+    await a.has('Bu bilgisayardan sunucuya ulaşılıyor', 'kendi sunucuya ulaşma');
+    await a.shot('10-kendi-bagli');
+    await a.shot('10b-dar', [804, 560]);
+    const [host, port] = (await a.state()).session.connect.address.split(':');
+    check('kendi sunucuya sanal ağdan bağlandı', (await read(host, port)) === 'benim dunyam', `${host}:${port}`);
+    if (a.mode === 'basit') {
+      const rpc = ps(`(Get-CimInstance Win32_Process -Filter "Name='easytier-core.exe'" | Where-Object { $_.CommandLine -like '*e2e-${a.port}*' } | Select-Object -First 1).CommandLine`).match(/--rpc-portal 127\.0\.0\.1:(\d+)/)?.[1];
+      const ip = (await b.state()).session.room.members.find((m) => m.name === b.name).ip;
+      const via = async (p, l) => { execFileSync(path.join(ROOT, 'vendor/easytier/easytier-cli.exe'), ['-p', `127.0.0.1:${rpc}`, 'port-forward', 'add', 'tcp', `127.0.0.1:${l}`, `${ip}:${p}`]); await sleep(200); return read('127.0.0.1', l); };
+      check('aynı yolla açık porta ulaşılıyor', (await via(mine.address().port, 42201)) === 'benim dunyam');
+      check('aynı bilgisayardaki başka port kapalı', (await via(other.address().port, 42202)) === '');
+    }
+    await b.click('dur');
+    await b.click('onay-evet');
+    await a.until("document.querySelector('[data-k=oyun-kendi-sunucum]')?.disabled===false", 'port kapandı');
+    check('port kapandı, oyuncunun sunucusu açık kaldı', !(await a.state()).session.connect && mine.listening);
+    for (const s of [mine, other]) s.close();
     await a.click('ayril');
     await a.click('onay-evet');
     await a.until("document.querySelector('[data-k=odaac]')", 'oda kapandı');
@@ -233,17 +267,17 @@ try {
     const after = new Set(ps(RULES).split(/\r?\n/));
     const added = [...after].filter((r) => !rulesBefore.has(r)), gone = [...rulesBefore].filter((r) => !after.has(r));
     check('Windows kuralları başlangıçtakiyle aynı', !added.length && !gone.length, `eklenen: ${added.join(' ; ') || 'yok'} / eksilen: ${gone.join(' ; ') || 'yok'}`);
-    check('yönetici klasörü silindi', !(await fs.stat(path.join(process.env.ProgramData, 'AyniEv')).catch(() => null)));
+    check('yönetici klasörü silindi', !(await fs.stat(path.join(process.env.ProgramData, 'Nearlan')).catch(() => null)));
   }
   const base = apps.map((x) => x.data).filter(Boolean);
-  const left = ps(`(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.Name -ne 'powershell.exe' -and (${base.map((d) => `$_.ExecutablePath.StartsWith('${d}')`).join(' -or ') || '$false'} -or $_.ExecutablePath -like '*ProgramData\\AyniEv*' -or $_.ExecutablePath -like '*AyniEv\\vendor*' -or $_.CommandLine -like '*test-server.cjs*') } | Measure-Object).Count`);
+  const left = ps(`(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.Name -ne 'powershell.exe' -and (${base.map((d) => `$_.ExecutablePath.StartsWith('${d}')`).join(' -or ') || '$false'} -or $_.ExecutablePath -like '*ProgramData\\Nearlan*' -or $_.ExecutablePath -like '*vendor\\easytier*' -or $_.CommandLine -like '*test-server.cjs*') } | Measure-Object).Count`);
   check('süreç kalmadı', left === '0', left);
-  check('kart kalmadı', ps('(Get-NetAdapter -IncludeHidden | Where-Object Name -eq AyniEv | Measure-Object).Count') === '0');
-  check('güvenlik duvarı kuralı kalmadı', ps("(Get-NetFirewallRule | Where-Object { $_.Group -eq 'AyniEv (gecici)' -or $_.DisplayName -like 'EasyTier AyniEv*' } | Measure-Object).Count") === '0');
+  check('kart kalmadı', ps('(Get-NetAdapter -IncludeHidden | Where-Object Name -eq Nearlan | Measure-Object).Count') === '0');
+  check('güvenlik duvarı kuralı kalmadı', ps("(Get-NetFirewallRule | Where-Object { $_.Group -eq 'Nearlan (gecici)' -or $_.DisplayName -like 'EasyTier Nearlan*' } | Measure-Object).Count") === '0');
   const secrets = async () => (await Promise.all(base.map((d) => fs.readdir(path.join(d, 'gecici')).catch(() => [])))).flat().length;
   if (process.argv.some((x) => x.startsWith('--cokme')) && await secrets()) {
-    const env = { ...process.env, AYNIEV_AG: path.join(ROOT, 'vendor', 'easytier') };
-    const again = base.map((d) => spawn(exe, exe.endsWith('electron.exe') ? [ROOT] : [], { env: { ...env, AYNIEV_VERI: d }, stdio: 'ignore' }));
+    const env = { ...process.env, NEARLAN_AG: path.join(ROOT, 'vendor', 'easytier') };
+    const again = base.map((d) => spawn(exe, exe.endsWith('electron.exe') ? [ROOT] : [], { env: { ...env, NEARLAN_VERI: d }, stdio: 'ignore' }));
     await sleep(3000);
     for (const c of again) c.kill();
     await sleep(700);

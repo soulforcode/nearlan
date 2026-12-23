@@ -9,7 +9,7 @@ import { HostBridge, ClientBridge, describePath } from '../src/core/bridge.js';
 import { SimpleNetwork, freeUdpPort } from '../src/core/easytier.js';
 
 const binDir = path.resolve('vendor/easytier');
-const workDir = path.join(os.tmpdir(), 'ayniev-deneme');
+const workDir = path.join(os.tmpdir(), 'nearlan-deneme');
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

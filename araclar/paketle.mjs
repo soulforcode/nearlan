@@ -1,4 +1,4 @@
-// Taşınabilir paketi üretir: paket/AyniEv-win32-x64/ ve paket/AyniEv-<sürüm>-windows.zip
+// Taşınabilir paketi üretir: paket/Nearlan-win32-x64/ ve paket/Nearlan-<sürüm>-windows.zip
 import { packager } from '@electron/packager';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -14,10 +14,10 @@ const zipFile = (await fs.readdir(cache, { recursive: true }).catch(() => [])).f
 
 const [dir] = await packager({
   dir: ROOT, out, overwrite: true, platform: 'win32', arch: 'x64', asar: false, prune: true, quiet: true,
-  name: 'AyniEv', executableName: 'AyniEv', icon: path.join(ROOT, 'src/ui/simge.ico'),
+  name: 'Nearlan', executableName: 'Nearlan', icon: path.join(ROOT, 'src/ui/simge.ico'),
   electronVersion: pkg.devDependencies.electron.replace(/^\D+/, ''),
   ...(zipFile ? { electronZipDir: path.dirname(path.join(cache, zipFile)) } : {}),
-  win32metadata: { ProductName: 'AynıEv', FileDescription: 'AynıEv', CompanyName: 'AynıEv' },
+  win32metadata: { ProductName: 'Nearlan', FileDescription: 'Nearlan', CompanyName: 'Nearlan' },
   // Yalnızca burada izin verilenler pakete girer. (packager yolları "/" ile başlatır; kök için boş gelir.)
   ignore: (f) => f !== '' && !(
     f === '/package.json' || /^\/(src|tarifler)($|\/)/.test(f) || f === '/node_modules' || f === '/node_modules/@number0'
@@ -34,7 +34,7 @@ if (leak.length) throw new Error('pakette olmaması gereken dosya: ' + leak);
 const extra = (await fs.readdir(appDir)).filter((f) => !['src', 'tarifler', 'node_modules', 'package.json'].includes(f));
 if (extra.length) throw new Error('pakette beklenmeyen: ' + extra);
 
-const zip = path.join(out, `AyniEv-beta-v0.1-windows.zip`);
+const zip = path.join(out, `Nearlan-beta-v0.1-windows.zip`);
 await fs.rm(zip, { force: true });
 execFileSync(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-a', '-c', '-f', zip, '-C', out, path.basename(dir)]);
 const buf = await fs.readFile(zip);

@@ -7,7 +7,7 @@ import { deriveRoom, generateCode } from '../src/core/code.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const dev = process.argv.includes('--gelistirme');
-const exe = path.join(ROOT, dev ? 'node_modules/electron/dist/electron.exe' : 'paket/AyniEv-win32-x64/AyniEv.exe');
+const exe = path.join(ROOT, dev ? 'node_modules/electron/dist/electron.exe' : 'paket/Nearlan-win32-x64/Nearlan.exe');
 const n = new FullNetwork({ binDir: path.join(ROOT, 'vendor/easytier'), launch: { exe, args: dev ? [ROOT] : [] } });
 const t = Date.now(), log = (...a) => console.log(((Date.now() - t) / 1000).toFixed(1), ...a);
 n.elevate = async (args) => {
