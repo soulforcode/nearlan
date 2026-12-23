@@ -36,7 +36,10 @@ function start() {
   const settingsFile = path.join(dataDir, 'ayarlar.json');
   const servers = new ServerManager({ dataDir, builtinServer: path.join(APP_DIR, 'src', 'core', 'test-server.cjs') });
 
-  const mods = new ModManager({ dataDir, defaultDir: process.env.NEARLAN_MC || path.join(app.getPath('appData'), '.minecraft') });
+  const mods = new ModManager({ dataDir, defaultDir: process.env.NEARLAN_MC || path.join(app.getPath('appData'), '.minecraft'),
+    // Minecraft Launcher'ın kendi Java'sı; bulunmazsa Forge ve NeoForge kurulumu için resmî Java iner.
+    javaRoots: [path.join(process.env.LOCALAPPDATA ?? '', 'Packages', 'Microsoft.4297127D64EC6_8wekyb3d8bbwe', 'LocalCache', 'Local', 'runtime'), path.join(app.getPath('appData'), '.minecraft', 'runtime'), path.join(process.env['ProgramFiles(x86)'] ?? '', 'Minecraft Launcher', 'runtime')],
+  });
 
   const logFile = path.join(dataDir, 'uygulama.log');
   const note = (l) => {
@@ -161,8 +164,9 @@ function start() {
     TARIF_ONAYSIZ: 'Bu tarifi önce onaylaman gerekiyor.', ONAY_GEREKLI: 'Önce oyunun koşullarını kabul etmelisin.',
     GECERSIZ_PORT: 'Port 1024 ile 65535 arasında bir sayı olmalı.', YASAK_PORT: 'Bu port bilgisayarının kendi servislerine ait, güvenlik için açılamaz.',
     MOD_BAGLANTI: 'Mod sitesine ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', MOD_YOGUN: 'Mod sitesi şu an çok yoğun. Bir dakika sonra yeniden dene.',
-    MOD_SURUM_YOK: 'Bu modun seçili Minecraft sürümü için Fabric dosyası yok.', MOD_BOZUK: 'Bu modun dosya bilgisi güvenli görünmüyor, kurulmadı.', MOD_COK: 'Mod sayısı sınırı aşıldı.',
-    MOD_LISTE_BOZUK: 'Odadaki mod listesi doğrulanamadı, hiçbir şey kurulmadı.', FABRIC_YOK: 'Bu Minecraft sürümü için Fabric bulunamadı.',
+    MOD_SURUM_YOK: 'Bu modun seçili Minecraft sürümü ve yükleyici için dosyası yok.', MOD_BOZUK: 'Bu modun dosya bilgisi güvenli görünmüyor, kurulmadı.', MOD_COK: 'Mod sayısı sınırı aşıldı.',
+    MOD_LISTE_BOZUK: 'Odadaki mod listesi doğrulanamadı, hiçbir şey kurulmadı.', FABRIC_YOK: 'Bu Minecraft sürümü için Fabric bulunamadı.', YUKLEYICI_YOK: 'Bu Minecraft sürümü için seçtiğin mod yükleyici bulunamadı.',
+    YUKLEYICI_KURULAMADI: 'Mod yükleyici kurulamadı, Minecraft klasörün değişmedi. İnternetini ve boş disk alanını kontrol edip yeniden dene.', JAVA_YOK: 'Kurulum için gereken Java indirilemedi. Minecraft Launcher\'ı bir kez açıp oyunu başlat, sonra yeniden dene.',
     MC_YOK: 'Bu klasörde Minecraft bulunamadı. Minecraft\'ı bir kez açıp kapat ya da doğru klasörü seç.', MC_ACIK: 'Minecraft açık olduğu için eski modlar silinemedi. Oyunu kapatıp yeniden dene.',
     HASH_UYUSMADI: 'İndirilen dosya doğrulanamadı, kurulmadı.', INDIRME_BAGLANTI: 'İndirme yarıda kaldı. İnternet bağlantını kontrol edip yeniden dene.',
     KAYIT_YOK: 'Henüz yedeklenecek bir kayıt yok.', YEDEK_YOK: 'Bu yedek bulunamadı.', IPTAL: null,
@@ -218,7 +222,7 @@ function start() {
     modAra: (o) => mods.search(o?.query, o?.offset),
     modEkle: (id) => mods.add(id),
     modSil: (id) => mods.remove(id),
-    modSurum: (o) => mods.setVersion(o?.mc, { force: o?.force === true }),
+    modSurum: (o) => mods.setVersion(o?.mc, { type: o?.type, force: o?.force === true }),
     modTara: () => mods.adopt(),
     modKlasor: async () => {
       await mods.scan();
@@ -239,6 +243,7 @@ function start() {
       const list = mods.share();
       if (!list) throw new Error('Önce en az bir mod ekle.');
       if (a.room && !('mods' in a.room)) throw new Error('Oda sahibinin Nearlan sürümü eski. Mod paylaşmak için onun da yeni sürüme geçmesi gerekiyor.');
+      if (mods.state.type !== 'fabric' && a.room && !a.room.modLoaders) throw new Error('Oda sahibinin Nearlan sürümü eski. Forge ve NeoForge listesi paylaşmak için onun da son sürüme geçmesi gerekiyor.');
       a.reportMods();
       return a.shareMods(list);
     },
@@ -254,7 +259,7 @@ function start() {
   ipcMain.handle('yap', async (e, name, arg) => {
     if (e.senderFrame !== win?.webContents.mainFrame || !Object.hasOwn(actions, name)) return { error: 'Geçersiz istek.' };
     try { return { value: await actions[name](arg) }; } catch (err) {
-      note(`${name}: ${err.message}`);
+      note(`${name}: ${err.message}${err.tail ? `\n${err.tail}` : ''}`);
       if (err.message in FRIENDLY) return { error: FRIENDLY[err.message] };
       if (name === 'sunucuAc') return { error: null }; // ayrıntı zaten sunucu durumunda görünür
       if (name === 'hazir') return { error: null };
@@ -297,6 +302,7 @@ function start() {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.on('window-all-closed', () => app.quit());
   // Windows kapanırken de dünyayı kaydetmeye çalış.
+  app.on('will-quit', () => mods.installer.stop()); // yarım kalan kurulum arkada çalışmasın
   app.on('session-end', () => { servers.stop().catch(() => {}); });
 
   app.whenReady().then(async () => {
