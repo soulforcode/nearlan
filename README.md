@@ -1,0 +1,29 @@
+# AynıEv
+
+Arkadaşlarla aynı evdeymiş gibi yerel ağda oynamak için Windows uygulaması. Bir kişi oda açar, diğerleri kodla katılır. Uygulama bağlantıları ölçer, sunucuyu kimin açmasının iyi olacağını sıralar ve herkesi şifreli bir sanal ağda buluşturur. Modem ayarı gerekmez.
+
+**Beta.** Şimdilik gerçek oyun yok; akışı denemek için bir test sunucusu var. Farklı evlerdeki bilgisayarlarla henüz denenmedi.
+
+- [Kullanım](KULLANIM.md)
+- [Yeni oyun ekleme](tarifler/TARIF-YAZMA.md)
+- [Kullanılan yazılımlar ve lisansları](LISANSLAR.md)
+
+## Nasıl çalışır?
+
+- **Buluşma ve aktarma:** [iroh](https://github.com/n0-computer/iroh). Doğrudan bağlantı kurulamazsa şifreli trafik n0'ın ücretsiz, hız sınırlı aktarıcılarından geçer.
+- **Sanal ağ:** [EasyTier](https://github.com/EasyTier/EasyTier). Pakette yoktur; ilk açılışta resmî sürümü iner ve SHA-256 ile doğrulanır.
+- **Erişim:** Sanal ağda yalnızca seçilen oyunun portları açıktır.
+- **Tarifler:** Oyunlar denetlenen JSON dosyalarıyla eklenir; tarif yalnızca kendi indirdiği ve özeti tutan programı başlatabilir.
+
+## Geliştirme
+
+Node.js 22 ya da üstü gerekir.
+
+```powershell
+npm install
+npm start
+npm test
+node araclar/paketle.mjs
+```
+
+`araclar/ag-denemesi.mjs` ve `araclar/uctan-uca.mjs` gerçek ağla dener; EasyTier dosyalarını `vendor/easytier` klasöründe bekler.
