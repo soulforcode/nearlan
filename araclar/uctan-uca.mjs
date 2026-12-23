@@ -1,5 +1,5 @@
 // Uçtan uca deneme: gerçek uygulamanın ayrı örneklerini açar ve arayüz düğmelerine basar.
-// Kullanım: node araclar/uctan-uca.mjs [--exe=paket\Nearlan.exe] [--kipler=basit,basit] [--resim=klasor] [--modlar: yalnız mod eşitleme] [--gizli: pencereler görünmez]
+// Kullanım: node araclar/uctan-uca.mjs [--exe=paket\Nearlan.exe] [--kipler=basit,basit] [--resim=klasor] [--modlar[=forge|neoforge]: yalnız mod eşitleme] [--gizli: pencereler görünmez]
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -10,7 +10,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const exe = path.resolve(ROOT, arg('exe', 'node_modules/electron/dist/electron.exe'));
 const modes = arg('kipler', 'basit,basit').split(',');
 const shots = arg('resim', null);
-const onlyMods = process.argv.includes('--modlar'), hidden = onlyMods || process.argv.includes('--gizli');
+const onlyMods = process.argv.some((x) => x.startsWith('--modlar')), modType = process.argv.find((x) => x.startsWith('--modlar='))?.slice(9) ?? 'fabric', hidden = onlyMods || process.argv.includes('--gizli');
 const names = ['Defne', 'Deniz', 'Ece', 'Kaan'];
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
@@ -151,17 +151,22 @@ async function modScenario() {
     await sleep(2500);
     const id = await x.until("document.querySelector('.modsonuc:not(.bekliyor) [data-k^=ekle-]')?.dataset.k", q);
     await x.click(id);
-    await x.has('Kurulu', q + ' kuruldu', 60000);
+    await x.has('Kurulu', q + ' kuruldu', 150000);
   };
   await a.click('modlar');
   await a.until("document.querySelectorAll('.modsonuc li').length > 5", 'mod listesi');
   check('modlar listelendi', true, (await a.state()).mods.mc);
-  await add(a, 'lithium');
-  await add(a, 'xaero minimap');
+  if (modType !== 'fabric') {
+    await a.until(`(() => { const s = document.querySelector('[data-k=modtur]'); if (!s || s.disabled) return false; s.value = '${modType}'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`, 'yükleyici seçimi');
+    await a.has(`(Modrinth, ${modType === 'forge' ? 'Forge' : 'NeoForge'}`, 'yükleyici seçildi');
+    await sleep(1500);
+  } else await add(a, 'lithium');
+  await add(a, modType === 'neoforge' ? 'jei' : 'xaero minimap'); // her mod her yükleyicide yok
   await a.shot('m1-modlar');
-  check('mod dosyaları indi', (await jars(a)).length >= 2, (await jars(a)).join(', '));
+  check('mod dosyaları indi', (await jars(a)).length >= (modType === 'fabric' ? 2 : 1), (await jars(a)).join(', '));
   const prof = JSON.parse(await fs.readFile(path.join(a.mc, 'launcher_profiles.json'), 'utf8')).profiles;
-  check('Fabric profili eklendi, diğeri duruyor', prof.benim?.name === 'Benim' && /^fabric-loader-/.test(prof.nearlan?.lastVersionId), prof.nearlan?.lastVersionId);
+  const id = prof.nearlan?.lastVersionId;
+  check(`${modType} profili eklendi, diğeri duruyor`, prof.benim?.name === 'Benim' && Object.keys(prof).length === 2 && { fabric: /^fabric-loader-/, forge: /-forge-/, neoforge: /^neoforge-/ }[modType].test(id), id);
   await a.click('modpaylas');
   await b.has('Minecraft modlarını paylaştı', 'paylaşım haberi');
   await b.shot('m2-haber');
@@ -171,9 +176,10 @@ async function modScenario() {
   check('onaydan önce kurulmadı', !(await jars(b)).length);
   await b.shot('m3-farklar');
   await b.click('modesitle');
-  await b.has('Odadaki herkesin modları aynı', 'eşitlendi', 60000);
+  await b.has('Odadaki herkesin modları aynı', 'eşitlendi', 150000);
   await a.has('Odadaki herkesin modları aynı', 'paylaşan görüyor');
   check('iki klasör aynı', (await jars(a)).join() === (await jars(b)).join());
+  check('eşitleyende de yükleyici var', JSON.parse(await fs.readFile(path.join(b.mc, 'versions', id, `${id}.json`), 'utf8')).id === id);
   await a.click('modgeri');
   await a.click('ayril');
   await a.click('onay-evet');
