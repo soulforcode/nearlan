@@ -11,6 +11,8 @@ import { cleanName } from '../core/room-host.js';
 import { describeRecipe, loadRecipes, resolveOptions } from '../core/recipes.js';
 import { ENGINE, engineReady, ensureEngine } from '../core/engine.js';
 import { OWN_ID, describeOwn } from '../core/own-server.js';
+import { ModManager } from '../core/mods.js';
+import { shareKey } from '../core/mod-list.js';
 import { FullNetwork } from './full-network.js';
 import { runHelper } from './yardimci.js';
 
@@ -33,6 +35,8 @@ function start() {
   const recipeDir = path.join(dataDir, 'tarifler');
   const settingsFile = path.join(dataDir, 'ayarlar.json');
   const servers = new ServerManager({ dataDir, builtinServer: path.join(APP_DIR, 'src', 'core', 'test-server.cjs') });
+
+  const mods = new ModManager({ dataDir, defaultDir: process.env.NEARLAN_MC || path.join(app.getPath('appData'), '.minecraft') });
 
   const logFile = path.join(dataDir, 'uygulama.log');
   const note = (l) => {
@@ -59,6 +63,7 @@ function start() {
         room: a?.room ?? null, connect: a?.connect ?? null, isHost: Boolean(a?.isHost),
         found: a?.found ?? [], watching: a?.watching ?? null,
       },
+      mods: mods.view(),
       localServer: { status: servers.status, log: servers.log.slice(-300) },
     };
   }
@@ -66,6 +71,17 @@ function start() {
   const push = () => { pushTimer ??= setTimeout(() => { pushTimer = null; if (win && !win.isDestroyed()) win.webContents.send('durum', view()); }, 40); };
   servers.on('log', push);
   servers.on('status', push);
+  let modKey = null;
+  mods.on('change', () => {
+    push();
+    const a = session?.agent, key = mods.key();
+    if (mods.busy || key === modKey) return;
+    // Listeyi paylaşan kişi modlarını değiştirirse odadaki liste de yenilenir.
+    const sharing = a?.room?.mods && a.room.mods.by === a.self?.id && a.room.mods.key === modKey;
+    modKey = key;
+    a?.reportMods();
+    if (sharing) a.shareMods(mods.share());
+  });
 
   const saveSettings = async () => {
     await fs.mkdir(dataDir, { recursive: true });
@@ -111,7 +127,7 @@ function start() {
       if (!(await engineReady(engineDir))) await prepareEngine();
       const s = new Session({
         name: settings.name, mode: settings.mode, servers, createNetwork, describePath, relayUrls: settings.relayUrls,
-        getRecipes: () => recipes,
+        getRecipes: () => recipes, modKey: () => mods.key(),
         createBridge: (kind, o) => (kind === 'host' ? new HostBridge(o) : new ClientBridge(o)),
       });
       s.on('state', push);
@@ -144,6 +160,11 @@ function start() {
     SEN_SECILMEDIN: 'Sunucuyu açması için sen seçilmedin.', TARIF_YOK: 'Bu oyunun tarifi sende yok ya da farklı. Oda sahibinden aynı tarif dosyasını iste.',
     TARIF_ONAYSIZ: 'Bu tarifi önce onaylaman gerekiyor.', ONAY_GEREKLI: 'Önce oyunun koşullarını kabul etmelisin.',
     GECERSIZ_PORT: 'Port 1024 ile 65535 arasında bir sayı olmalı.', YASAK_PORT: 'Bu port bilgisayarının kendi servislerine ait, güvenlik için açılamaz.',
+    MOD_BAGLANTI: 'Mod sitesine ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', MOD_YOGUN: 'Mod sitesi şu an çok yoğun. Bir dakika sonra yeniden dene.',
+    MOD_SURUM_YOK: 'Bu modun seçili Minecraft sürümü için Fabric dosyası yok.', MOD_BOZUK: 'Bu modun dosya bilgisi güvenli görünmüyor, kurulmadı.', MOD_COK: 'Mod sayısı sınırı aşıldı.',
+    MOD_LISTE_BOZUK: 'Odadaki mod listesi doğrulanamadı, hiçbir şey kurulmadı.', FABRIC_YOK: 'Bu Minecraft sürümü için Fabric bulunamadı.',
+    MC_YOK: 'Bu klasörde Minecraft bulunamadı. Minecraft\'ı bir kez açıp kapat ya da doğru klasörü seç.', MC_ACIK: 'Minecraft açık olduğu için eski modlar silinemedi. Oyunu kapatıp yeniden dene.',
+    HASH_UYUSMADI: 'İndirilen dosya doğrulanamadı, kurulmadı.', INDIRME_BAGLANTI: 'İndirme yarıda kaldı. İnternet bağlantını kontrol edip yeniden dene.',
     KAYIT_YOK: 'Henüz yedeklenecek bir kayıt yok.', YEDEK_YOK: 'Bu yedek bulunamadı.', IPTAL: null,
   };
   const actions = {
@@ -193,6 +214,41 @@ function start() {
       await fs.mkdir(dir, { recursive: true });
       await shell.openPath(dir);
     },
+    modAc: () => mods.open(),
+    modAra: (o) => mods.search(o?.query, o?.offset),
+    modEkle: (id) => mods.add(id),
+    modSil: (id) => mods.remove(id),
+    modSurum: (o) => mods.setVersion(o?.mc, { force: o?.force === true }),
+    modTara: () => mods.adopt(),
+    modKlasor: async () => {
+      await mods.scan();
+      if (!mods.info.found) throw new Error('MC_YOK');
+      await fs.mkdir(mods.modsDir, { recursive: true });
+      await shell.openPath(mods.modsDir);
+    },
+    modKlasorSec: async () => {
+      const r = await dialog.showOpenDialog(win, { title: 'Minecraft klasörünü seç', defaultPath: mods.dir, properties: ['openDirectory', 'showHiddenFiles'] });
+      if (!r.canceled && r.filePaths[0]) { await mods.setDir(r.filePaths[0]); await mods.open(); }
+    },
+    modSite: (o) => shell.openExternal(o?.site === 'curseforge'
+      ? `https://www.curseforge.com/minecraft/search?${new URLSearchParams({ class: 'mc-mods', search: String(o.query ?? '').slice(0, 80) })}`
+      : `https://modrinth.com/mod/${encodeURIComponent(String(o?.id).slice(0, 40))}`),
+    modPaylas: (on) => {
+      const a = need().agent;
+      if (on === false) return a.shareMods(null);
+      const list = mods.share();
+      if (!list) throw new Error('Önce en az bir mod ekle.');
+      if (a.room && !('mods' in a.room)) throw new Error('Oda sahibinin Nearlan sürümü eski. Mod paylaşmak için onun da yeni sürüme geçmesi gerekiyor.');
+      a.reportMods();
+      return a.shareMods(list);
+    },
+    modOnizle: () => { const l = need().agent.room?.mods; if (!l) throw new Error('Odada paylaşılan mod listesi yok.'); return mods.preview(l); },
+    modEsitle: (key) => {
+      const l = need().agent.room?.mods;
+      // Yalnızca ekranda gösterilip onaylanan liste kurulur; bu arada değiştiyse yeniden sorulur.
+      if (!l || shareKey(l) !== key) throw new Error('Odadaki liste değişti. Yeniden bakıp onayla.');
+      return mods.sync(l);
+    },
     bildirimKapat: () => { notice = null; push(); },
   };
   ipcMain.handle('yap', async (e, name, arg) => {
@@ -216,7 +272,7 @@ function start() {
     win.removeMenu();
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
-    win.once('ready-to-show', () => win.show());
+    win.once('ready-to-show', () => { if (!process.env.NEARLAN_GIZLI) win.show(); });
     win.on('close', async (e) => {
       if (quitting || !session) return;
       e.preventDefault();
@@ -251,6 +307,8 @@ function start() {
     await fs.rm(path.join(dataDir, 'gecici'), { recursive: true, force: true }); // çökmeden kalan ayar dosyası
     await fs.rm(logFile, { force: true }).catch(() => {}); // yalnızca son açılışın günlüğü tutulur
     await reloadRecipes();
+    await mods.load().catch((e) => note(`modlar: ${e.message}`));
+    modKey = mods.key();
     await createWindow();
     engine.ready = await engineReady(engineDir);
     push();
