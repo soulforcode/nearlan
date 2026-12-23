@@ -1,8 +1,8 @@
-# AynıEv
+# Nearlan
 
 Arkadaşlarla aynı evdeymiş gibi yerel ağda oynamak için Windows uygulaması. Bir kişi oda açar, diğerleri kodla katılır. Uygulama bağlantıları ölçer, sunucuyu kimin açmasının iyi olacağını sıralar ve herkesi şifreli bir sanal ağda buluşturur. Modem ayarı gerekmez.
 
-**Beta.** Şimdilik gerçek oyun yok; akışı denemek için bir test sunucusu var. Farklı evlerdeki bilgisayarlarla henüz denenmedi.
+**Beta.** Oyunda kendi açtığın sunucuyu odaya açabilirsin; tek tıkla sunucu için şimdilik yalnızca bir test sunucusu var. Farklı evlerdeki bilgisayarlarla henüz denenmedi.
 
 - [Kullanım](KULLANIM.md)
 - [Yeni oyun ekleme](tarifler/TARIF-YAZMA.md)
