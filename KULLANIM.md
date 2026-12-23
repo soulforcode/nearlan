@@ -14,22 +14,27 @@ Arkadaşlarınla aynı evdeymiş gibi yerel ağda oynamak için. Modem ayarı ve
 1. Bir kişi **Oda aç** der, çıkan kodu arkadaşlarına yollar.
 2. Diğerleri kodu yazıp **Odaya katıl** der.
 3. Herkes **Hazırım** der. Windows yönetici izni sorarsa **Evet** de.
-4. Ölçüm bitince sıralama çıkar. Oda sahibi oyunu ve sunucuyu açacak kişiyi seçer.
-5. Seçilen kişi **Sunucuyu aç** der. Herkeste bağlanılacak adres görünür.
+4. Ölçüm bitince sıralama çıkar. Oda sahibi sunucuyu açacak kişiyi seçer (**Bunu seç**). Oyun seçmek gerekmez.
+5. Seçilen kişi oyununu açar ve oyunun içinden LAN sunucusu kurar. Minecraft Java'da: dünyaya gir, **Esc → LAN'a Aç**. Nearlan sunucuyu birkaç saniyede bulup odaya açar.
+6. Diğerleri aynı oyunu açar. Tam yerel ağda önce oyunun LAN listesine bakın; sunucu orada yoksa Nearlan'daki adresi oyuna yazın. Minecraft'ta: **Çok Oyunculu → Doğrudan Bağlan**.
 
-Oyun boyunca oda sahibinin ve sunucuyu açan kişinin bilgisayarı açık kalmalı.
+Herkeste oyunun ve modların aynı sürümü, ayrıca Nearlan'ın aynı sürümü olmalı. Oyun boyunca oda sahibinin ve sunucuyu açan kişinin bilgisayarı açık kalmalı.
 
-## Kendi sunucunla oynamak (Minecraft ve benzerleri)
+## Sunucu kendiliğinden bulunmazsa
 
-1. Oda sahibi oyunlardan **Kendi sunucum**'u ve sunucuyu açacak kişiyi seçer.
-2. Seçilen kişi oyunda sunucuyu açar. Minecraft Java'da: dünyaya gir, **Esc → LAN'a Aç**. Sohbette port numarası yazar.
-3. O numarayı Nearlan'a yazar, **Portu odaya aç** der.
-4. Diğerleri ekrandaki adresi oyuna yazar. Minecraft'ta: **Çok Oyunculu → Doğrudan Bağlan**.
+- Oyunun **Bilgisayarında açık bulunanlar** listesinde çıktıysa **Odaya aç** de. Sunucu seçilmeden önce açıldıysa ya da oyun yalnızca UDP kullanıyorsa böyle olur.
+- Listede de yoksa **Portu elle yaz** bölümüne oyunun gösterdiği port numarasını gir.
+- Oyunun kendisini Nearlan açmaz, kapatmaz ve yedeklemez. **Odaya kapat** yalnızca arkadaşlarının erişimini keser.
 
-- Sunucu oyunun LAN listesinde kendiliğinden görünmeyebilir. Listeyi bekleme, adresi yaz.
-- Yalnızca yazdığın port, yalnızca odadakilere açılır. Minecraft her "LAN'a Aç"ta başka port verebilir; o zaman portu kapatıp yenisini yaz.
-- Herkeste oyunun ve modların aynı sürümü olmalı.
-- Bu sunucuyu Nearlan kapatmaz ve yedeklemez.
+## Ölçümler ne anlatır?
+
+- **Aranızdaki gecikme:** İki kişi arasında tek bir yol vardır. Bu yüzden iki kişilik odada bu değer ikinizde de aynıdır.
+- **Kendi interneti:** Yalnızca o kişinin hattı. Herkesin internetteki aynı hizmete (Cloudflare) gecikmesi ve kaybı ölçülür.
+- **Yükleme:** O kişinin diğerlerine veri gönderme hızı. Sunucuyu açacak kişi için en önemli değerlerden biridir.
+
+## Hamachi'den farkı
+
+Hamachi bilgisayarların bütün portlarını birbirine açabilir. Nearlan yalnızca açılan oyunun portlarını açar; dosya paylaşımı, uzak masaüstü ve diğer programlar kapalı kalır.
 
 ## İki bağlantı türü
 
@@ -48,10 +53,11 @@ Aynı odada iki tür birlikte kullanılabilir.
 
 | Sorun | Ne yapmalı |
 |---|---|
+| "Uygulama sürümün farklı" yazıyor | Herkes [son sürümü](https://github.com/soulforcode/nearlan/releases) indirsin. |
 | Oda bulunamadı | Kodu kontrol et; oda sahibinin uygulaması açık olmalı. |
 | "Aktarıcı üzerinden" yazıyor | Doğrudan bağlantı kurulamamış. Çalışır ama yavaş olabilir. |
 | Sunucu açılamadı | Nedeni ekranda yazar, ayrıntı **Sunucu günlüğü** bölümünde. |
-| Kendi sunucuna arkadaşların giremiyor | Sunucuyu açan kişi Windows'un Java (ya da oyun) için sorduğu güvenlik duvarı iznine **İzin ver** demeli. Port numarasını da kontrol et. |
+| Oyundaki sunucuya arkadaşların giremiyor | Sunucuyu açan kişi Windows'un Java (ya da oyun) için sorduğu güvenlik duvarı iznine **İzin ver** demeli. Oyunun sürümü de aynı olmalı. |
 | Bağlantı koptu | Bir süre kendiliğinden yeniden dener. Sunucu bu sırada çalışır. |
 | Bilgisayar aniden kapandı | Kart kaybolur. Kuralları kalmışsa etkisizdir, tam yerel ağı bir daha açınca silinir. |
 
@@ -66,6 +72,7 @@ Dünyalar ve yedekler `C:\Users\<adın>\Nearlan-Verileri` klasöründedir. Sunuc
 - Trafik şifrelidir. Odadakiler yalnızca seçilen oyunun portlarına ulaşabilir; dosya paylaşımı ve uzak masaüstü kapalıdır. Ölçüm sırasında kısa süre iki geçici port açılır.
 - **Kodu bilen odaya girebilir.** Herkese açık yerde paylaşma. Tanımadığın biri girerse **Çıkar** de, sonra yeni bir oda aç.
 - Buluşmak için n0 şirketinin ücretsiz iroh sunucuları kullanılır. Doğrudan bağlantı kurulamazsa şifreli trafik de oradan geçer. IP adresini, zamanı ve veri miktarını görürler, içeriği göremezler. Hız sınırı vardır ve kesintisiz çalışma sözü yoktur.
-- Bağlantı türünü anlamak için Google ve Cloudflare'in STUN sunucularına sorulur; IP adresini görürler.
+- Bağlantı türünü anlamak ve kendi internetini ölçmek için Google ve Cloudflare'in STUN sunucularına sorulur; IP adresini görürler.
+- Oyununu bulmak için, yalnızca sunucuyu açacak kişi seçildiğinde, port açmış programların listesine bakılır. Liste bilgisayarında kalır; odaya yalnızca açılan oyunun adı ve portları gider.
 - Odadakiler de birbirinin IP adresini görebilir.
 - Sonradan eklenen oyun tarifleri senin onayın olmadan çalışmaz. Tarif, internetten program indirip çalıştırabilir; yalnızca güvendiğin kişiden al.

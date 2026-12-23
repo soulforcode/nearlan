@@ -1,7 +1,7 @@
 {
   "name": "nearlan",
   "productName": "Nearlan",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Arkadaslarla oyun odasi, sanal yerel ag ve tek tik sunucu",
   "type": "module",

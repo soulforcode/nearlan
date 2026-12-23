@@ -2,7 +2,7 @@
 
 Arkadaşlarla aynı evdeymiş gibi yerel ağda oynamak için Windows uygulaması. Bir kişi oda açar, diğerleri kodla katılır. Uygulama bağlantıları ölçer, sunucuyu kimin açmasının iyi olacağını sıralar ve herkesi şifreli bir sanal ağda buluşturur. Modem ayarı gerekmez.
 
-**Beta.** Oyunda kendi açtığın sunucuyu odaya açabilirsin; tek tıkla sunucu için şimdilik yalnızca bir test sunucusu var. Farklı evlerdeki bilgisayarlarla henüz denenmedi.
+**Beta.** Seçilen kişi sunucuyu oyunun içinden açar, Nearlan bulup yalnızca odadakilere açar. Bağlantı iki ayrı evde çalıştı; gerçek bir oyunla henüz denenmedi.
 
 - [Kullanım](KULLANIM.md)
 - [Yeni oyun ekleme](tarifler/TARIF-YAZMA.md)
@@ -12,7 +12,8 @@ Arkadaşlarla aynı evdeymiş gibi yerel ağda oynamak için Windows uygulaması
 
 - **Buluşma ve aktarma:** [iroh](https://github.com/n0-computer/iroh). Doğrudan bağlantı kurulamazsa şifreli trafik n0'ın ücretsiz, hız sınırlı aktarıcılarından geçer.
 - **Sanal ağ:** [EasyTier](https://github.com/EasyTier/EasyTier). Pakette yoktur; ilk açılışta resmî sürümü iner ve SHA-256 ile doğrulanır.
-- **Erişim:** Sanal ağda yalnızca seçilen oyunun portları açıktır.
+- **Erişim:** Sanal ağda yalnızca açılan oyunun portları açıktır.
+- **Oyunu bulma:** Seçilen kişide, port açmış programlara bakılır (`src/core/game-scan.js`). Sistem ve uzaktan yönetim programları elenir.
 - **Tarifler:** Oyunlar denetlenen JSON dosyalarıyla eklenir; tarif yalnızca kendi indirdiği ve özeti tutan programı başlatabilir.
 
 ## Geliştirme
