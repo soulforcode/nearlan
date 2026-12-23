@@ -180,8 +180,8 @@ async function securityCheck(target) {
   check('denetim yöntemi: oyun portuna ulaşılıyor', await reach(27100, http));
   for (const [n, [p, d]] of Object.entries(targets)) check(`kapalı: ${n}`, !(await reach(p, d)));
   // İkinci kat: EasyTier'in filtresi devre dışıyken yalnız Windows kuralları.
-  // Yönetici sürecinin komut satırı okunamaz; yönetim portu dinlediği adresten bulunur.
-  const rpcFull = ps("$v = (Get-Process easytier-core | Where-Object { -not $_.Path }).Id; (Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 | Where-Object { $v -contains $_.OwningProcess } | Select-Object -First 1).LocalPort");
+  // Yönetici sürecinin yolu ve komut satırı normal izinle okunamaz; yönetim portu dinlediği adresten bulunur.
+  const rpcFull = ps("$v = (Get-Process easytier-core | Where-Object { -not $_.Path -or $_.Path -like '*ProgramData\\Nearlan*' }).Id; (Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 | Where-Object { $v -contains $_.OwningProcess } | Select-Object -First 1).LocalPort");
   if (rpcFull) {
     cli(rpcFull, 'acl', 'set', '[acl.acl_v1]\n[[acl.acl_v1.chains]]\nname = "x"\nchain_type = 1\nenabled = true\ndefault_action = 1\n');
     check('filtre kapalıyken oyun portu hâlâ açık', await reach(27100, http));
@@ -256,7 +256,7 @@ try {
   await b.shot('6-gunluk-yedek');
   if (modes.includes('tam')) {
     log('   kural:', ps("Get-NetFirewallRule -Group 'Nearlan (gecici)' | ForEach-Object { \"$($_.DisplayName): $($_.Action)\" }").replace(/\r?\n/g, ' | '));
-    log('   kart:', ps("Get-NetIPAddress -InterfaceAlias Nearlan -AddressFamily IPv4 | ForEach-Object { \"$($_.IPAddress) $((Get-NetAdapter Nearlan).InterfaceDescription)\" }"));
+    log('   kart:', ps("Get-NetIPAddress -InterfaceAlias Nearlan-* -AddressFamily IPv4 | ForEach-Object { \"$($_.InterfaceAlias) $($_.IPAddress)\" }"));
   }
   if (sb.session.mode === 'tam') await securityCheck(sb);
   if (process.argv.includes('--cokme-sunucu')) {
@@ -297,7 +297,7 @@ try {
   const base = apps.map((x) => x.data).filter(Boolean);
   const left = ps(`(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.Name -ne 'powershell.exe' -and (${base.map((d) => `$_.ExecutablePath.StartsWith('${d}')`).join(' -or ') || '$false'} -or $_.ExecutablePath -like '*ProgramData\\Nearlan*' -or $_.ExecutablePath -like '*vendor\\easytier*' -or $_.CommandLine -like '*test-server.cjs*') } | Measure-Object).Count`);
   check('süreç kalmadı', left === '0', left);
-  check('kart kalmadı', ps('(Get-NetAdapter -IncludeHidden | Where-Object Name -eq Nearlan | Measure-Object).Count') === '0');
+  check('kart kalmadı', ps("(Get-NetAdapter -IncludeHidden | Where-Object Name -like 'Nearlan*' | Measure-Object).Count") === '0');
   check('güvenlik duvarı kuralı kalmadı', ps("(Get-NetFirewallRule | Where-Object { $_.Group -eq 'Nearlan (gecici)' -or $_.DisplayName -like 'EasyTier Nearlan*' } | Measure-Object).Count") === '0');
   const secrets = async () => (await Promise.all(base.map((d) => fs.readdir(path.join(d, 'gecici')).catch(() => [])))).flat().length;
   if (process.argv.some((x) => x.startsWith('--cokme')) && await secrets()) {
