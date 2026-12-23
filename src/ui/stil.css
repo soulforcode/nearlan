@@ -144,6 +144,32 @@ details summary:hover { color: var(--yazi); }
 .yedekler li { display: flex; gap: 12px; align-items: center; padding: 4px 0; }
 .kapanis { height: calc(100% - var(--cizgi-ust)); display: grid; place-content: center; gap: 12px; text-align: center; }
 
+/* Minecraft modları */
+.modgiris { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; text-align: left; white-space: normal; background: var(--yuzey); border-radius: 16px; padding: 18px 24px; }
+.modgiris:hover:not(:disabled) { background: var(--yuzey-2); }
+.modgiris b { display: block; font-size: 16px; }
+.modgiris > span:last-child { font-size: 20px; color: var(--vurgu); }
+.modhaber { display: flex; align-items: center; gap: 14px; background: var(--yuzey); border-radius: 14px; padding: 12px 16px; }
+.modlar { height: calc(100% - var(--cizgi-ust)); display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); }
+.modsol, .arama { overflow-y: auto; padding: 8px 24px 40px; }
+.modsol { display: flex; flex-direction: column; gap: 24px; }
+.modsol > * { flex: none; }
+.arama { align-content: start; padding-left: 8px; }
+.mododa, .oynama { background: var(--yuzey); border-radius: 16px; padding: 18px; display: grid; gap: 10px; }
+.mododa .uyari { background: var(--yuzey-2); }
+.oynama .yapilacak { font-size: 14px; }
+.modliste, .modsonuc { list-style: none; padding: 0; }
+.modliste li { display: flex; align-items: center; gap: 10px; padding: 6px 0; overflow-wrap: anywhere; }
+.modliste li + li, .modsonuc li + li { border-top: 1px solid var(--cizgi); }
+.modsonuc { transition: opacity .15s; }
+.modsonuc.bekliyor { opacity: .5; }
+.modsonuc li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 13px 0; }
+.modsonuc img, .simgesiz { width: 44px; height: 44px; border-radius: 10px; background: var(--yuzey-2); object-fit: cover; }
+.simgesiz { display: grid; place-items: center; font-weight: 700; color: var(--yazi-2); }
+.modsonuc .baslik { background: none; padding: 0; border-radius: 4px; font-weight: 650; text-align: left; white-space: normal; }
+.modsonuc .baslik:hover:not(:disabled) { background: none; text-decoration: underline; }
+.yol { overflow-wrap: anywhere; user-select: text; }
+
 #bildirim { position: fixed; right: 20px; bottom: 20px; max-width: 380px; background: var(--yazi); color: var(--zemin); border-radius: 12px; padding: 13px 17px; opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; }
 #bildirim.acik { opacity: 1; transform: none; }
 

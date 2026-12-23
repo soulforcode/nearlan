@@ -1,8 +1,10 @@
+import { createMods } from './modlar.js';
+
 const root = document.getElementById('kok');
 const toast = document.getElementById('bildirim');
 let V = null;            // ana süreçten gelen son durum
 const form = { name: null, mode: null, code: '' };
-const ui = { game: null, version: null, options: {}, backups: null, backupsFor: null, logOpen: false, consent: false, port: '', proto: 'tcp', confirm: null, busy: new Set() };
+const ui = { game: null, version: null, options: {}, backups: null, backupsFor: null, logOpen: false, consent: false, port: '', proto: 'tcp', confirm: null, page: null, busy: new Set() };
 
 // ---- küçük yardımcılar ----
 function h(tag, props = {}, ...kids) {
@@ -86,6 +88,10 @@ function map(members, { ranking = null, hostId = null } = {}) {
 const DEMO = [['Ada', 1], ['Kaan', 1], ['Ece', 0], ['Mert', 1], ['Lara', 0]].map(([name, ready], i) => ({ id: String(i), name, ready: Boolean(ready), online: true }));
 const DEMO_MS = [8, 60, 130, 45, 110].map((ms, i) => ({ id: String(i), ms }));
 
+// ---- Minecraft modları ----
+const mods = createMods({ h, btn, act, say, nf, select, brand, getV: () => V, render: () => render(), goBack: () => { ui.page = null; render(); } });
+function openMods() { ui.page = 'modlar'; render(); scrollTo(0, 0); mods.open(); }
+
 // ---- karşılama ----
 function welcome() {
   form.name ??= V.settings.name;
@@ -117,7 +123,9 @@ function welcome() {
         h('summary', {}, form.mode === 'tam' ? 'Bağlantı: tam yerel ağ' : 'Bağlantı: basit'),
         h('div.kipler', {},
           modeOption('tam', 'Tam yerel ağ (önerilen)', 'Hamachi gibi geçici bir ağ kartı kurar. Windows bir kez yönetici izni sorar; oda kapanınca kart silinir.'),
-          modeOption('basit', 'Basit', 'Yönetici izni istemez. Sunucuya 127.0.0.1 adresiyle bağlanırsın; oyunun yerel ağ listesinde sunucu görünmez.')))))];
+          modeOption('basit', 'Basit', 'Yönetici izni istemez. Sunucuya 127.0.0.1 adresiyle bağlanırsın; oyunun yerel ağ listesinde sunucu görünmez.')))),
+    h('button.modgiris', { type: 'button', onclick: openMods, 'data-k': 'modlar' },
+      h('span.doldur', {}, h('b', {}, 'Minecraft için Modlar'), h('span.soluk', {}, 'Mod ara, kur ve odadaki arkadaşlarınla eşitle. Diğer oyunlarda buna gerek yok.')), h('span', { 'aria-hidden': 'true' }, '→')))];
 }
 function modeOption(value, title, text) {
   return h('label.kutu', {}, h('input', { type: 'radio', name: 'kip', checked: form.mode === value, 'data-k': 'kip-' + value, onchange: () => { form.mode = value; render(); } }),
@@ -139,6 +147,7 @@ function topbar(S) {
   return h('header.ust', {}, brand(),
     btn(S.code, () => { window.nearlan.yap('kopyala', S.code); say('Kod kopyalandı. Yalnızca arkadaşlarına ver.'); }, { cls: 'kod', 'data-k': 'kopya', title: 'Oda kodunu kopyala' }),
     h('span.kucuk.soluk', {}, 'Kodu kopyalamak için tıkla'), h('div.itici'),
+    btn('Minecraft modları', openMods, { cls: 'yazi', 'data-k': 'modlar' }),
     btn(S.owner ? 'Odayı kapat' : 'Odadan ayrıl', () => ask('ayril'), { cls: 'yazi', 'data-k': 'ayril' }));
 }
 function sidebar(S, R) {
@@ -346,6 +355,7 @@ function roomScreen(S) {
     h('div.akis', {}, h('div.ic', {}, steps(R),
       S.stage === 'koptu' && h('div.uyari.hata', { role: 'alert' }, 'Oda sahibiyle bağlantı koptu, yeniden bağlanılıyor. Açık sunucu çalışmaya devam ediyor.'),
       recent && h('p.soluk', { role: 'status' }, R.note.text),
+      mods.notice(S, openMods),
       // Kişi seçilince en çok gereken şey sıradaki iş ya da adres; en üste alınır.
       S.net !== 'hazir' && readyStep(S, R, me),
       R.hostMemberId || !['kapali', 'hata'].includes(R.server.status) || R.server.message ? serverStep(S, R) : null,
@@ -362,7 +372,7 @@ function render() {
   const log = document.querySelector('[data-scroll]');
   const stick = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 30;
   const next = root.cloneNode(false);
-  next.append(...[V.session ? roomScreen(V.session) : welcome()].flat());
+  next.append(...[ui.page === 'modlar' && V.session?.stage !== 'kapaniyor' ? mods.screen() : V.session ? roomScreen(V.session) : welcome()].flat());
   morph(root, next);
   const after = document.querySelector('[data-scroll]');
   if (after && stick) after.scrollTop = after.scrollHeight;
