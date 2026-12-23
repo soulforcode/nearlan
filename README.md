@@ -2,7 +2,7 @@
 
 Arkadaşlarla aynı evdeymiş gibi yerel ağda oynamak için Windows uygulaması. Bir kişi oda açar, diğerleri kodla katılır. Uygulama bağlantıları ölçer, sunucuyu kimin açmasının iyi olacağını sıralar ve herkesi şifreli bir sanal ağda buluşturur. Modem ayarı gerekmez.
 
-**Beta.** Seçilen kişi sunucuyu oyunun içinden açar, Nearlan bulup yalnızca odadakilere açar. Bağlantı iki ayrı evde çalıştı; gerçek bir oyunla henüz denenmedi.
+**Beta.** Seçilen kişi sunucuyu oyunun içinden açar, Nearlan bulup yalnızca odadakilere açar. İki ayrı evden Minecraft Java ile oynandı; başka oyunlarla henüz denenmedi.
 
 - [Kullanım](KULLANIM.md)
 - [Yeni oyun ekleme](tarifler/TARIF-YAZMA.md)
@@ -14,6 +14,7 @@ Arkadaşlarla aynı evdeymiş gibi yerel ağda oynamak için Windows uygulaması
 - **Sanal ağ:** [EasyTier](https://github.com/EasyTier/EasyTier). Pakette yoktur; ilk açılışta resmî sürümü iner ve SHA-256 ile doğrulanır.
 - **Erişim:** Sanal ağda yalnızca açılan oyunun portları açıktır.
 - **Oyunu bulma:** Seçilen kişide, port açmış programlara bakılır (`src/core/game-scan.js`). Sistem ve uzaktan yönetim programları elenir.
+- **Minecraft modları:** Modrinth ve Fabric (`src/core/mods.js`). Odada yalnızca mod kimlikleri paylaşılır; herkes dosyayı Modrinth'ten kendisi indirir ve SHA-512 ile doğrular.
 - **Tarifler:** Oyunlar denetlenen JSON dosyalarıyla eklenir; tarif yalnızca kendi indirdiği ve özeti tutan programı başlatabilir.
 
 ## Geliştirme

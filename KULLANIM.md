@@ -26,6 +26,21 @@ Herkeste oyunun ve modların aynı sürümü, ayrıca Nearlan'ın aynı sürüm�
 - Listede de yoksa **Portu elle yaz** bölümüne oyunun gösterdiği port numarasını gir.
 - Oyunun kendisini Nearlan açmaz, kapatmaz ve yedeklemez. **Odaya kapat** yalnızca arkadaşlarının erişimini keser.
 
+## Minecraft için Modlar
+
+Yalnızca Minecraft Java içindir. Diğer oyunlarda bu bölüme girmen gerekmez, oda aynı şekilde çalışır.
+
+1. Ana ekranda **Minecraft için Modlar**'a gir, sürümünü seç, mod ara ve **Ekle** de. Gerekli yardımcı modlar da kurulur.
+2. Odadayken **Listemi odayla paylaş** de. Arkadaşların **Bak ve eşitle** ile farkları görüp aynı modları kurar. Onaylamadan kimseye bir şey kurulmaz.
+3. Minecraft Launcher açıksa kapatıp aç, **Nearlan** profilini seç, oyna. Bilgisayarında olmayan Minecraft sürümünü launcher ilk açılışta indirir.
+
+- Modlar [Modrinth](https://modrinth.com)'ten gelir ve [Fabric](https://fabricmc.net) ile çalışır. Forge ve NeoForge modları desteklenmez.
+- **CurseForge:** Anahtarsız indirme izni vermediği için doğrudan bağlanamaz. Oradan indirdiğin Fabric modunu mod klasörüne koyup **Tanınanları listeye al** de. Modrinth'te de olan modlar listeye girer ve eşitlenir; olmayanların arkadaşlarına yalnızca adı gösterilir.
+- Başka bir launcher kullanıyorsan **Klasörü değiştir** ile onun Minecraft klasörünü göster ve sürüm listesinden `fabric-loader` ile başlayanı seç.
+- Kendi koyduğun mod dosyaları silinmez ve değiştirilmez.
+- Eski dünyanı modlarla açmadan önce `saves` klasöründen kopyasını al.
+- Modlar bilgisayarında program gibi çalışır. Yalnızca güvendiğin kişilerin listesini eşitle.
+
 ## Ölçümler ne anlatır?
 
 - **Aranızdaki gecikme:** İki kişi arasında tek bir yol vardır. Bu yüzden iki kişilik odada bu değer ikinizde de aynıdır.
@@ -74,5 +89,6 @@ Dünyalar ve yedekler `C:\Users\<adın>\Nearlan-Verileri` klasöründedir. Sunuc
 - Buluşmak için n0 şirketinin ücretsiz iroh sunucuları kullanılır. Doğrudan bağlantı kurulamazsa şifreli trafik de oradan geçer. IP adresini, zamanı ve veri miktarını görürler, içeriği göremezler. Hız sınırı vardır ve kesintisiz çalışma sözü yoktur.
 - Bağlantı türünü anlamak ve kendi internetini ölçmek için Google ve Cloudflare'in STUN sunucularına sorulur; IP adresini görürler.
 - Oyununu bulmak için, yalnızca sunucuyu açacak kişi seçildiğinde, port açmış programların listesine bakılır. Liste bilgisayarında kalır; odaya yalnızca açılan oyunun adı ve portları gider.
+- Mod ararken ve kurarken Modrinth ile Fabric'in sunucularına bağlanılır. Listeni paylaşırsan odaya modların kimlikleri, sürümün ve Modrinth'te bulunmayan mod dosyalarının adları gider.
 - Odadakiler de birbirinin IP adresini görebilir.
 - Sonradan eklenen oyun tarifleri senin onayın olmadan çalışmaz. Tarif, internetten program indirip çalıştırabilir; yalnızca güvendiğin kişiden al.
