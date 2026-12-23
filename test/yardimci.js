@@ -58,14 +58,14 @@ export function fakeHub() {
   };
 }
 
-export async function makePlayer(name, { bridge, dataDir, network, retryMs = 1500, hostOptions, mode = 'basit' } = {}) {
+export async function makePlayer(name, { bridge, dataDir, network, retryMs = 1500, hostOptions, mode = 'basit', liveMs } = {}) {
   const games = { list: [] };
   dataDir ??= await tmp(name.toLowerCase().replace(/\W/g, ''));
   const { list } = await loadRecipes({ builtinDir: path.join(ROOT, 'tarifler'), userDir: path.join(dataDir, 'tarifler') });
   const servers = new ServerManager({ dataDir, builtinServer: path.join(ROOT, 'src/core/test-server.cjs') });
   const nets = [];
   const session = new Session({
-    name, mode, servers, getRecipes: () => list, createBridge: bridge, retryMs, watchMs: 40,
+    name, mode, servers, getRecipes: () => list, createBridge: bridge, retryMs, watchMs: 40, liveMs,
     scanGames: async () => structuredClone(games.list), internet: async () => ({ ms: 10, jitter: 1, loss: 0 }),
     createNetwork: (m) => { const n = network?.(m) ?? new FakeNetwork(); nets.push(n); return n; },
     hostOptions: { graceMs: 400, measure: { pingCount: 12, pingInterval: 10, blastMs: 400, warmupMs: 300, capMbps: 50 }, ...hostOptions },
