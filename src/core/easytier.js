@@ -8,6 +8,7 @@ import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { isListening } from './own-server.js';
 
+/** Sanal kartın adı bununla başlar; sonuna her açılışta yeni bir ek gelir. */
 export const ADAPTER_NAME = 'Nearlan';
 
 // NAT türünü anlamak için kullanılır; bu sunucular yalnızca IP adresini görür.
@@ -59,7 +60,7 @@ export function buildAcl({ tcp = [], udp = [] } = {}, ip) {
   return lines.join('\n') + '\n';
 }
 
-export function buildConfig({ room, ip, listenPort, peerPort, tun, acl }) {
+export function buildConfig({ room, ip, listenPort, peerPort, tun, acl, adapter = ADAPTER_NAME }) {
   if (!/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ip)) throw new Error('GECERSIZ_IP');
   return [
     `instance_name = "nearlan"`,
@@ -76,7 +77,7 @@ export function buildConfig({ room, ip, listenPort, peerPort, tun, acl }) {
     ...(peerPort ? ['[[peer]]', `uri = "udp://127.0.0.1:${peerPort}"`] : []),
     '[flags]',
     `no_tun = ${!tun}`,
-    ...(tun ? [`dev_name = ${q(ADAPTER_NAME)}`] : []),
+    ...(tun ? [`dev_name = ${q(adapter)}`] : []),
     'enable_encryption = true',
     'private_mode = true',
     'relay_network_whitelist = ""',

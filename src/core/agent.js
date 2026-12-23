@@ -17,6 +17,8 @@ export function machineSpecs() {
 
 const NET_ERRORS = {
   YONETICI_REDDEDILDI: 'Yönetici izni verilmedi.',
+  KART_KURULAMADI: 'Windows sanal ağ kartını başlatamadı. Bilgisayarı yeniden başlatmak çözebilir ya da odadan çıkıp bağlantı türünü “Basit” seç.',
+  YARDIMCI_ZAMAN: 'Sanal ağ kartı zamanında kurulamadı. Yine olmazsa odadan çıkıp bağlantı türünü “Basit” seç.',
   AG_DOSYASI_YOK: 'Sanal ağ dosyaları eksik ya da değişmiş. Antivirüs silmiş olabilir.',
 };
 
@@ -107,7 +109,7 @@ export class Agent extends EventEmitter {
         this.setNet('hazir');
       } catch (e) {
         this.emit('log', `ag: ${e.message}`);
-        this.setNet('hata', NET_ERRORS[e.message] ?? 'Sanal ağ kurulamadı.');
+        this.setNet('hata', NET_ERRORS[String(e.message).split(' ')[0]] ?? 'Sanal ağ kurulamadı.');
         throw e;
       }
     })().finally(() => { this.netStarting = null; });
