@@ -34,7 +34,7 @@ if (leak.length) throw new Error('pakette olmaması gereken dosya: ' + leak);
 const extra = (await fs.readdir(appDir)).filter((f) => !['src', 'tarifler', 'node_modules', 'package.json'].includes(f));
 if (extra.length) throw new Error('pakette beklenmeyen: ' + extra);
 
-const zip = path.join(out, `Nearlan-beta-v0.1-windows.zip`);
+const zip = path.join(out, `Nearlan-beta-v${pkg.version.replace(/\.0$/, '')}-windows.zip`);
 await fs.rm(zip, { force: true });
 execFileSync(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-a', '-c', '-f', zip, '-C', out, path.basename(dir)]);
 const buf = await fs.readFile(zip);

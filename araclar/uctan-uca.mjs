@@ -15,6 +15,58 @@ const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
+const read = (host, port) => new Promise((res) => { let d = ''; const s = net.connect(port, host); s.on('data', (x) => { d += x; }); s.on('error', () => {}); s.on('close', () => res(d)); setTimeout(() => s.destroy(), 4000); });
+const listen = async (s, port, host) => { await new Promise((r) => s.listen(port, host, r)); return s.address().port; };
+
+/** Oyuncunun oyunda açtığı sunucu: kendiliğinden bulunur, yalnız onun portu odaya açılır, oyun kapanınca kapanır. */
+async function ownServer() {
+  await b.until("window.nearlan.yap('durum').then(r=>r.value.session.watching==='acan')", 'oyun aranıyor');
+  await sleep(3000);
+  await a.shot('4a-bekleyen');
+  await b.shot('4b-secilen');
+  await b.shot('4c-secilen-dar', [804, 560]);
+  // Kendi penceresi olan ayrı bir süreç, oyun yerine geçer.
+  const js = path.join(ROOT, '.deneme', 'e2e-oyun.cjs'), pidFile = js + '.pid';
+  await fs.rm(pidFile, { force: true });
+  await fs.writeFile(js, "require('fs').writeFileSync(__filename+'.pid',String(process.pid));require('net').createServer(s=>{s.on('error',()=>{});s.end('benim dunyam')}).listen(0,'0.0.0.0');setTimeout(()=>process.exit(),120000)");
+  spawn('cmd.exe', ['/c', 'start', '""', 'conhost.exe', ps(`(New-Object -ComObject Scripting.FileSystemObject).GetFile('${process.execPath}').ShortPath`), js], { windowsVerbatimArguments: true, stdio: 'ignore' });
+  const closeGame = async () => { const pid = Number(await fs.readFile(pidFile, 'utf8').catch(() => 0)); if (pid) try { process.kill(pid); } catch { /* zaten kapandı */ } await fs.rm(pidFile, { force: true }); };
+  const other = net.createServer((s) => { s.on('error', () => {}); s.end('sizinti'); });
+  try {
+    const otherPort = await listen(other, 0, '127.0.0.1');
+    await a.has('Bu bilgisayardan sunucuya ulaşılıyor', 'kendiliğinden bulunan sunucuya ulaşma');
+    check('oyun sunucusu hiçbir şeye basmadan bulundu ve odaya açıldı', true, (await a.state()).session.room.server.game.name);
+    await a.shot('4d-bagli');
+    await a.shot('4e-bagli-dar', [804, 560]);
+    await b.shot('4f-acan');
+    const [host, port] = (await a.state()).session.connect.address.split(':');
+    check('kendi sunucuya sanal ağdan bağlandı', (await read(host, port)) === 'benim dunyam', `${host}:${port}`);
+    if (a.mode === 'basit') {
+      const rpc = ps(`(Get-CimInstance Win32_Process -Filter "Name='easytier-core.exe'" | Where-Object { $_.CommandLine -like '*e2e-${a.port}*' } | Select-Object -First 1).CommandLine`).match(/--rpc-portal 127\.0\.0\.1:(\d+)/)?.[1];
+      const ip = (await b.state()).session.room.members.find((m) => m.name === b.name).ip;
+      const via = async (p, l) => { execFileSync(path.join(ROOT, 'vendor/easytier/easytier-cli.exe'), ['-p', `127.0.0.1:${rpc}`, 'port-forward', 'add', 'tcp', `127.0.0.1:${l}`, `${ip}:${p}`]); await sleep(200); return read('127.0.0.1', l); };
+      check('aynı yolla açık porta ulaşılıyor', (await via((await b.state()).session.room.server.game.options.tcp[0], 42201)) === 'benim dunyam');
+      check('aynı bilgisayardaki başka port kapalı', (await via(otherPort, 42202)) === '');
+    }
+    await closeGame();
+    await a.has('Sunucunun açılması bekleniyor', 'oyun kapandı');
+    check('oyun kapanınca adres kalktı', !(await a.state()).session.connect);
+    // Bulunamayan oyun için elle giriş.
+    await b.type('port', '3389');
+    await b.click('sac');
+    await b.has('kendi servislerine ait');
+    check('uzak masaüstü portu reddedildi', true);
+    await b.type('port', String(otherPort));
+    // UDP de açılır: LAN duyurusu kuralını gerçek EasyTier'in kabul ettiği böyle görülür.
+    await b.js("(()=>{const s=document.querySelector('[data-k=proto]');s.value='ikisi';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await b.click('sac');
+    await a.has('Bu bilgisayardan sunucuya ulaşılıyor', 'elle açılan porta ulaşma');
+    await b.click('dur');
+    await b.click('onay-evet');
+    await a.has('Sunucunun açılması bekleniyor', 'port kapandı');
+    check('elle açılan port kapandı, sunucusu açık kaldı', !(await a.state()).session.connect && other.listening);
+  } finally { await closeGame(); other.close(); await fs.rm(js, { force: true }); }
+}
 const check = (n, ok, extra = '') => { log(ok ? 'GECTI ' : 'KALDI ', n, extra); if (!ok) failed++; };
 const ps = (c) => execFileSync('powershell.exe', ['-NoProfile', '-Command', c], { encoding: 'utf8' }).trim();
 
@@ -180,9 +232,13 @@ try {
   for (const r of st.session.room.ranking ?? []) log(`   ${r.place}. ${r.name} puan ${r.score} | ${r.ms} ms ±${r.jitter} kayıp %${r.loss} | yük ${r.upload} ind ${r.download} | ${r.reason}`);
   await a.shot('3-siralama');
 
-  await a.click('oyun-test-sunucusu');
   await a.click('sec-' + st.session.self);
   await b.has('Sunucuyu sen açacaksın', 'seçim');
+  await a.has('Sunucunun açılması bekleniyor', 'sıradaki iş görünür');
+  if (!process.argv.some((x) => x.startsWith('--cokme'))) await ownServer();
+
+  await a.click('oyun-test-sunucusu');
+  await b.has('Sunucuyu aç', 'tarif seçildi');
   await b.shot('4-sunucu-ac');
   await b.click('sac');
   await b.has('Test sunucusu açık', 'sunucu açıldı');
@@ -221,37 +277,6 @@ try {
     await b.has('Sunucuyu aç', 'sunucu durdu');
     check('sunucu uzaktan durduruldu', (await b.state()).localServer.status === 'kapali');
     check('kapanış yedeği', (await fs.readdir(path.join(b.data, 'yedekler/test-sunucusu'))).some((n) => n.includes('_kapanis')));
-    // Kendi sunucum: oyuncunun kendi açtığı sunucunun yalnız yazdığı portu odaya açılır.
-    const mine = net.createServer((s) => { s.on('error', () => {}); s.end('benim dunyam'); }), other = net.createServer((s) => { s.on('error', () => {}); s.end('sizinti'); });
-    // İki uygulama aynı bilgisayarda: sunucu 127.0.0.1'i tutmazsa yönlendirme aynı porta kurulur ve bağlantı kendine döner.
-    for (const s of [mine, other]) await new Promise((r) => s.listen(0, '127.0.0.1', r));
-    const read = (host, port) => new Promise((res) => { let d = ''; const s = net.connect(port, host); s.on('data', (x) => { d += x; }); s.on('error', () => {}); s.on('close', () => res(d)); setTimeout(() => s.destroy(), 4000); });
-    await a.click('oyun-kendi-sunucum');
-    await b.until("document.querySelector('[data-k=port]')", 'port alanı');
-    await b.type('port', '3389');
-    await b.click('sac');
-    await b.has('kendi servislerine ait');
-    check('uzak masaüstü portu reddedildi', true);
-    await b.type('port', String(mine.address().port));
-    await b.shot('9-kendi');
-    await b.click('sac');
-    await a.has('Bu bilgisayardan sunucuya ulaşılıyor', 'kendi sunucuya ulaşma');
-    await a.shot('10-kendi-bagli');
-    await a.shot('10b-dar', [804, 560]);
-    const [host, port] = (await a.state()).session.connect.address.split(':');
-    check('kendi sunucuya sanal ağdan bağlandı', (await read(host, port)) === 'benim dunyam', `${host}:${port}`);
-    if (a.mode === 'basit') {
-      const rpc = ps(`(Get-CimInstance Win32_Process -Filter "Name='easytier-core.exe'" | Where-Object { $_.CommandLine -like '*e2e-${a.port}*' } | Select-Object -First 1).CommandLine`).match(/--rpc-portal 127\.0\.0\.1:(\d+)/)?.[1];
-      const ip = (await b.state()).session.room.members.find((m) => m.name === b.name).ip;
-      const via = async (p, l) => { execFileSync(path.join(ROOT, 'vendor/easytier/easytier-cli.exe'), ['-p', `127.0.0.1:${rpc}`, 'port-forward', 'add', 'tcp', `127.0.0.1:${l}`, `${ip}:${p}`]); await sleep(200); return read('127.0.0.1', l); };
-      check('aynı yolla açık porta ulaşılıyor', (await via(mine.address().port, 42201)) === 'benim dunyam');
-      check('aynı bilgisayardaki başka port kapalı', (await via(other.address().port, 42202)) === '');
-    }
-    await b.click('dur');
-    await b.click('onay-evet');
-    await a.until("document.querySelector('[data-k=oyun-kendi-sunucum]')?.disabled===false", 'port kapandı');
-    check('port kapandı, oyuncunun sunucusu açık kaldı', !(await a.state()).session.connect && mine.listening);
-    for (const s of [mine, other]) s.close();
     await a.click('ayril');
     await a.click('onay-evet');
     await a.until("document.querySelector('[data-k=odaac]')", 'oda kapandı');
