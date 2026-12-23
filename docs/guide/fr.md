@@ -1,0 +1,101 @@
+# Comment utiliser Nearlan
+
+[English](en.md) · [Türkçe](tr.md) · [Español](es.md) · [Português (Brasil)](pt.md) · [Deutsch](de.md) · **Français** · [Italiano](it.md) · [Русский](ru.md) · [日本語](ja.md) · [한국어](ko.md) · [简体中文](zh.md)
+
+Jouer en réseau local avec des amis comme si vous étiez dans la même maison. Sans régler la box et sans autre programme.
+
+## Installation
+
+1. Télécharge le zip depuis la [page des versions](https://github.com/soulforcode/nearlan/releases). Clic droit, puis **Extraire tout**.
+2. Ouvre **Nearlan.exe** dans le dossier.
+3. Si Windows dit avoir protégé ton ordinateur, choisis **Informations complémentaires → Exécuter quand même**. Ce message apparaît parce que l'application n'est pas signée. Continue seulement si le zip vient de cette page.
+4. Le premier salon télécharge les fichiers du réseau virtuel (40 Mo, une seule fois).
+
+L'application s'ouvre dans la langue de ton Windows, modifiable en haut à droite. Dans le salon, chacun voit sa propre langue.
+
+## Jouer
+
+1. Choisis **Minecraft** ou **Un autre jeu**. Les mods et le monde commun n'apparaissent que pour Minecraft. Le reste est identique pour tous les jeux.
+2. Une personne clique sur **Ouvrir un salon** et envoie le code. Les autres le saisissent et cliquent sur **Rejoindre le salon**.
+3. Tout le monde clique sur **Prêt**. Si Windows demande l'autorisation d'administrateur, choisis **Oui**.
+4. L'application mesure les connexions et classe qui devrait ouvrir le serveur. L'hôte du salon décide avec **Choisir**.
+5. La personne choisie ouvre le jeu et crée un serveur LAN depuis le jeu. Dans Minecraft Java : entre dans un monde, **Échap**, puis **Ouvrir au LAN**. Nearlan trouve le serveur en quelques secondes et l'ouvre au salon.
+6. Les autres regardent la liste LAN du jeu. Si le serveur n'y est pas, saisissez l'adresse affichée par Nearlan. Dans Minecraft : **Multijoueur → Connexion rapide**.
+
+Tout le monde doit avoir la même version du jeu et des mods. L'ordinateur de l'hôte du salon et celui qui ouvre le serveur doivent rester allumés.
+
+**Si le serveur n'est pas trouvé :** cherche ton jeu parmi les programmes listés par Nearlan et clique sur **Ouvrir au salon**. S'il n'y est pas, saisis le numéro de port affiché par le jeu.
+
+## Amis et invitations
+
+Clique sur **Ajouter en ami** à côté de quelqu'un dans ton salon. Une fois la demande acceptée, vous vous voyez dans la liste d'amis et tu peux utiliser **Inviter** au lieu d'envoyer un code. Nearlan doit être ouvert chez vous deux. Si tu retires quelqu'un, tu disparais aussi de sa liste.
+
+## Discussion et fichiers
+
+Ouvre **Discussion** en haut du salon. Le bouton **＋** envoie un fichier de 4 Go au maximum. Il va directement de ton ordinateur à ceux qui le téléchargent, alors reste dans le salon jusqu'à la fin. Les fichiers arrivent dans Téléchargements et ne s'ouvrent jamais seuls. Méfie-toi des programmes, même venant de proches.
+
+## Connexion en direct
+
+Chaque personne a un point de couleur : vert pour bon, jaune pour moyen, rouge pour mauvais. La phrase sous la liste indique quel internet cause probablement les saccades. Dans un salon à deux, on ne peut pas toujours savoir de quel côté.
+
+## Mods pour Minecraft (Java)
+
+1. Ouvre **Mods pour Minecraft** sur l'écran d'accueil, choisis le chargeur et la version, cherche et ajoute. Le chargeur et les mods nécessaires sont installés aussi.
+2. Dans le salon, clique sur **Partager ma liste avec le salon**. Tes amis voient les différences avec **Voir et synchroniser** et installent les mêmes mods. Rien n'est installé sans leur accord.
+3. Redémarre le Minecraft Launcher s'il est ouvert et choisis le profil **Nearlan**.
+
+- Les mods viennent de [Modrinth](https://modrinth.com). CurseForge n'autorise pas les téléchargements sans clé. Place un mod téléchargé là-bas dans le dossier des mods et clique sur **Ajouter les mods reconnus à la liste**. S'il est aussi sur Modrinth, il peut être synchronisé.
+- En cas de doute sur le chargeur, garde Fabric. Forge et NeoForge peuvent prendre 1 à 2 minutes à installer.
+- Avec un autre launcher, indique son dossier Minecraft avec **Changer de dossier**.
+- Tes propres fichiers ne sont pas supprimés. Les mods s'exécutent comme des programmes : synchronise seulement avec des gens de confiance.
+
+## Monde commun pour Minecraft (Java)
+
+Quelqu'un d'autre peut ouvrir le même monde en ton absence.
+
+1. Dans un salon Minecraft, trouve **Monde Minecraft commun**, choisis ton monde et clique sur **Partager avec le salon**. Quitte d'abord le monde dans le jeu.
+2. Les autres récupèrent le monde une fois. Ensuite, dès que quelqu'un a joué et quitté le monde, la nouvelle version va à tous ceux qui sont dans le salon et ont coché **Garder à jour automatiquement tant que je suis dans le salon**.
+3. La personne qui ouvre le serveur ouvre ce monde depuis la liste Solo.
+
+- Une seule personne à la fois devrait jouer au monde. Si deux personnes y jouent séparément, Nearlan le remarque et demande lequel garder. Il ne peut pas les fusionner.
+- Chacun garde ses objets et sa position.
+- Avant de remplacer un monde, l'ancien état est sauvegardé dans `Nearlan-Verileri\dunyalar`. Les 3 dernières versions sont conservées.
+- La limite est de 3 Go. Si le monde utilise des mods, synchronisez aussi les mods.
+
+## Deux types de connexion
+
+- **Réseau local complet (recommandé) :** installe une carte réseau temporaire et demande l'autorisation d'administrateur. À la fermeture du salon, la carte et les règles ajoutées sont supprimées.
+- **Simple :** ne demande aucune autorisation. Tu te connectes à une adresse commençant par `127.0.0.1`, et le serveur n'apparaît pas dans la liste LAN du jeu.
+
+Les deux peuvent servir dans le même salon.
+
+## Mises à jour
+
+Quand une nouvelle version sort, une barre apparaît sur l'écran d'accueil. Clique sur **Mettre à jour**. Nearlan la télécharge depuis GitHub, la vérifie, se remplace et se rouvre. Tes réglages, tes amis et tes mondes restent. Les versions antérieures à v0.5 doivent être mises à jour à la main une fois.
+
+## En cas de problème
+
+| Problème | Que faire |
+|---|---|
+| Ta version est signalée comme différente | Tout le monde installe la [dernière version](https://github.com/soulforcode/nearlan/releases). |
+| Le salon est introuvable | Vérifie le code. L'application de l'hôte doit être ouverte. |
+| La connexion passe par un relais | Aucune connexion directe n'a été possible. Cela fonctionne, mais peut être lent, et les fichiers de plus de 100 Mo ne passent pas. |
+| Tes amis ne peuvent pas rejoindre le serveur du jeu | La personne qui ouvre le serveur doit choisir **Autoriser** quand Windows pose la question pour Java ou le jeu. Les versions doivent être identiques. |
+| Le réseau virtuel ne démarre pas | Choisis **Simple** comme type de connexion. |
+| Ton antivirus t'avertit | Cela arrive avec les programmes réseau non signés. Ne le désactive pas. En cas de doute, n'utilise pas l'application. |
+
+## Tes données
+
+Réglages, amis, sauvegardes et journaux sont dans `C:\Users\<nom>\Nearlan-Verileri`. Pour désinstaller, supprime le dossier de l'application. Supprime aussi `Nearlan-Verileri` si tu n'as pas besoin des sauvegardes.
+
+## Sécurité et confidentialité
+
+- Le trafic est chiffré. Dans le salon, seuls les ports du jeu ouvert sont accessibles. Le partage de fichiers, le bureau à distance et les autres programmes restent fermés. Pendant une mesure, deux ports temporaires s'ouvrent brièvement.
+- **Toute personne ayant le code peut entrer.** Ne le publie pas. Si un inconnu arrive, clique sur **Exclure** et ouvre un nouveau salon.
+- Les salons se retrouvent par les serveurs iroh gratuits de n0, et le trafic chiffré y passe quand aucune connexion directe n'est possible. Ils voient ton adresse IP, l'heure et la quantité de données, pas le contenu. La disponibilité n'est pas garantie.
+- Les personnes du salon et tes amis peuvent voir ton adresse IP. Tes amis voient aussi si tu es en ligne et dans un salon, mais pas lequel.
+- Des serveurs de Google et Cloudflare sont interrogés sur ton type de connexion et voient ton adresse IP. GitHub est contacté pour les mises à jour.
+- Pour trouver ton jeu, les programmes ayant des ports ouverts sont examinés seulement sur l'ordinateur qui ouvre le serveur. Le salon ne reçoit que le nom et les ports du jeu.
+- Les mods viennent de Modrinth et des serveurs du chargeur. Forge et NeoForge peuvent avoir besoin de fichiers de Mojang et d'Adoptium. En partageant ta liste, tu montres tes mods et ta version au salon.
+- Windows garde les autorisations de pare-feu qu'il t'a demandées. Tu peux les retirer dans Sécurité Windows.
+- Les recettes de jeux ajoutées ne s'exécutent pas sans ton accord. N'accepte que celles de gens de confiance.

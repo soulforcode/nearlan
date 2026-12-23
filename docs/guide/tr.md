@@ -1,0 +1,101 @@
+# Nearlan nasıl kullanılır?
+
+[English](en.md) · **Türkçe** · [Español](es.md) · [Português (Brasil)](pt.md) · [Deutsch](de.md) · [Français](fr.md) · [Italiano](it.md) · [Русский](ru.md) · [日本語](ja.md) · [한국어](ko.md) · [简体中文](zh.md)
+
+Arkadaşlarınla aynı evdeymiş gibi yerel ağda oynamak için. Modem ayarı ve başka bir program gerekmez.
+
+## Kurulum
+
+1. [Sürümler sayfasından](https://github.com/soulforcode/nearlan/releases) zip dosyasını indir. Sağ tıkla, **Tümünü ayıkla** de.
+2. Klasördeki **Nearlan.exe** dosyasını aç.
+3. Windows bilgisayarını koruduğunu söylerse **Ek bilgi → Yine de çalıştır** de. Uygulama imzalı olmadığı için çıkar. Zip'i yalnızca bu sayfadan indirdiysen devam et.
+4. İlk odada sanal ağ dosyaları iner (40 MB, bir kez).
+
+Uygulama Windows'unun dilinde açılır, sağ üstten değiştirebilirsin. Odada herkes kendi dilini görür.
+
+## Oynamak
+
+1. **Minecraft** ya da **Başka bir oyun** seç. Mod ve dünya bölümleri yalnızca Minecraft'ta görünür, gerisi her oyunda aynıdır.
+2. Bir kişi **Oda aç** der ve kodu yollar. Diğerleri kodu yazıp **Odaya katıl** der.
+3. Herkes **Hazırım** der. Windows yönetici izni sorarsa **Evet** de.
+4. Uygulama bağlantıları ölçüp sunucuyu kimin açmasının iyi olacağını sıralar. Kararı oda sahibi **Bunu seç** ile verir.
+5. Seçilen kişi oyununu açar ve oyunun içinden LAN sunucusu kurar. Minecraft Java'da: dünyaya gir, **Esc → Yerel Ağda Paylaş**. Nearlan sunucuyu birkaç saniyede bulup odaya açar.
+6. Diğerleri oyunun LAN listesine bakar. Sunucu orada yoksa Nearlan'daki adresi oyuna yazar. Minecraft'ta: **Çok Oyunculu → Doğrudan Bağlantı**.
+
+Herkeste oyunun ve modların aynı sürümü olmalı. Oda sahibinin ve sunucuyu açan kişinin bilgisayarı açık kalmalı.
+
+**Sunucu bulunmazsa:** Nearlan'ın listelediği programlarda oyununu bulup **Odaya aç** de. Listede yoksa oyunun gösterdiği port numarasını yaz.
+
+## Arkadaşlar ve davet
+
+Odadaki birinin yanındaki **Arkadaş ekle** düğmesine bas. Kabul edince birbirinizi arkadaş listesinde görürsünüz; kod yollamak yerine **Davet et** diyebilirsin. İkinizde de Nearlan açık olmalı. Birini silersen sen de onun listesinden çıkarsın.
+
+## Sohbet ve dosya
+
+Odanın üstündeki **Sohbet** düğmesiyle açılır. **＋** ile 4 GB'a kadar dosya gönderebilirsin. Dosya senin bilgisayarından doğrudan indirene gider; indirme bitene kadar odada kal. Gelenler İndirilenler klasörüne kaydedilir ve kendiliğinden açılmaz. Program dosyalarında tanıdığından gelse bile dikkatli ol.
+
+## Canlı bağlantı
+
+Herkesin yanında renkli bir nokta vardır: yeşil iyi, sarı orta, kırmızı kötü. Listenin altındaki cümle takılmanın kimin internetinden gelebileceğini söyler. İki kişilik odada tarafı her zaman ayırt edemez.
+
+## Minecraft için modlar (Java)
+
+1. Ana ekranda **Minecraft için Modlar** bölümüne gir, yükleyiciyi ve sürümü seç, mod ara ve ekle. Yükleyici ve gerekli yardımcı modlar da kurulur.
+2. Odada **Listemi odayla paylaş** de. Arkadaşların **Bak ve eşitle** ile farkları görüp aynı modları kurar. Onaylamadan kimseye bir şey kurulmaz.
+3. Minecraft Launcher açıksa kapatıp aç, **Nearlan** profilini seç.
+
+- Modlar [Modrinth](https://modrinth.com)'ten gelir. CurseForge anahtarsız indirmeye izin vermez. Oradan indirdiğin modu mod klasörüne koyup **Tanınanları listeye al** de; Modrinth'te de varsa eşitlenir.
+- Yükleyiciden emin değilsen Fabric'te kal. Forge ve NeoForge'un kurulumu 1-2 dakika sürebilir.
+- Başka bir launcher kullanıyorsan **Klasörü değiştir** ile onun Minecraft klasörünü göster.
+- Kendi koyduğun dosyalar silinmez. Modlar program gibi çalışır, yalnızca güvendiğin kişilerle eşitle.
+
+## Ortak Minecraft dünyası (Java)
+
+Sen yokken bir başkası aynı dünyayı açabilsin diye.
+
+1. Minecraft odasında **Ortak Minecraft dünyası** bölümünü bul, dünyanı seç ve **Odayla paylaş** de. Önce oyunda dünyadan çık.
+2. Diğerleri dünyayı bir kez alır. Sonrasında biri oynayıp dünyadan çıkınca yeni hâli, odada olup **Odadayken kendiliğinden güncel tut** kutusu işaretli herkese gider.
+3. Sunucuyu kim açacaksa o dünyayı Tek Oyunculu listesinden açar.
+
+- Dünyayı aynı anda yalnızca bir kişi oynasın. İki kişi ayrı ayrı oynarsa Nearlan fark eder ve hangisinin kalacağını sorar, ikisini birleştiremez.
+- Herkesin eşyası ve yeri kendine kalır.
+- Dünya değiştirilmeden önce eski hâli `Nearlan-Verileri\dunyalar` klasöründe saklanır. Son 3 sürüm tutulur.
+- Sınır 3 GB'tır. Dünyada mod varsa modları da eşitleyin.
+
+## İki bağlantı türü
+
+- **Tam yerel ağ (önerilen):** Geçici bir ağ kartı kurar, yönetici izni ister. Oda kapanınca kart ve uygulamanın eklediği kurallar silinir.
+- **Basit:** İzin istemez. `127.0.0.1` ile başlayan adrese bağlanırsın, sunucu oyunun LAN listesinde görünmez.
+
+Aynı odada ikisi birlikte kullanılabilir.
+
+## Güncelleme
+
+Yeni sürüm çıkınca ana ekranda bir satır belirir, **Güncelle** de. Nearlan sürümü GitHub'dan indirir, doğrular, kendini yeniler ve yeniden açılır. Ayarların, arkadaşların ve dünyaların kalır. v0.5'ten eski sürümleri bir kez elle güncellemek gerekir.
+
+## Sorun olursa
+
+| Sorun | Ne yapmalı |
+|---|---|
+| Uygulama sürümün farklı yazıyor | Herkes [son sürümü](https://github.com/soulforcode/nearlan/releases) kursun. |
+| Oda bulunamadı | Kodu kontrol et. Oda sahibinin uygulaması açık olmalı. |
+| Bağlantı aktarıcı üzerinden yazıyor | Doğrudan bağlantı kurulamamış. Çalışır ama yavaş olabilir, 100 MB'tan büyük dosya gönderilemez. |
+| Arkadaşların oyundaki sunucuya giremiyor | Sunucuyu açan kişi, Windows Java ya da oyun için sorduğunda **İzin ver** demeli. Oyun sürümleri aynı olmalı. |
+| Sanal ağ kurulamıyor | Bağlantı türünü **Basit** yap. |
+| Antivirüs uyarıyor | İmzasız ağ programlarında olabilir. Antivirüsünü kapatma; emin değilsen uygulamayı kullanma. |
+
+## Kayıtların
+
+Ayarlar, arkadaşlar, yedekler ve günlükler `C:\Users\<adın>\Nearlan-Verileri` klasöründedir. Kaldırmak için uygulama klasörünü sil. Yedekleri istemiyorsan `Nearlan-Verileri` klasörünü de sil.
+
+## Güvenlik ve gizlilik
+
+- Trafik şifrelidir. Odadakiler yalnızca açılan oyunun portlarına ulaşabilir; dosya paylaşımı, uzak masaüstü ve diğer programlar kapalı kalır. Ölçüm sırasında kısa süre iki geçici port açılır.
+- **Kodu bilen odaya girebilir.** Herkese açık yerde paylaşma. Tanımadığın biri girerse **Çıkar** de ve yeni oda aç.
+- Buluşmak için n0'ın ücretsiz iroh sunucuları kullanılır; doğrudan bağlantı kurulamazsa şifreli trafik de oradan geçer. IP adresini, zamanı ve veri miktarını görürler, içeriği göremezler. Kesintisiz çalışma sözü yoktur.
+- Odadakiler ve arkadaşların IP adresini görebilir. Arkadaşların ayrıca çevrim içi olduğunu ve bir odada olduğunu görür, hangi oda olduğunu görmez.
+- Bağlantı türünü anlamak için Google ve Cloudflare sunucularına sorulur, IP adresini görürler. Güncelleme için GitHub'a bakılır.
+- Oyununu bulmak için, yalnızca sunucuyu açan kişinin bilgisayarında, port açmış programlara bakılır. Odaya yalnızca açılan oyunun adı ve portları gider.
+- Modlar Modrinth'ten ve yükleyicinin kendi sunucularından gelir. Forge ve NeoForge için Mojang ve Adoptium'dan da dosya inebilir. Listeni paylaşınca oda modlarını ve sürümünü görür.
+- Windows'un sorduğu güvenlik duvarı izinlerini Windows tutar. Windows Güvenliği'nden kaldırabilirsin.
+- Sonradan eklenen oyun tarifleri onayın olmadan çalışmaz. Yalnızca güvendiğin kişiden al.

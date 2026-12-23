@@ -1,0 +1,101 @@
+# Como usar o Nearlan
+
+[English](en.md) · [Türkçe](tr.md) · [Español](es.md) · **Português (Brasil)** · [Deutsch](de.md) · [Français](fr.md) · [Italiano](it.md) · [Русский](ru.md) · [日本語](ja.md) · [한국어](ko.md) · [简体中文](zh.md)
+
+Jogue em rede local com amigos como se estivessem na mesma casa. Sem mexer no roteador e sem outro programa.
+
+## Instalação
+
+1. Baixe o zip na [página de versões](https://github.com/soulforcode/nearlan/releases). Clique com o botão direito e escolha **Extrair tudo**.
+2. Abra o **Nearlan.exe** na pasta.
+3. Se o Windows disser que protegeu o computador, escolha **Mais informações → Executar assim mesmo**. Isso aparece porque o aplicativo não é assinado. Continue só se baixou o zip dessa página.
+4. Na primeira sala são baixados os arquivos da rede virtual (40 MB, uma única vez).
+
+O aplicativo abre no idioma do seu Windows e você pode mudar no canto superior direito. Na sala, cada um vê o próprio idioma.
+
+## Jogar
+
+1. Escolha **Minecraft** ou **Outro jogo**. Mods e mundo compartilhado só aparecem no Minecraft. O resto é igual em qualquer jogo.
+2. Uma pessoa clica em **Abrir sala** e envia o código. Os outros digitam o código e clicam em **Entrar na sala**.
+3. Todos clicam em **Pronto**. Se o Windows pedir permissão de administrador, escolha **Sim**.
+4. O aplicativo mede as conexões e ordena quem deveria abrir o servidor. O dono da sala decide com **Escolher**.
+5. A pessoa escolhida abre o jogo e cria um servidor LAN dentro dele. No Minecraft Java: entre em um mundo, aperte **Esc** e depois **Abrir em LAN**. O Nearlan encontra o servidor em poucos segundos e abre para a sala.
+6. Os outros olham a lista LAN do jogo. Se o servidor não estiver lá, digitam o endereço que o Nearlan mostra. No Minecraft: **Multijogador → Conexão direta**.
+
+Todos precisam da mesma versão do jogo e dos mods. O computador do dono da sala e o de quem abre o servidor devem ficar ligados.
+
+**Se o servidor não for encontrado:** procure seu jogo nos programas que o Nearlan lista e clique em **Abrir para a sala**. Se não estiver lá, digite o número da porta que o jogo mostra.
+
+## Amigos e convites
+
+Clique em **Adicionar amigo** ao lado de alguém da sua sala. Quando a pessoa aceitar, vocês se veem na lista de amigos e você pode usar **Convidar** em vez de enviar um código. Os dois precisam estar com o Nearlan aberto. Se você tirar alguém, também sai da lista dessa pessoa.
+
+## Chat e arquivos
+
+Abra o **Chat** no topo da sala. O botão **＋** envia um arquivo de até 4 GB. Ele vai direto do seu computador para quem baixa, então fique na sala até terminar. Os arquivos vão para a pasta Downloads e nunca abrem sozinhos. Tenha cuidado com programas, mesmo vindos de conhecidos.
+
+## Conexão ao vivo
+
+Cada pessoa tem um ponto colorido: verde é bom, amarelo é regular e vermelho é ruim. A frase abaixo da lista diz de quem é a internet que provavelmente causa o travamento. Em uma sala de dois nem sempre dá para saber o lado.
+
+## Mods para Minecraft (Java)
+
+1. Entre em **Mods para Minecraft** na tela inicial, escolha o carregador e a versão, busque e adicione. O carregador e os mods auxiliares necessários também são instalados.
+2. Na sala, clique em **Compartilhar minha lista com a sala**. Os amigos usam **Ver e sincronizar** para ver as diferenças e instalar os mesmos mods. Nada é instalado sem a aprovação deles.
+3. Reinicie o Minecraft Launcher se estiver aberto e escolha o perfil **Nearlan**.
+
+- Os mods vêm do [Modrinth](https://modrinth.com). O CurseForge não permite downloads sem chave. Coloque o mod baixado de lá na pasta de mods e clique em **Adicionar os reconhecidos à lista**. Se ele também estiver no Modrinth, pode ser sincronizado.
+- Se tiver dúvida sobre o carregador, fique com o Fabric. Forge e NeoForge podem levar 1 a 2 minutos para instalar.
+- Se usa outro launcher, indique a pasta do Minecraft dele em **Mudar pasta**.
+- Os arquivos que você colocou não são apagados. Mods funcionam como programas: sincronize só com quem você confia.
+
+## Mundo compartilhado para Minecraft (Java)
+
+Permite que outra pessoa abra o mesmo mundo quando você não está.
+
+1. Em uma sala de Minecraft, encontre **Mundo de Minecraft compartilhado**, escolha seu mundo e clique em **Compartilhar com a sala**. Antes, saia do mundo no jogo.
+2. Os outros pegam o mundo uma vez. Depois, quando alguém joga e sai do mundo, a nova versão vai para todos na sala com **Manter atualizado automaticamente enquanto eu estiver na sala** marcado.
+3. Quem for abrir o servidor abre esse mundo na lista de Um jogador.
+
+- Só uma pessoa deve jogar o mundo por vez. Se duas jogarem separadamente, o Nearlan percebe e pergunta qual manter. Ele não consegue juntar os dois.
+- Cada um mantém seus itens e sua posição.
+- Antes de substituir um mundo, o estado anterior é guardado em `Nearlan-Verileri\dunyalar`. As 3 últimas versões são mantidas.
+- O limite é 3 GB. Se o mundo usa mods, sincronizem os mods também.
+
+## Dois tipos de conexão
+
+- **Rede local completa (recomendado):** instala uma placa de rede temporária e pede permissão de administrador. Ao fechar a sala, a placa e as regras adicionadas são removidas.
+- **Simples:** não pede permissão. Você se conecta a um endereço que começa com `127.0.0.1`, e o servidor não aparece na lista LAN do jogo.
+
+Os dois podem ser usados na mesma sala.
+
+## Atualizações
+
+Quando sai uma nova versão, aparece uma barra na tela inicial. Clique em **Atualizar**. O Nearlan baixa do GitHub, verifica, se substitui e abre de novo. Suas configurações, amigos e mundos continuam. Versões anteriores à v0.5 precisam ser atualizadas manualmente uma vez.
+
+## Se algo der errado
+
+| Problema | O que fazer |
+|---|---|
+| Diz que sua versão é diferente | Todos devem instalar a [última versão](https://github.com/soulforcode/nearlan/releases). |
+| A sala não é encontrada | Confira o código. O aplicativo do dono deve estar aberto. |
+| Diz que a conexão passa por um retransmissor | Não foi possível conectar direto. Funciona, mas pode ser lento, e arquivos acima de 100 MB não podem ser enviados. |
+| Os amigos não conseguem entrar no servidor | Quem abre o servidor deve escolher **Permitir** quando o Windows perguntar sobre o Java ou o jogo. As versões devem ser iguais. |
+| Não dá para criar a rede virtual | Escolha **Simples** como tipo de conexão. |
+| O antivírus avisa | Pode acontecer com programas de rede sem assinatura. Não desative. Se tiver dúvida, não use o aplicativo. |
+
+## Seus dados
+
+Configurações, amigos, cópias e registros ficam em `C:\Users\<nome>\Nearlan-Verileri`. Para desinstalar, apague a pasta do aplicativo. Apague também `Nearlan-Verileri` se não precisar das cópias.
+
+## Segurança e privacidade
+
+- O tráfego é criptografado. Na sala só dá para acessar as portas do jogo aberto. Compartilhamento de arquivos, área de trabalho remota e outros programas continuam fechados. Durante uma medição, duas portas temporárias abrem por pouco tempo.
+- **Quem tem o código pode entrar.** Não publique. Se um estranho entrar, clique em **Remover** e abra outra sala.
+- As salas se encontram pelos servidores iroh gratuitos da n0, e o tráfego criptografado passa por eles quando não há conexão direta. Eles veem seu endereço IP, o horário e a quantidade de dados, não o conteúdo. Não há garantia de funcionamento.
+- As pessoas da sala e seus amigos podem ver seu endereço IP. Os amigos também veem se você está online e em uma sala, mas não qual.
+- Servidores do Google e da Cloudflare são consultados sobre o tipo de conexão e veem seu IP. O GitHub é consultado para buscar atualizações.
+- Para encontrar o jogo, os programas com portas abertas são verificados só no computador que abre o servidor. A sala recebe apenas o nome e as portas do jogo.
+- Os mods vêm do Modrinth e dos servidores do carregador. Forge e NeoForge podem precisar de arquivos da Mojang e do Adoptium. Ao compartilhar sua lista, a sala vê seus mods e sua versão.
+- O Windows guarda as permissões de firewall que pediu. Você pode removê-las na Segurança do Windows.
+- Receitas de jogos adicionadas não rodam sem sua aprovação. Aceite só de quem você confia.

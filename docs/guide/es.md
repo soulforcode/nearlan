@@ -1,0 +1,101 @@
+# Cómo usar Nearlan
+
+[English](en.md) · [Türkçe](tr.md) · **Español** · [Português (Brasil)](pt.md) · [Deutsch](de.md) · [Français](fr.md) · [Italiano](it.md) · [Русский](ru.md) · [日本語](ja.md) · [한국어](ko.md) · [简体中文](zh.md)
+
+Juega en red local con tus amigos como si estuvierais en la misma casa. Sin tocar el router y sin otro programa.
+
+## Instalación
+
+1. Descarga el zip de la [página de versiones](https://github.com/soulforcode/nearlan/releases). Haz clic derecho y elige **Extraer todo**.
+2. Abre **Nearlan.exe** en la carpeta.
+3. Si Windows dice que protegió tu PC, elige **Más información → Ejecutar de todas formas**. Aparece porque la aplicación no está firmada. Continúa solo si descargaste el zip de esa página.
+4. En la primera sala se descargan los archivos de la red virtual (40 MB, una sola vez).
+
+La aplicación se abre en el idioma de tu Windows y puedes cambiarlo arriba a la derecha. En la sala, cada uno ve su propio idioma.
+
+## Jugar
+
+1. Elige **Minecraft** u **Otro juego**. Los mods y el mundo compartido solo aparecen con Minecraft. Lo demás es igual en todos los juegos.
+2. Una persona pulsa **Abrir sala** y envía el código. Los demás lo escriben y pulsan **Unirse a la sala**.
+3. Todos pulsan **Listo**. Si Windows pide permiso de administrador, elige **Sí**.
+4. La aplicación mide las conexiones y ordena quién debería abrir el servidor. El dueño de la sala decide con **Elegir**.
+5. La persona elegida abre el juego y crea un servidor LAN desde dentro. En Minecraft Java: entra en un mundo, pulsa **Esc** y luego **Abrir en LAN**. Nearlan encuentra el servidor en unos segundos y lo abre a la sala.
+6. Los demás miran la lista LAN del juego. Si el servidor no está, escriben la dirección que muestra Nearlan. En Minecraft: **Multijugador → Conexión directa**.
+
+Todos necesitan la misma versión del juego y de los mods. El ordenador del dueño y el de quien abre el servidor deben seguir encendidos.
+
+**Si no se encuentra el servidor:** busca tu juego en los programas que muestra Nearlan y pulsa **Abrir a la sala**. Si no está, escribe el número de puerto que indica el juego.
+
+## Amigos e invitaciones
+
+Pulsa **Añadir amigo** junto a alguien de tu sala. Cuando acepte, os veréis en la lista de amigos y podrás usar **Invitar** en lugar de enviar un código. Los dos debéis tener Nearlan abierto. Si quitas a alguien, tú también sales de su lista.
+
+## Chat y archivos
+
+Abre **Chat** en la parte superior de la sala. El botón **＋** envía un archivo de hasta 4 GB. Va directamente de tu ordenador a quien lo descarga, así que quédate en la sala hasta que termine. Los archivos se guardan en Descargas y nunca se abren solos. Ten cuidado con los programas, aunque vengan de conocidos.
+
+## Conexión en directo
+
+Cada persona tiene un punto de color: verde es bien, amarillo es regular y rojo es mal. La frase bajo la lista dice de quién es el internet que probablemente causa los tirones. En una sala de dos no siempre se puede distinguir el lado.
+
+## Mods para Minecraft (Java)
+
+1. Entra en **Mods para Minecraft** en la pantalla inicial, elige cargador y versión, busca y añade. También se instalan el cargador y los mods auxiliares necesarios.
+2. En la sala, pulsa **Compartir mi lista con la sala**. Tus amigos usan **Ver y sincronizar** para ver las diferencias e instalar los mismos mods. No se instala nada sin su aprobación.
+3. Reinicia el Minecraft Launcher si está abierto y elige el perfil **Nearlan**.
+
+- Los mods vienen de [Modrinth](https://modrinth.com). CurseForge no permite descargas sin clave. Pon el mod que hayas descargado allí en la carpeta de mods y pulsa **Añadir los reconocidos a la lista**. Si también está en Modrinth, se puede sincronizar.
+- Si dudas con el cargador, quédate con Fabric. Forge y NeoForge pueden tardar 1 o 2 minutos en instalarse.
+- Si usas otro launcher, indica su carpeta de Minecraft con **Cambiar carpeta**.
+- Los archivos que pusiste tú no se borran. Los mods funcionan como programas: sincroniza solo con gente de confianza.
+
+## Mundo compartido para Minecraft (Java)
+
+Permite que otra persona abra el mismo mundo cuando no estés.
+
+1. En una sala de Minecraft, busca **Mundo de Minecraft compartido**, elige tu mundo y pulsa **Compartir con la sala**. Antes, sal del mundo en el juego.
+2. Los demás obtienen el mundo una vez. Después, cuando alguien juega y sale del mundo, la nueva versión llega a todos los que estén en la sala con **Mantenerlo al día automáticamente mientras esté en la sala** marcado.
+3. Quien vaya a abrir el servidor abre ese mundo desde la lista de Un jugador.
+
+- Solo una persona debería jugar el mundo a la vez. Si dos lo juegan por separado, Nearlan lo detecta y pregunta cuál conservar. No puede unirlos.
+- Cada uno conserva sus objetos y su posición.
+- Antes de sustituir un mundo, el estado anterior se guarda en `Nearlan-Verileri\dunyalar`. Se conservan las 3 últimas versiones.
+- El límite es de 3 GB. Si el mundo usa mods, sincronizad también los mods.
+
+## Dos tipos de conexión
+
+- **Red local completa (recomendado):** instala una tarjeta de red temporal y pide permiso de administrador. Al cerrar la sala se eliminan la tarjeta y las reglas añadidas.
+- **Simple:** no pide permiso. Te conectas a una dirección que empieza por `127.0.0.1` y el servidor no aparece en la lista LAN del juego.
+
+Se pueden usar los dos en la misma sala.
+
+## Actualizaciones
+
+Cuando sale una versión nueva aparece una barra en la pantalla inicial. Pulsa **Actualizar**. Nearlan la descarga de GitHub, la verifica, se sustituye y se vuelve a abrir. Tus ajustes, amigos y mundos se conservan. Las versiones anteriores a v0.5 hay que actualizarlas a mano una vez.
+
+## Si algo falla
+
+| Problema | Qué hacer |
+|---|---|
+| Dice que tu versión es diferente | Que todos instalen la [última versión](https://github.com/soulforcode/nearlan/releases). |
+| No se encuentra la sala | Comprueba el código. La aplicación del dueño debe estar abierta. |
+| Dice que la conexión va por un repetidor | No se pudo conectar directamente. Funciona, pero puede ir lento y no admite archivos de más de 100 MB. |
+| Tus amigos no pueden entrar al servidor | Quien abre el servidor debe elegir **Permitir** cuando Windows pregunte por Java o el juego. Las versiones deben coincidir. |
+| No se puede crear la red virtual | Elige **Simple** como tipo de conexión. |
+| Tu antivirus avisa | Puede pasar con programas de red sin firmar. No lo desactives. Si dudas, no uses la aplicación. |
+
+## Tus datos
+
+Los ajustes, amigos, copias y registros están en `C:\Users\<nombre>\Nearlan-Verileri`. Para desinstalar, borra la carpeta de la aplicación. Borra también `Nearlan-Verileri` si no necesitas las copias.
+
+## Seguridad y privacidad
+
+- El tráfico va cifrado. En la sala solo se puede llegar a los puertos del juego abierto. Los archivos compartidos, el escritorio remoto y otros programas siguen cerrados. Durante una medición se abren un momento dos puertos temporales.
+- **Cualquiera con el código puede entrar.** No lo publiques. Si entra un desconocido, pulsa **Expulsar** y abre otra sala.
+- Las salas se encuentran mediante los servidores iroh gratuitos de n0, y el tráfico cifrado pasa por ellos si no hay conexión directa. Ven tu dirección IP, la hora y la cantidad de datos, no el contenido. No hay garantía de servicio.
+- La gente de tu sala y tus amigos pueden ver tu dirección IP. Tus amigos también ven si estás en línea y en una sala, pero no en cuál.
+- Se consulta a servidores de Google y Cloudflare sobre tu tipo de conexión y ven tu IP. Se contacta con GitHub para buscar actualizaciones.
+- Para encontrar tu juego se miran los programas con puertos abiertos solo en el ordenador que abre el servidor. La sala recibe únicamente el nombre y los puertos del juego.
+- Los mods vienen de Modrinth y de los servidores del cargador. Forge y NeoForge pueden necesitar archivos de Mojang y Adoptium. Al compartir tu lista, la sala ve tus mods y tu versión.
+- Windows conserva los permisos del firewall que te pidió. Puedes quitarlos en Seguridad de Windows.
+- Las recetas de juegos añadidas no se ejecutan sin tu aprobación. Acéptalas solo de gente de confianza.

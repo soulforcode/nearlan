@@ -1,0 +1,101 @@
+# Come si usa Nearlan
+
+[English](en.md) · [Türkçe](tr.md) · [Español](es.md) · [Português (Brasil)](pt.md) · [Deutsch](de.md) · [Français](fr.md) · **Italiano** · [Русский](ru.md) · [日本語](ja.md) · [한국어](ko.md) · [简体中文](zh.md)
+
+Giocare in rete locale con gli amici come se foste nella stessa casa. Senza impostazioni del router e senza altri programmi.
+
+## Installazione
+
+1. Scarica lo zip dalla [pagina delle versioni](https://github.com/soulforcode/nearlan/releases). Clic destro, poi **Estrai tutto**.
+2. Apri **Nearlan.exe** nella cartella.
+3. Se Windows dice di aver protetto il PC, scegli **Ulteriori informazioni → Esegui comunque**. Compare perché l'app non è firmata. Continua solo se hai scaricato lo zip da quella pagina.
+4. Alla prima stanza vengono scaricati i file della rete virtuale (40 MB, una volta sola).
+
+L'app si apre nella lingua del tuo Windows e puoi cambiarla in alto a destra. Nella stanza ognuno vede la propria lingua.
+
+## Giocare
+
+1. Scegli **Minecraft** o **Un altro gioco**. Mod e mondo condiviso compaiono solo per Minecraft. Il resto è uguale per tutti i giochi.
+2. Una persona fa clic su **Apri stanza** e invia il codice. Gli altri lo scrivono e fanno clic su **Entra nella stanza**.
+3. Tutti fanno clic su **Pronto**. Se Windows chiede il permesso di amministratore, scegli **Sì**.
+4. L'app misura le connessioni e ordina chi dovrebbe aprire il server. Il proprietario della stanza decide con **Scegli**.
+5. La persona scelta apre il gioco e crea un server LAN dal gioco. In Minecraft Java: entra in un mondo, premi **Esc**, poi **Rete locale**. Nearlan trova il server in pochi secondi e lo apre alla stanza.
+6. Gli altri guardano l'elenco LAN del gioco. Se il server non c'è, scrivono l'indirizzo mostrato da Nearlan. In Minecraft: **Multigiocatore → Accesso diretto**.
+
+Tutti devono avere la stessa versione del gioco e delle mod. Il computer del proprietario e quello di chi apre il server devono restare accesi.
+
+**Se il server non viene trovato:** cerca il tuo gioco tra i programmi elencati da Nearlan e fai clic su **Apri alla stanza**. Se non c'è, scrivi il numero di porta mostrato dal gioco.
+
+## Amici e inviti
+
+Fai clic su **Aggiungi amico** accanto a qualcuno nella stanza. Quando accetta, vi vedete nell'elenco amici e puoi usare **Invita** invece di inviare un codice. Nearlan deve essere aperto per entrambi. Se togli qualcuno, sparisci anche dal suo elenco.
+
+## Chat e file
+
+Apri **Chat** in alto nella stanza. Il pulsante **＋** invia un file fino a 4 GB. Va direttamente dal tuo computer a chi lo scarica, quindi resta nella stanza finché non finisce. I file vanno nella cartella Download e non si aprono mai da soli. Fai attenzione ai programmi, anche se arrivano da conoscenti.
+
+## Connessione in tempo reale
+
+Ogni persona ha un punto colorato: verde è buono, giallo è medio, rosso è scarso. La frase sotto l'elenco dice di chi è l'internet che probabilmente causa gli scatti. In una stanza da due non sempre si può distinguere il lato.
+
+## Mod per Minecraft (Java)
+
+1. Apri **Mod per Minecraft** nella schermata iniziale, scegli loader e versione, cerca e aggiungi. Vengono installati anche il loader e le mod ausiliarie necessarie.
+2. Nella stanza fai clic su **Condividi il mio elenco con la stanza**. Gli amici usano **Guarda e sincronizza** per vedere le differenze e installare le stesse mod. Nulla viene installato senza la loro approvazione.
+3. Riavvia il Minecraft Launcher se è aperto e scegli il profilo **Nearlan**.
+
+- Le mod arrivano da [Modrinth](https://modrinth.com). CurseForge non permette download senza chiave. Metti la mod scaricata da lì nella cartella delle mod e fai clic su **Aggiungi all'elenco le mod riconosciute**. Se c'è anche su Modrinth, si può sincronizzare.
+- Se hai dubbi sul loader, resta con Fabric. Forge e NeoForge possono richiedere 1–2 minuti.
+- Se usi un altro launcher, indica la sua cartella di Minecraft con **Cambia cartella**.
+- I file che hai messo tu non vengono eliminati. Le mod funzionano come programmi: sincronizza solo con persone fidate.
+
+## Mondo condiviso per Minecraft (Java)
+
+Permette a qualcun altro di aprire lo stesso mondo quando non ci sei.
+
+1. In una stanza Minecraft trova **Mondo di Minecraft condiviso**, scegli il tuo mondo e fai clic su **Condividi con la stanza**. Prima esci dal mondo nel gioco.
+2. Gli altri prendono il mondo una volta. Poi, quando qualcuno gioca ed esce dal mondo, la nuova versione arriva a tutti quelli nella stanza con **Tienilo aggiornato da solo finché sono nella stanza** selezionato.
+3. Chi apre il server apre quel mondo dall'elenco Giocatore singolo.
+
+- Una sola persona alla volta dovrebbe giocare nel mondo. Se due giocano separatamente, Nearlan se ne accorge e chiede quale tenere. Non può unirli.
+- Ognuno mantiene i propri oggetti e la propria posizione.
+- Prima di sostituire un mondo, lo stato precedente viene salvato in `Nearlan-Verileri\dunyalar`. Restano le ultime 3 versioni.
+- Il limite è 3 GB. Se il mondo usa mod, sincronizzate anche le mod.
+
+## Due tipi di connessione
+
+- **Rete locale completa (consigliata):** installa una scheda di rete temporanea e chiede il permesso di amministratore. Alla chiusura della stanza vengono rimosse la scheda e le regole aggiunte.
+- **Semplice:** non chiede permessi. Ti colleghi a un indirizzo che inizia con `127.0.0.1` e il server non compare nell'elenco LAN del gioco.
+
+Si possono usare entrambi nella stessa stanza.
+
+## Aggiornamenti
+
+Quando esce una nuova versione compare una barra nella schermata iniziale. Fai clic su **Aggiorna**. Nearlan la scarica da GitHub, la verifica, si sostituisce e si riapre. Impostazioni, amici e mondi restano. Le versioni precedenti alla v0.5 vanno aggiornate a mano una volta.
+
+## Se qualcosa non va
+
+| Problema | Cosa fare |
+|---|---|
+| Dice che la tua versione è diversa | Tutti installino l'[ultima versione](https://github.com/soulforcode/nearlan/releases). |
+| La stanza non viene trovata | Controlla il codice. L'app del proprietario deve essere aperta. |
+| Dice che la connessione passa da un relay | Non è stato possibile collegarsi direttamente. Funziona, ma può essere lenta, e non si possono inviare file oltre 100 MB. |
+| Gli amici non entrano nel server del gioco | Chi apre il server deve scegliere **Consenti** quando Windows chiede di Java o del gioco. Le versioni devono coincidere. |
+| La rete virtuale non si avvia | Scegli **Semplice** come tipo di connessione. |
+| L'antivirus ti avvisa | Può succedere con i programmi di rete non firmati. Non disattivarlo. Se hai dubbi, non usare l'app. |
+
+## I tuoi dati
+
+Impostazioni, amici, copie e registri sono in `C:\Users\<nome>\Nearlan-Verileri`. Per disinstallare, elimina la cartella dell'app. Elimina anche `Nearlan-Verileri` se non ti servono le copie.
+
+## Sicurezza e privacy
+
+- Il traffico è cifrato. Nella stanza si raggiungono solo le porte del gioco aperto. Condivisione file, desktop remoto e altri programmi restano chiusi. Durante una misurazione si aprono per poco due porte temporanee.
+- **Chi ha il codice può entrare.** Non pubblicarlo. Se entra uno sconosciuto, fai clic su **Rimuovi** e apri una nuova stanza.
+- Le stanze si trovano tramite i server iroh gratuiti di n0, e il traffico cifrato passa da lì quando non c'è connessione diretta. Vedono il tuo indirizzo IP, l'ora e la quantità di dati, non il contenuto. Il funzionamento non è garantito.
+- Le persone nella stanza e i tuoi amici possono vedere il tuo indirizzo IP. Gli amici vedono anche se sei online e in una stanza, ma non quale.
+- Server di Google e Cloudflare vengono interrogati sul tipo di connessione e vedono il tuo IP. GitHub viene contattato per gli aggiornamenti.
+- Per trovare il gioco si guardano i programmi con porte aperte solo sul computer che apre il server. La stanza riceve solo il nome e le porte del gioco.
+- Le mod arrivano da Modrinth e dai server del loader. Forge e NeoForge possono richiedere file da Mojang e Adoptium. Condividendo l'elenco, la stanza vede le tue mod e la tua versione.
+- Windows conserva i permessi del firewall che ti ha chiesto. Puoi toglierli in Sicurezza di Windows.
+- Le ricette di gioco aggiunte non partono senza la tua approvazione. Accettale solo da persone fidate.

@@ -1,0 +1,101 @@
+# So benutzt du Nearlan
+
+[English](en.md) · [Türkçe](tr.md) · [Español](es.md) · [Português (Brasil)](pt.md) · **Deutsch** · [Français](fr.md) · [Italiano](it.md) · [Русский](ru.md) · [日本語](ja.md) · [한국어](ko.md) · [简体中文](zh.md)
+
+LAN-Spiele mit Freunden spielen, als wärt ihr im selben Haus. Ohne Router-Einstellungen und ohne weiteres Programm.
+
+## Installation
+
+1. Lade die Zip-Datei von der [Versionsseite](https://github.com/soulforcode/nearlan/releases) herunter. Rechtsklick, dann **Alle extrahieren**.
+2. Öffne **Nearlan.exe** im Ordner.
+3. Wenn Windows meldet, dass der PC geschützt wurde, wähle **Weitere Informationen → Trotzdem ausführen**. Das erscheint, weil die App nicht signiert ist. Mach nur weiter, wenn die Zip-Datei von dieser Seite stammt.
+4. Beim ersten Raum werden die Dateien für das virtuelle Netzwerk geladen (40 MB, einmalig).
+
+Die App öffnet sich in der Sprache deines Windows, oben rechts kannst du sie ändern. Im Raum sieht jede Person ihre eigene Sprache.
+
+## Spielen
+
+1. Wähle **Minecraft** oder **Ein anderes Spiel**. Mods und die gemeinsame Welt gibt es nur bei Minecraft. Der Rest ist bei allen Spielen gleich.
+2. Eine Person klickt **Raum öffnen** und verschickt den Code. Die anderen geben ihn ein und klicken **Raum beitreten**.
+3. Alle klicken **Bereit**. Fragt Windows nach Administratorrechten, wähle **Ja**.
+4. Die App misst die Verbindungen und ordnet, wer den Server starten sollte. Die Raumleitung entscheidet mit **Wählen**.
+5. Die gewählte Person öffnet das Spiel und startet darin einen LAN-Server. In Minecraft Java: Welt betreten, **Esc**, dann **Im LAN öffnen**. Nearlan findet den Server in wenigen Sekunden und öffnet ihn für den Raum.
+6. Die anderen schauen in die LAN-Liste des Spiels. Steht der Server nicht dort, gebt ihr die Adresse aus Nearlan ein. In Minecraft: **Mehrspieler → Direktverbindung**.
+
+Alle brauchen dieselbe Version des Spiels und der Mods. Die Computer der Raumleitung und der Person mit dem Server müssen an bleiben.
+
+**Wird der Server nicht gefunden:** Suche dein Spiel unter den Programmen, die Nearlan auflistet, und klicke **Für den Raum öffnen**. Fehlt es dort, gib die Portnummer ein, die das Spiel zeigt.
+
+## Freunde und Einladungen
+
+Klicke **Freund hinzufügen** neben einer Person im Raum. Nach der Annahme seht ihr euch in der Freundesliste und du kannst **Einladen** nutzen, statt einen Code zu schicken. Bei beiden muss Nearlan offen sein. Entfernst du jemanden, verschwindest du auch aus der anderen Liste.
+
+## Chat und Dateien
+
+Öffne **Chat** oben im Raum. Mit **＋** sendest du eine Datei bis 4 GB. Sie geht direkt von deinem Computer an alle, die sie herunterladen. Bleib also im Raum, bis sie fertig sind. Dateien landen im Ordner Downloads und öffnen sich nie von selbst. Sei bei Programmen vorsichtig, auch wenn du die Person kennst.
+
+## Live-Verbindung
+
+Jede Person hat einen farbigen Punkt: Grün ist gut, Gelb mittel, Rot schlecht. Der Satz unter der Liste sagt, wessen Internet wahrscheinlich das Ruckeln verursacht. In einem Raum zu zweit lässt sich die Seite nicht immer bestimmen.
+
+## Mods für Minecraft (Java)
+
+1. Öffne **Mods für Minecraft** auf der Startseite, wähle Loader und Version, suche und füge hinzu. Der Loader und nötige Hilfsmods werden mitinstalliert.
+2. Klicke im Raum **Meine Liste mit dem Raum teilen**. Deine Freunde sehen mit **Ansehen und abgleichen** die Unterschiede und installieren dieselben Mods. Ohne ihre Zustimmung wird nichts installiert.
+3. Starte den Minecraft Launcher neu, falls er offen ist, und wähle das Profil **Nearlan**.
+
+- Mods kommen von [Modrinth](https://modrinth.com). CurseForge erlaubt keine Downloads ohne Schlüssel. Lege eine dort geladene Mod in den Mod-Ordner und klicke **Erkannte Mods zur Liste hinzufügen**. Gibt es sie auch auf Modrinth, lässt sie sich abgleichen.
+- Bist du beim Loader unsicher, bleib bei Fabric. Forge und NeoForge brauchen manchmal 1–2 Minuten.
+- Nutzt du einen anderen Launcher, wähle dessen Minecraft-Ordner mit **Ordner ändern**.
+- Deine eigenen Dateien werden nicht gelöscht. Mods laufen wie Programme: Gleiche nur mit Leuten ab, denen du vertraust.
+
+## Gemeinsame Welt für Minecraft (Java)
+
+So kann jemand anderes dieselbe Welt öffnen, wenn du nicht da bist.
+
+1. Suche in einem Minecraft-Raum **Gemeinsame Minecraft-Welt**, wähle deine Welt und klicke **Mit dem Raum teilen**. Verlasse die Welt vorher im Spiel.
+2. Die anderen holen die Welt einmal. Danach geht die neue Fassung an alle im Raum mit Häkchen bei **Im Raum automatisch aktuell halten**, sobald jemand gespielt und die Welt verlassen hat.
+3. Wer den Server startet, öffnet diese Welt aus der Einzelspieler-Liste.
+
+- Es sollte immer nur eine Person in der Welt spielen. Spielen zwei getrennt, merkt Nearlan das und fragt, welche bleiben soll. Zusammenführen geht nicht.
+- Alle behalten ihre Gegenstände und ihre Position.
+- Bevor eine Welt ersetzt wird, wird der alte Stand in `Nearlan-Verileri\dunyalar` gesichert. Die letzten 3 Fassungen bleiben erhalten.
+- Die Grenze liegt bei 3 GB. Nutzt die Welt Mods, gleicht auch die Mods ab.
+
+## Zwei Verbindungsarten
+
+- **Volles lokales Netzwerk (empfohlen):** installiert eine vorübergehende Netzwerkkarte und braucht Administratorrechte. Beim Schließen des Raums werden die Karte und die Regeln der App entfernt.
+- **Einfach:** braucht keine Rechte. Du verbindest dich mit einer Adresse, die mit `127.0.0.1` beginnt, und der Server erscheint nicht in der LAN-Liste des Spiels.
+
+Beides geht im selben Raum.
+
+## Aktualisieren
+
+Gibt es eine neue Version, erscheint auf der Startseite eine Leiste. Klicke **Aktualisieren**. Nearlan lädt sie von GitHub, prüft sie, ersetzt sich selbst und öffnet sich wieder. Einstellungen, Freunde und Welten bleiben. Versionen vor v0.5 musst du einmal von Hand aktualisieren.
+
+## Wenn etwas nicht klappt
+
+| Problem | Was tun |
+|---|---|
+| Deine App-Version ist angeblich anders | Alle installieren die [neueste Version](https://github.com/soulforcode/nearlan/releases). |
+| Der Raum wird nicht gefunden | Prüfe den Code. Die App der Raumleitung muss offen sein. |
+| Die Verbindung läuft über ein Relay | Eine direkte Verbindung war nicht möglich. Es geht, kann aber langsam sein, und Dateien über 100 MB lassen sich nicht senden. |
+| Freunde kommen nicht auf den Spielserver | Wer den Server startet, muss bei der Windows-Frage zu Java oder zum Spiel **Zulassen** wählen. Die Versionen müssen gleich sein. |
+| Das virtuelle Netzwerk startet nicht | Wähle **Einfach** als Verbindungsart. |
+| Dein Virenschutz warnt | Das kommt bei nicht signierten Netzwerkprogrammen vor. Schalte ihn nicht aus. Bist du unsicher, nutze die App nicht. |
+
+## Deine Daten
+
+Einstellungen, Freunde, Sicherungen und Protokolle liegen in `C:\Users\<Name>\Nearlan-Verileri`. Zum Deinstallieren lösche den App-Ordner. Brauchst du die Sicherungen nicht, lösche auch `Nearlan-Verileri`.
+
+## Sicherheit und Datenschutz
+
+- Der Datenverkehr ist verschlüsselt. Im Raum sind nur die Ports des geöffneten Spiels erreichbar. Dateifreigabe, Remotedesktop und andere Programme bleiben zu. Während einer Messung sind kurz zwei Ports vorübergehend offen.
+- **Wer den Code hat, kann beitreten.** Poste ihn nicht öffentlich. Kommt jemand Fremdes, klicke **Entfernen** und öffne einen neuen Raum.
+- Räume finden sich über die kostenlosen iroh-Server von n0. Ohne direkte Verbindung läuft der verschlüsselte Verkehr darüber. Sie sehen deine IP-Adresse, die Zeit und die Datenmenge, nicht den Inhalt. Eine Verfügbarkeitsgarantie gibt es nicht.
+- Personen im Raum und deine Freunde können deine IP-Adresse sehen. Freunde sehen auch, ob du online und in einem Raum bist, aber nicht in welchem.
+- Server von Google und Cloudflare werden nach deiner Verbindungsart gefragt und sehen deine IP-Adresse. Für Aktualisierungen wird GitHub gefragt.
+- Um dein Spiel zu finden, werden nur auf dem Computer mit dem Server Programme mit offenen Ports geprüft. Der Raum erhält nur Namen und Ports des Spiels.
+- Mods kommen von Modrinth und den Servern des Loaders. Forge und NeoForge brauchen eventuell Dateien von Mojang und Adoptium. Teilst du deine Liste, sieht der Raum deine Mods und deine Version.
+- Windows behält die Firewall-Freigaben, nach denen es gefragt hat. Du kannst sie in der Windows-Sicherheit entfernen.
+- Hinzugefügte Spielrezepte laufen nicht ohne deine Zustimmung. Nimm sie nur von Leuten an, denen du vertraust.
