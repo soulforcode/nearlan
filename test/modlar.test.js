@@ -5,7 +5,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { ModManager, prune, safeJar } from '../src/core/mods.js';
-import { cleanShare, shareKey } from '../src/core/mod-list.js';
+import { cleanShare, isLoaderVersion, joinLoader, shareKey, splitLoader } from '../src/core/mod-list.js';
+import { LoaderInstaller, findJava, loaderVersions, neoMc, versionId } from '../src/core/mod-loaders.js';
 import { fakeHub, makePlayer, tmp, until } from './yardimci.js';
 
 const sha = (s) => createHash('sha512').update(s).digest('hex');
@@ -15,7 +16,7 @@ function catalog() {
   const versions = [];
   const add = (p, mc, no, needs = [], o = {}) => {
     const body = `${p}-${no}-${mc}`;
-    versions.push({ body, id: id(`v${p}${no}${mc.replace(/\W/g, '')}`).slice(0, 8), project_id: id(p), name: p, version_number: String(no), version_type: 'release', loaders: ['fabric'], game_versions: [mc],
+    versions.push({ body, id: id(`v${p}${no}${mc.replace(/\W/g, '')}`).slice(0, 8), project_id: id(p), name: p, version_number: String(no), version_type: 'release', loaders: o.loaders ?? ['fabric'], game_versions: [mc],
       dependencies: needs.map((n) => ({ dependency_type: 'required', project_id: id(n) })),
       files: [{ primary: true, filename: `${p}-${no}.jar`, url: `https://cdn.modrinth.com/${body}`, size: body.length, hashes: { sha512: sha(body) }, ...o }] });
     return versions.at(-1);
@@ -24,15 +25,18 @@ function catalog() {
   add('harita', '26.4.1', 2, ['api']); add('harita', '26.3', 1, ['api']);
   add('isik', '26.4.1', 3);
   add('ses', '26.4.1', 1, ['yokmod']);
+  add('harita', '26.4.1', 9, ['api'], { loaders: ['forge', 'neoforge'] }); add('api', '26.4.1', 9, [], { loaders: ['forge', 'neoforge'] });
   const calls = [];
   const fetcher = async (url, o = {}) => {
     const u = new URL(url), p = u.pathname, q = (k) => JSON.parse(u.searchParams.get(k));
     calls.push(p);
     if (p === '/v2/tag/game_version') return ['26.4.1', '26.3', '26.5-snapshot-1'].map((version) => ({ version, version_type: version.includes('-') ? 'snapshot' : 'release', date: '2026-01-01' }));
-    if (p.endsWith('/version')) { const pr = p.split('/')[3]; return versions.filter((v) => v.project_id === pr && v.game_versions.includes(q('game_versions')[0])); }
+    if (p.endsWith('/version')) { const pr = p.split('/')[3]; return versions.filter((v) => v.project_id === pr && v.loaders.includes(q('loaders')[0]) && v.game_versions.includes(q('game_versions')[0])); }
     if (p === '/v2/projects') return q('ids').map((i) => ({ id: i, title: i.replace(/0+$/, '').toUpperCase() }));
     if (p === '/v2/versions') return versions.filter((v) => q('ids').includes(v.id));
     if (p === '/v2/version_files') return Object.fromEntries(versions.filter((v) => o.body.hashes.includes(v.files[0].hashes.sha512)).map((v) => [v.files[0].hashes.sha512, v]));
+    if (p.endsWith('/promotions_slim.json')) return { promos: { '26.4.1-latest': '68.0.1', '26.4.1-recommended': '68.0.0', '1.12.2-latest': '14.23.5.2860', '26.3-latest': '../../x' } };
+    if (u.host === 'maven.neoforged.net') return { versions: ['26.4.1.2', '26.4.1.10', '26.4.1.11-beta', '26.3.0.1-beta', '26.5.0.0-alpha.1+snapshot-1'] };
     const m = p.match(/loader\/([\d.]+)(?:\/([\d.]+)\/profile)?/);
     if (m?.[2]) return { id: `fabric-loader-${m[2]}-${m[1]}`, inheritsFrom: m[1], mainClass: 'net.fabricmc.loader.impl.launch.knot.KnotClient', libraries: [{ name: 'a:b:1', url: 'https://maven.fabricmc.net/' }] };
     if (m) return [{ loader: { version: '0.21.0', stable: false } }, { loader: { version: '0.20.1', stable: true } }];
@@ -93,7 +97,7 @@ test('mod: sürüm değişince uymayanlar sorulur, onaylanınca bırakılır', a
   const s = await setup();
   await s.m.add(id('harita'));
   await s.m.add(id('isik'));
-  assert.deepEqual(await s.m.setVersion('26.3'), { missing: ['ISIK'] });
+  assert.deepEqual(await s.m.setVersion('26.3'), { mc: '26.3', missing: ['ISIK'] });
   assert.deepEqual(await s.jars(), ['api-1.jar', 'harita-2.jar', 'isik-3.jar'], 'onaysız değişmez');
   await s.m.setVersion('26.3', { force: true });
   assert.deepEqual(await s.jars(), ['api-1.jar', 'harita-1.jar']);
@@ -198,4 +202,102 @@ test('odada mod eşitleme: paylaş, gör, onayla, aynı ol', async () => {
     assert.ok(a.state.mods, 'başkasının listesi kaldırılamaz');
     await assert.rejects(two.m.sync({ ...list, mods: [{ project: list.mods[0].project, version: 'zzzzzzzz' }] }), /MOD_LISTE_BOZUK/);
   } finally { await b.session.leave(); await a.session.leave(); }
+});
+
+/** Kurulum programının yerine geçer: gerçek programın bıraktığı dosyaları bırakır. */
+function fakeInstaller(s, o = {}) {
+  const calls = [];
+  const i = new LoaderInstaller({
+    dataDir: path.join(s.base, 'veri'), fetcher: s.cat.fetcher, text: async (u) => { calls.push(u); return 'a'.repeat(64) + '\n'; }, download: async ({ dest }) => fs.writeFile(dest, 'jar'),
+    run: async (java, cwd) => {
+      calls.push(java);
+      if (o.fail) throw Object.assign(new Error('YUKLEYICI_KURULAMADI'), { tail: 'x' });
+      const id = o.id ?? '26.4.1-forge-68.0.1', mc = path.join(cwd, 'mc');
+      assert.ok(await fs.stat(path.join(mc, 'launcher_profiles.json')));
+      for (const [f, t] of [[`versions/${id}/${id}.json`, JSON.stringify({ id, inheritsFrom: '26.4.1', mainClass: 'a.B' })], ['versions/26.4.1/26.4.1.jar', 'oyun'], ['libraries/net/minecraftforge/forge/26.4.1-68.0.1/a.jar', 'aa'], ['libraries/x/ortak.jar', 'yeni']]) {
+        await fs.mkdir(path.dirname(path.join(mc, f)), { recursive: true });
+        await fs.writeFile(path.join(mc, f), t);
+      }
+    },
+  });
+  i.java = async () => 'java';
+  s.m.installer = i;
+  return calls;
+}
+
+test('yükleyici: resmî listelerden doğru sürüm seçilir', async () => {
+  const { fetcher } = catalog();
+  assert.deepEqual([...await loaderVersions('forge', fetcher)], [['26.4.1', '68.0.1']], 'özeti olmayan eski ve bozuk sürümler alınmaz');
+  assert.deepEqual([...await loaderVersions('neoforge', fetcher)], [['26.4.1', '26.4.1.10'], ['26.3', '26.3.0.1-beta']], 'kararlı sürüm betadan önce gelir');
+  assert.deepEqual(['21.1.200', '21.0.5-beta', '20.4.248', '21.11.48', '26.4.0.3-beta', '26.4.1.5-beta'].map(neoMc), ['1.21.1', '1.21', '1.20.4', '1.21.11', '26.4', '26.4.1']);
+  assert.deepEqual(splitLoader(joinLoader('neoforge', '26.4.1.5-beta')), { type: 'neoforge', loader: '26.4.1.5-beta' });
+  assert.deepEqual(splitLoader('0.20.1'), { type: 'fabric', loader: '0.20.1' });
+  for (const v of ['../1.0.0', '1.0', 'forge-1', '1.2.3 --x', '']) for (const t of ['fabric', 'forge', 'neoforge', '__proto__']) assert.equal(isLoaderVersion(v, t), false, v + t);
+  assert.equal(versionId('neoforge', '26.4.1', '26.4.1.10'), 'neoforge-26.4.1.10');
+});
+
+test('yükleyici: Forge kurulur, diğer dosya ve profiller korunur, ikinci modda yeniden kurulmaz', async () => {
+  const s = await setup(), calls = fakeInstaller(s);
+  await fs.mkdir(path.join(s.mc, 'libraries', 'x'), { recursive: true });
+  await fs.writeFile(path.join(s.mc, 'libraries', 'x', 'ortak.jar'), 'eski'); // aynı boyda: dokunulmaz
+  assert.deepEqual(await s.m.setVersion('26.4.1', { type: 'forge' }), { mc: '26.4.1' });
+  assert.deepEqual(s.m.view().versions, ['26.4.1']);
+  assert.equal(calls.length, 0, 'mod eklenmeden bir şey kurulmaz');
+  await s.m.add(id('harita'));
+  assert.deepEqual(await s.jars(), ['api-9.jar', 'harita-9.jar'], 'Forge dosyaları seçilir');
+  assert.deepEqual(calls, ['https://maven.minecraftforge.net/net/minecraftforge/forge/26.4.1-68.0.1/forge-26.4.1-68.0.1-installer.jar.sha256', 'java']);
+  const p = (await s.profiles()).profiles;
+  assert.deepEqual([Object.keys(p), p.nearlan.lastVersionId], [['benim', 'nearlan'], '26.4.1-forge-68.0.1']);
+  assert.equal(await fs.readFile(path.join(s.mc, 'libraries/x/ortak.jar'), 'utf8'), 'eski');
+  assert.equal(await fs.stat(path.join(s.mc, 'versions/26.4.1/26.4.1.jar')).catch(() => null), null, 'oyun dosyası kopyalanmaz');
+  assert.equal(await fs.stat(path.join(s.base, 'veri/yukleyici')).catch(() => null), null, 'geçici klasör silinir');
+  await s.m.remove(id('harita'));
+  await s.m.add(id('harita'));
+  assert.equal(calls.length, 2);
+  const again = new ModManager({ dataDir: path.join(s.base, 'veri'), defaultDir: s.mc, fetcher: s.cat.fetcher, download: s.cat.download });
+  await again.load();
+  assert.deepEqual([again.state.type, again.key()], ['forge', s.m.key()]);
+});
+
+test('yükleyici: kurulamazsa ya da beklenmeyen sürüm çıkarsa Minecraft klasörü değişmez', async () => {
+  for (const o of [{ fail: true }, { id: 'baska-surum' }]) {
+    const s = await setup();
+    await s.m.add(id('harita'));
+    const before = [await s.jars(), JSON.stringify(await s.profiles()), await fs.readdir(path.join(s.mc, 'versions'))];
+    fakeInstaller(s, o);
+    await assert.rejects(s.m.setVersion('26.4.1', { type: 'forge' }), /YUKLEYICI_KURULAMADI/);
+    assert.deepEqual([await s.jars(), JSON.stringify(await s.profiles()), await fs.readdir(path.join(s.mc, 'versions'))], before);
+    assert.deepEqual([s.m.state.type, s.m.view().busy], ['fabric', null]);
+  }
+  const s = await setup();
+  await assert.rejects(new LoaderInstaller({ dataDir: s.base, fetcher: s.cat.fetcher }).ensure({ dir: s.mc, type: 'neoforge', mc: '26.4.1', loader: '21.1.200', name: 'N', step() {} }), /YUKLEYICI_YOK/);
+  await assert.rejects(s.m.setVersion('26.4.1', { type: 'quilt' }), /YUKLEYICI_YOK/);
+});
+
+test('yükleyici: desteklenmeyen Minecraft sürümünden uygun olana geçilir, liste odada eşitlenir', async () => {
+  const cat = catalog(), one = await setup(cat), two = await setup(cat);
+  fakeInstaller(one); fakeInstaller(two);
+  await one.m.setVersion('26.3');
+  assert.deepEqual(await one.m.setVersion('26.3', { type: 'forge' }), { mc: '26.4.1' });
+  await one.m.add(id('harita'));
+  await two.m.add(id('harita'));
+  const share = one.m.share();
+  assert.equal(share.loader, 'forge-68.0.1');
+  assert.deepEqual(cleanShare(share), share);
+  assert.notEqual(one.m.key(), two.m.key());
+  assert.equal((await two.m.preview(share)).type, 'forge');
+  await two.m.sync(share);
+  assert.deepEqual([two.m.key(), two.m.state.type, await two.jars()], [one.m.key(), 'forge', await one.jars()]);
+  await assert.rejects(two.m.sync({ ...share, loader: '0.20.1' }), /MOD_BOZUK/, 'mod başka yükleyiciyle kurulmaz');
+});
+
+test('yükleyici: yeterince yeni Java seçilir, yoksa resmîsi iner', async () => {
+  const base = await tmp('java');
+  const put = async (home, v) => { await fs.mkdir(path.join(base, home, 'bin'), { recursive: true }); await fs.writeFile(path.join(base, home, 'bin', 'java.exe'), ''); await fs.writeFile(path.join(base, home, 'release'), `IMPLEMENTOR="x"\nJAVA_VERSION="${v}"\n`); };
+  await put('gamma/windows-x64/gamma', '17.0.8');
+  await put('delta/windows-x64/delta', '21.0.7');
+  assert.equal(await findJava([base, path.join(base, 'yok')], 21), path.join(base, 'delta/windows-x64/delta/bin/java.exe'));
+  assert.equal(await findJava([base], 25), null);
+  const i = new LoaderInstaller({ dataDir: base, fetcher: async () => [{ binary: { package: { link: 'https://ornek.com/java.zip', checksum: 'a'.repeat(64), size: 5 } } }] });
+  await assert.rejects(i.java('26.4.1', base, () => {}), /JAVA_YOK/, 'yalnız resmî adresten');
 });
