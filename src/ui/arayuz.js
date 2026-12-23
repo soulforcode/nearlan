@@ -68,6 +68,7 @@ const brand = () => h('span.marka', {}, h('img', { src: 'simge.ico', alt: '' }),
 
 /** Yakınlık haritası: ölçümden sonra, diğerlerine gecikmesi düşük olan merkeze yaklaşır. */
 const radius = (ms) => 7 + 33 * Math.sqrt(Math.min(ms, 150) / 150);
+const ownLine = (R) => R.ranking && R.ranking.length === 2 ? R.ranking.map((r) => ({ id: r.id, ms: r.internet?.ms ?? null })) : R.ranking;
 function map(members, { ranking = null, hostId = null } = {}) {
   const rings = [10, 50, 150].map((ms) => h('div.halka', { style: { width: `${2 * radius(ms)}%`, height: `${2 * radius(ms)}%` } }, ranking && h('span', {}, ms === 150 ? '150+ ms' : `${ms} ms`)));
   const people = members.map((m, i) => {
@@ -143,7 +144,7 @@ function topbar(S) {
 function sidebar(S, R) {
   return h('aside.sahne', {},
     ui.confirm === 'ayril' && h('div.uyari', {}, confirmRow(S.owner ? 'Oda herkes için kapanacak.' : 'Odadan ayrılacaksın.', () => act('ayril'))),
-    h('div.panel', {}, map(R.members, { ranking: R.ranking, hostId: R.hostMemberId }), R.ranking && h('p.kucuk.soluk', {}, 'Merkeze yakın olanın diğerlerine gecikmesi düşük.')),
+    h('div.panel', {}, map(R.members, { ranking: ownLine(R), hostId: R.hostMemberId }), R.ranking && h('p.kucuk.soluk', {}, R.ranking.length === 2 ? 'Merkeze yakın olanın kendi interneti daha hızlı.' : 'Merkeze yakın olanın diğerlerine gecikmesi düşük.')),
     h('ul.panel.kisiler', {}, R.members.map((m) => h('li', { 'data-k': 'kisi-' + m.id },
       h('span.ad', { title: m.name }, m.name, m.id === S.self ? ' (sen)' : ''),
       S.owner && !m.owner ? btn('Çıkar', () => ask(`cikar-${m.id}`), { cls: 'yazi kucuk', 'data-k': 'cikar-' + m.id, title: `${m.name} odadan çıksın` }) : h('span.kucuk.soluk', {}, m.owner ? 'oda sahibi' : ''),
@@ -151,8 +152,8 @@ function sidebar(S, R) {
 }
 function steps(R) {
   const running = !['kapali', 'hata'].includes(R.server.status);
-  const now = running ? 3 : R.phase === 'olcum' ? 1 : R.ranking ? 2 : 0;
-  return h('ol.adimlar', {}, ['Toplan', 'Ölç', 'Oyunu ve kişiyi seç', 'Oyna'].map((t, i) => h('li', { class: i < now ? 'bitti' : i === now ? 'simdi' : '', 'aria-current': i === now ? 'step' : null }, t)));
+  const now = running ? 4 : R.phase === 'olcum' ? 1 : R.hostMemberId ? 3 : R.ranking ? 2 : 0;
+  return h('ol.adimlar', {}, ['Toplan', 'Ölç', 'Kişiyi seç', 'Oyunda sunucuyu aç', 'Oyna'].map((t, i) => h('li', { class: i < now ? 'bitti' : i === now ? 'simdi' : '', 'aria-current': i === now ? 'step' : null }, t)));
 }
 function ask(key) { ui.confirm = key; render(); }
 function confirmRow(text, yes) {
@@ -186,9 +187,11 @@ function rankingStep(S, R) {
   }
   if (!R.ranking) return null;
   const busy = !['kapali', 'hata'].includes(R.server.status);
+  const two = R.ranking.length === 2 ? R.ranking[0] : null;
   return h('section.adim', {},
     h('header', {}, h('h2', {}, 'Sunucuyu kim açsın?'), S.owner && btn('Yeniden ölç', () => act('olc'), { busy: 'olc', disabled: busy || R.members.length < 2, 'data-k': 'olc' })),
-    h('p.soluk', {}, S.owner ? 'Liste bir öneri; kararı sen verirsin.' : 'Kararı oda sahibi verecek.'),
+    h('p.soluk', {}, S.owner ? 'Liste bir öneri; kararı sen verirsin. Seçtiğin kişi sunucuyu oyunun içinden açar.' : R.hostMemberId ? `Oda sahibinin seçimi: ${R.members.find((m) => m.id === R.hostMemberId)?.name ?? ''}.` : 'Kararı oda sahibi verecek.'),
+    two && two.ms !== null && h('p.ortak', {}, h('b', {}, `Aranızdaki gecikme ${nf(two.ms)} ms`), ` (±${nf(two.jitter, 1)} ms, kayıp %${nf(two.loss, 1)}). İki kişi arasında tek bir yol olduğu için bu değer ikinizde de aynıdır.`),
     R.rankingStale && h('div.uyari', {}, 'Odadakiler değişti, bu sıralama eski olabilir.'),
     h('ol.sira', {}, R.ranking.map((r) => {
       const chosen = R.hostMemberId === r.id;
@@ -197,20 +200,17 @@ function rankingStep(S, R) {
         S.owner ? btn(chosen ? 'Seçildi' : 'Bunu seç', () => act('sunucuSec', chosen ? null : r.id), { cls: chosen ? 'ana' : '', disabled: busy, 'data-k': 'sec-' + r.id }) : chosen ? h('b', {}, 'Seçildi') : h('span'),
         h('p.neden', {}, r.reason),
         h('div.degerler', {},
-          r.ms !== null && h('span', {}, 'Gecikme ', h('b', {}, `${nf(r.ms)} ms`)),
-          r.jitter !== null && h('span', {}, 'Dalgalanma ', h('b', {}, `±${nf(r.jitter, 1)} ms`)),
-          r.loss !== null && h('span', {}, 'Kayıp ', h('b', {}, `%${nf(r.loss, 1)}`)),
+          h('span', { title: 'Yalnızca bu kişinin kendi internet hattı.' }, 'Kendi interneti ', h('b', {}, r.internet ? `${nf(r.internet.ms)} ms` : 'ölçülemedi'), r.internet && ` ±${nf(r.internet.jitter, 1)} ms, kayıp %${nf(r.internet.loss, 1)}`),
+          !two && r.ms !== null && h('span', {}, 'Diğerlerine ortalama ', h('b', {}, `${nf(r.ms)} ms`), ` ±${nf(r.jitter, 1)} ms, kayıp %${nf(r.loss, 1)}`),
           h('span', {}, 'Yükleme ', h('b', {}, r.upload === null ? 'ölçülemedi' : `${nf(r.upload)} Mbps`)),
-          r.download ? h('span', { title: 'Arkadaşlarından alabildiği en yüksek hız; gerçek indirme hızı daha yüksek olabilir.' }, 'İndirme en az ', h('b', {}, `${nf(r.download)} Mbps`)) : null,
+          !two && r.download ? h('span', { title: 'Arkadaşlarından alabildiği en yüksek hız; gerçek indirme hızı daha yüksek olabilir.' }, 'İndirme en az ', h('b', {}, `${nf(r.download)} Mbps`)) : null,
           r.specNote && h('span', { title: 'Yalnızca bilgi, sıralamayı etkilemez.' }, 'Bilgisayar ', h('b', { class: r.specNote.level === 'zayif' ? 'kotu' : '' }, r.specNote.label))));
     })));
 }
 
 function gameStep(S, R) {
   const busy = !['kapali', 'hata'].includes(R.server.status);
-  if (!S.owner) {
-    return h('section.adim', {}, h('header', {}, h('h2', {}, 'Oyun')), h('p', { class: R.game ? '' : 'soluk' }, R.game ? R.game.name : 'Oda sahibi henüz oyun seçmedi.'));
-  }
+  if (!S.owner) return null;
   const cur = V.recipes.find((r) => r.id === ui.game);
   const choose = (r) => {
     ui.game = r.id;
@@ -219,14 +219,14 @@ function gameStep(S, R) {
     if (r.approved) send(); else render();
   };
   const send = () => act('oyunSec', { id: ui.game, version: ui.version, options: ui.options });
-  return h('section.adim', {},
-    h('header', {}, h('h2', {}, 'Ne oynuyoruz?'), btn('Tarif klasörü', () => act('klasorAc', { which: 'tarif' }), { cls: 'yazi', 'data-k': 'tarifk' }), btn('Yenile', () => act('tarifYenile'), { cls: 'yazi', 'data-k': 'tarify', title: 'Tarif klasörünü yeniden oku' })),
+  return h('details', { open: ui.recipesOpen, ontoggle: (e) => { ui.recipesOpen = e.target.open; } }, h('summary', { 'data-k': 'tarifler' }, 'Hazır sunucu tarifleri (isteğe bağlı)'),
+    h('div.adim', {}, h('header', {}, h('p.soluk.doldur', {}, 'Oyunu buradan seçmen gerekmez. Bunlar, sunucuyu oyunun yerine Nearlan\'ın kurduğu özel durumlar için.'), btn('Tarif klasörü', () => act('klasorAc', { which: 'tarif' }), { cls: 'yazi', 'data-k': 'tarifk' }), btn('Yenile', () => act('tarifYenile'), { cls: 'yazi', 'data-k': 'tarify', title: 'Tarif klasörünü yeniden oku' })),
     h('div.oyunlar', {}, V.recipes.map((r) => btn([h('b', {}, r.name), h('span.kucuk.soluk', {}, r.description)], () => choose(r), { cls: 'oyun' + (R.game?.id === r.id ? ' secili' : ''), disabled: busy, 'data-k': 'oyun-' + r.id, 'aria-pressed': R.game?.id === r.id }))),
     V.recipeErrors.map((e) => h('p.kucuk.kotu', {}, `${e.file}: ${e.message}`)),
     cur && !cur.approved && approval(cur, send),
     cur && cur.approved && (cur.options.length > 0 || cur.versions.length > 1) && h('div.ayarlar', {},
       cur.versions.length > 1 && h('label.alan', {}, h('span', {}, 'Sürüm'), select(cur.versions.map((v) => [v.id, v.name]), ui.version, (v) => { ui.version = v; send(); }, busy, 'surum')),
-      cur.options.map((o) => optionField(o, send, busy))));
+      cur.options.map((o) => optionField(o, send, busy)))));
 }
 function approval(r, then) {
   return h('div.uyari', {}, h('p', {}, h('b', {}, `“${r.name}” sonradan eklenmiş bir tarif. `), `Onaylarsan ${r.hosts.join(', ')} adresinden dosya indirip ${r.program} programını çalıştırabilir. Yalnızca güvendiğin birinden aldıysan onayla.`),
@@ -255,12 +255,14 @@ function serverStep(S, R) {
     return server.message ? h('div.uyari', { role: 'alert' }, server.message) : null;
   }
   const recipe = V.recipes.find((r) => r.id === (server.game ?? R.game)?.id);
+  const lan = server.game?.options?.program && S.mode === 'tam';
+  let title = 'Sunucu';
   const kids = [];
   if (server.status === 'calisiyor') {
-    kids.push(h('div.satir.sar', {}, h('h3', { class: 'doldur' }, recipe?.own ? 'Sunucu odaya açık' : `${server.game?.name ?? 'Oyun'} açık`, h('span.soluk', {}, ` · ${host?.name ?? ''}`)), S.isHost || S.owner ? stopButton(recipe?.own) : null));
+    kids.push(h('div.satir.sar', {}, h('h3', { class: 'doldur' }, recipe?.own ? (server.game?.options?.program ? `${server.game.name} odaya açık` : 'Sunucu odaya açık') : `${server.game?.name ?? 'Oyun'} açık`, h('span.soluk', {}, ` · ${host?.name ?? ''}`)), S.isHost || S.owner ? stopButton(recipe?.own) : null));
     if (S.connect?.error) kids.push(h('p.kotu', {}, S.connect.error));
     else if (S.connect) {
-      kids.push(h('p', {}, S.connect.address.startsWith('http') ? 'Denemek için adresi tarayıcıda aç:' : S.isHost && recipe?.own ? 'Arkadaşların oyunda bu adrese bağlanacak (kendi ekranlarında farklı görünebilir):' : recipe?.own ? 'Oyunda bu adrese bağlan (Minecraft: Çok Oyunculu, Doğrudan Bağlan):' : 'Oyunda sunucu adresi olarak bunu yaz:'),
+      kids.push(h('p', {}, S.connect.address.startsWith('http') ? 'Denemek için adresi tarayıcıda aç:' : S.isHost && recipe?.own ? 'Her şey hazır, oynamaya başlayabilirsin. Arkadaşların şu adrese bağlanır (kendi ekranlarında farklı görünebilir):' : recipe?.own && lan ? 'Aynı oyunu aç ve LAN (yerel ağ) listesine bak. Sunucu orada görünmezse şu adrese bağlan:' : recipe?.own ? 'Oyunda bu adrese bağlan (Minecraft\'ta Çok Oyunculu, Doğrudan Bağlan):' : 'Oyunda sunucu adresi olarak bunu yaz:'),
         h('div.adres', {}, h('code', {}, S.connect.address),
           btn('Kopyala', () => { window.nearlan.yap('kopyala', S.connect.address); say('Adres kopyalandı.'); }, { 'data-k': 'adresk' }),
           S.connect.address.startsWith('http') && btn('Aç', () => act('adresAc'), { cls: 'ana', 'data-k': 'adresa' })),
@@ -272,11 +274,17 @@ function serverStep(S, R) {
       h('p.soluk', {}, server.message ?? ''), server.progress ? h('progress', { max: 100, value: server.progress }) : null);
   } else {
     if (server.status === 'hata') kids.push(h('div.uyari.hata', { role: 'alert' }, server.message ?? SERVER_TEXT.hata));
-    if (!S.isHost) kids.push(h('p', {}, R.game ? `${host?.name} sunucuyu açacak: ${R.game.name}.` : `${host?.name} seçildi. Şimdi bir oyun seç.`));
+    if (!S.isHost && R.game?.id === 'kendi-sunucum') {
+      title = 'Sunucunun açılması bekleniyor';
+      kids.push(h('ol.yapilacak', {},
+        h('li', {}, h('b', {}, host?.name), ' oyunu açar ve oyunun içinden LAN sunucusu kurar. Nearlan bunu kendiliğinden bulur.'),
+        h('li', {}, 'Sunucu açılınca adres burada çıkar. Sen de aynı oyunu açıp katılırsın.')),
+      host?.net === 'hazir' ? waitLine(`${host.name} bekleniyor`) : h('p.uyari', {}, `${host?.name} henüz ağa bağlı değil; “Hazırım” demeli.`));
+    } else if (!S.isHost) kids.push(h('p', {}, `${host?.name} sunucuyu açacak: ${R.game?.name ?? ''}.`));
     else if (!R.game) kids.push(h('p', {}, S.owner ? 'Sunucuyu sen açacaksın. Önce bir oyun seç.' : 'Sunucuyu sen açacaksın. Oda sahibinin oyunu seçmesi bekleniyor.'));
     else if (!recipe || recipe.sha !== R.game.sha) kids.push(h('div.uyari.hata', {}, `“${R.game.name}” tarifi sende yok ya da farklı. Oda sahibinden aynı tarif dosyasını isteyip tarif klasörüne koy, sonra Yenile'ye bas.`), h('div.satir', {}, btn('Tarif klasörü', () => act('klasorAc', { which: 'tarif' })), btn('Yenile', () => act('tarifYenile'))));
     else if (!recipe.approved) kids.push(approval(recipe));
-    else if (recipe.own) kids.push(ownServer());
+    else if (recipe.own) { title = 'Sunucuyu sen açacaksın'; kids.push(ownServer(S)); }
     else {
       const free = R.ranking?.find((r) => r.id === S.self)?.specNote;
       kids.push(h('p', {}, h('b', {}, `Sunucuyu sen açacaksın: ${recipe.name}.`), ' Oyun boyunca bilgisayarın ve bu uygulama açık kalmalı.'),
@@ -286,20 +294,28 @@ function serverStep(S, R) {
         h('div.satir', {}, btn('Sunucuyu aç', () => act('sunucuAc', { consent: ui.consent }), { cls: 'ana buyuk', busy: 'sunucuAc', disabled: recipe.consent && !ui.consent, 'data-k': 'sac' })));
     }
   }
-  return h('section.adim', {}, h('header', {}, h('h2', {}, 'Sunucu')), h('div.sunucu.one', { class: server.status === 'calisiyor' ? 'acik' : '' }, kids), S.isHost && recipe && !recipe.own ? tools(recipe) : null);
+  return h('section.adim', {}, h('header', {}, h('h2', {}, title)), h('div.sunucu.one', { class: server.status === 'calisiyor' ? 'acik' : '' }, kids), S.isHost && recipe && !recipe.own ? tools(recipe) : null);
 }
-function ownServer() {
-  const open = () => act('sunucuAc', { own: { port: Number(ui.port), protokol: ui.proto } });
-  return [h('p', {}, h('b', {}, 'Sunucuyu sen açacaksın. '), 'Önce oyunda sunucuyu aç, sonra portunu buraya yaz. Minecraft\'ta Esc, LAN\'a Aç; port sohbette yazar.'),
-    h('div.portsec', {},
-      h('label.alan', {}, h('span', {}, 'Port'), h('input', { type: 'text', inputMode: 'numeric', maxLength: 5, value: ui.port, placeholder: '25565', 'data-k': 'port', oninput: (e) => { ui.port = e.target.value.replace(/\D/g, ''); render(); }, onkeydown: (e) => { if (e.key === 'Enter' && ui.port) open(); } })),
+const waitLine = (text) => h('p.bekle', { role: 'status' }, h('span.nabiz', { 'aria-hidden': 'true' }), text);
+function ownServer(S) {
+  if (S.net !== 'hazir') return h('p', {}, 'Önce “Hazırım”a bas; sanal ağa bağlanman gerekiyor.');
+  const manual = () => act('sunucuAc', { own: { port: Number(ui.port), protokol: ui.proto } });
+  return [h('ol.yapilacak', {},
+    h('li', {}, 'Oyununu aç ve LAN sunucusu kur. Minecraft\'ta dünyaya gir, Esc, LAN\'a Aç.'),
+    h('li', {}, 'Gerisi kendiliğinden: Nearlan sunucuyu bulup yalnızca odadakilere açar.')),
+  S.found.length ? h('div.bolum', {}, h('p.soluk', {}, 'Bilgisayarında açık bulunanlar. Oyunun buradaysa odaya aç:'),
+    h('ul.bulunan', {}, S.found.map((g) => h('li', { 'data-k': 'bulunan-' + g.program }, h('span.doldur', {}, h('b', {}, g.name), h('span.kucuk.soluk', {}, ` ${g.program}, port ${[...new Set([...g.tcp, ...g.udp])].slice(0, 4).join(', ')}`)),
+      btn('Odaya aç', () => act('sunucuAc', { program: g.program }), { cls: 'ana', busy: 'sunucuAc', 'data-k': 'ac-' + g.program })))))
+    : waitLine('Oyun sunucusu aranıyor'),
+  h('details', { open: ui.manualOpen, ontoggle: (e) => { ui.manualOpen = e.target.open; } }, h('summary', { 'data-k': 'elle' }, 'Bulunamadı mı? Portu elle yaz'),
+    h('div.adim', {}, h('div.portsec', {},
+      h('label.alan', {}, h('span', {}, 'Port'), h('input', { type: 'text', inputMode: 'numeric', maxLength: 5, value: ui.port, placeholder: '25565', 'data-k': 'port', oninput: (e) => { ui.port = e.target.value.replace(/\D/g, ''); render(); }, onkeydown: (e) => { if (e.key === 'Enter' && ui.port) manual(); } })),
       h('label.alan', {}, h('span', {}, 'Bağlantı türü'), select([['tcp', 'TCP (Minecraft Java)'], ['udp', 'UDP (Minecraft Bedrock, çoğu oyun)'], ['ikisi', 'İkisi de']], ui.proto, (v) => { ui.proto = v; render(); }, false, 'proto'))),
-    h('p.kucuk.soluk', {}, 'Yalnızca bu port, yalnızca odadakilere açılır. Oda ya da port kapanınca erişim biter.'),
-    h('div.satir', {}, btn('Portu odaya aç', open, { cls: 'ana buyuk', busy: 'sunucuAc', disabled: !ui.port, 'data-k': 'sac' }))];
+    h('div.satir', {}, btn('Portu odaya aç', manual, { busy: 'sunucuAc', disabled: !ui.port, 'data-k': 'sac' }))))];
 }
 function stopButton(own) {
-  return ui.confirm === 'dur' ? confirmRow(own ? 'Port odaya kapanacak, oyundakiler düşer. Oyunun kendisi açık kalır.' : 'Sunucu kaydedilip kapanacak. Oyundakiler düşer.', () => act('sunucuDur'))
-    : btn(own ? 'Portu kapat' : 'Sunucuyu durdur', () => { ui.confirm = 'dur'; render(); }, { busy: 'sunucuDur', 'data-k': 'dur' });
+  return ui.confirm === 'dur' ? confirmRow(own ? 'Oyun odaya kapanacak, bağlı olanlar düşer. Oyunun kendisi açık kalır.' : 'Sunucu kaydedilip kapanacak. Oyundakiler düşer.', () => act('sunucuDur'))
+    : btn(own ? 'Odaya kapat' : 'Sunucuyu durdur', () => { ui.confirm = 'dur'; render(); }, { busy: 'sunucuDur', 'data-k': 'dur' });
 }
 const REASONS = { elle: 'elle alındı', acilis: 'açılışta', kapanis: 'kapanışta', 'surum-oncesi': 'sürüm değişmeden önce', 'geri-yukleme-oncesi': 'geri yüklemeden önce' };
 async function loadBackups(id) { const r = await window.nearlan.yap('yedekler', id); ui.backups = r.value ?? []; ui.backupsFor = id; render(); }
@@ -330,13 +346,17 @@ function roomScreen(S) {
     h('div.akis', {}, h('div.ic', {}, steps(R),
       S.stage === 'koptu' && h('div.uyari.hata', { role: 'alert' }, 'Oda sahibiyle bağlantı koptu, yeniden bağlanılıyor. Açık sunucu çalışmaya devam ediyor.'),
       recent && h('p.soluk', { role: 'status' }, R.note.text),
-      // Sunucu açılınca en çok gereken şey adres; en üste alınır.
-      ['kapali', 'hata'].includes(R.server.status) || S.net !== 'hazir'
-        ? [readyStep(S, R, me), rankingStep(S, R), R.ranking || R.game ? gameStep(S, R) : null, serverStep(S, R)]
-        : [serverStep(S, R), rankingStep(S, R), gameStep(S, R), readyStep(S, R, me)])))];
+      // Kişi seçilince en çok gereken şey sıradaki iş ya da adres; en üste alınır.
+      S.net !== 'hazir' && readyStep(S, R, me),
+      R.hostMemberId || !['kapali', 'hata'].includes(R.server.status) || R.server.message ? serverStep(S, R) : null,
+      S.net === 'hazir' && !(R.hostMemberId && me?.ready) && readyStep(S, R, me),
+      rankingStep(S, R),
+      S.net === 'hazir' && R.hostMemberId && me?.ready && readyStep(S, R, me),
+      R.ranking ? gameStep(S, R) : null)))];
 }
 
 // ---- çizim ----
+let lastStep = '';
 function render() {
   if (!V) return;
   const log = document.querySelector('[data-scroll]');
@@ -346,6 +366,9 @@ function render() {
   morph(root, next);
   const after = document.querySelector('[data-scroll]');
   if (after && stick) after.scrollTop = after.scrollHeight;
+  // Sıradaki iş en üstte çıkar; aşağı kaydırmış olan da görsün.
+  const room = V.session?.room, step = room ? `${room.phase}|${room.hostMemberId}|${room.server.status === 'calisiyor'}` : '';
+  if (step !== lastStep) { lastStep = step; scrollTo(0, 0); }
 }
 
 window.nearlan.durumDinle((v) => {
