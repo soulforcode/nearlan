@@ -343,7 +343,7 @@ export class RoomHost extends EventEmitter {
         mods: this.mods ? m.modKey === this.mods.key : null,
       })),
       phase: this.phase, progress: this.progress, ranking: this.ranking, rankingStale: this.rankingStale,
-      note: this.note, game: this.game, hostMemberId: this.hostMemberId, server: this.server, mods: this.mods,
+      note: this.note, game: this.game, hostMemberId: this.hostMemberId, server: this.server, mods: this.mods, modLoaders: true, // Forge ve NeoForge listesi de paylaşılabilir
     };
   }
   changed() {
