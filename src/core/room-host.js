@@ -6,9 +6,15 @@ import { rank } from './ranking.js';
 import { newBlastId, toMbps } from './measure.js';
 import { OWN_GAME, OWN_ID, cleanOwn } from './own-server.js';
 import { cleanShare, isKey, shareKey } from './mod-list.js';
+import { cleanSample } from './live.js';
+import { cleanWorld, continues, isRev } from './world-info.js';
 
 export const PROTOCOL = 2;
 export const MAX_MEMBERS = 10;
+/** Bu uygulamanın odada anladığı ek özellikler (sohbet, dosya, dünya, canlı ölçüm). Eski sürümlerde yoktur. */
+export const LEVEL = 5;
+export const KINDS = ['minecraft', 'diger'];
+const CHAT_KEEP = 200, CHAT_LENGTH = 500, MAX_FILE = 4 * 1024 ** 3;
 
 export function cleanName(s) {
   const n = String(s ?? '').normalize('NFC').replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 20);
@@ -28,7 +34,7 @@ const SERVER_STATES = ['kapali', 'hazirlaniyor', 'basliyor', 'calisiyor', 'duruy
 const NET_STATES = ['kapali', 'kuruluyor', 'hazir', 'hata'];
 
 export class RoomHost extends EventEmitter {
-  constructor({ subnetByte, graceMs = 90000, measure = {} }) {
+  constructor({ subnetByte, graceMs = 90000, measure = {}, kind = 'minecraft', liveMs = 4000 }) {
     super();
     this.subnetByte = subnetByte;
     this.graceMs = graceMs;
@@ -43,7 +49,12 @@ export class RoomHost extends EventEmitter {
     this.hostMemberId = null;
     this.server = { status: 'kapali', memberId: null, message: null, progress: null, game: null };
     this.mods = null; // odada paylaşılan Minecraft mod listesi
+    this.kind = KINDS.includes(kind) ? kind : 'minecraft';
+    this.world = null; // odada paylaşılan Minecraft dünyasının tanımı
+    this.chat = [];
+    this.chatNo = 0;
     this.closed = false;
+    this.liveTimer = setInterval(() => this.sendLive(), liveMs);
   }
 
   // ---- üyeler ----
@@ -83,10 +94,13 @@ export class RoomHost extends EventEmitter {
     }
     m.name = this.uniqueName(msg.ad, m);
     m.specs = cleanSpecs(msg.ozellikler);
+    m.peer = typeof msg.kimlik === 'string' && /^[0-9a-f]{64}$/.test(msg.kimlik) ? msg.kimlik : null;
+    m.live = null;
     m.channel = channel;
     m.path = path;
     m.online = true;
     channel.send({ t: 'hosgeldin', id: m.id, ip: m.ip, jeton: m.token });
+    if (this.chat.length) channel.send({ t: 'sohbet', liste: this.chat.slice(-50) });
     if (this.server.memberId === m.id && this.server.status === 'koptu') this.server = { ...this.server, status: 'calisiyor', message: null };
     this.changed();
     return m;
@@ -161,6 +175,31 @@ export class RoomHost extends EventEmitter {
         if (this.mods) this.changed();
         return;
       }
+      case 'sohbet': {
+        const text = cleanChat(msg.metin);
+        if (text && this.mayTalk(m)) this.addChat({ by: m.id, name: m.name, text });
+        return;
+      }
+      case 'dosya': {
+        // Yalnızca duyuru: dosyanın kendisi oda sahibinden geçmez, isteyen doğrudan gönderenden alır.
+        const { id, ad, boyut } = msg;
+        if (typeof id === 'string' && /^[0-9a-f]{32}$/.test(id) && Number.isInteger(boyut) && boyut >= 0 && boyut <= MAX_FILE && m.peer && this.mayTalk(m)) this.addChat({ by: m.id, name: m.name, file: { id, name: cleanFileName(ad), size: boyut } });
+        return;
+      }
+      case 'dunya': return this.setWorld(m, msg);
+      case 'dunyaDurum': {
+        const rev = isRev(msg.rev) ? msg.rev : null;
+        if (m.worldRev === rev) return;
+        m.worldRev = rev;
+        if (this.world) this.changed();
+        return;
+      }
+      case 'canli': {
+        const links = {};
+        for (const x of this.members.values()) if (x !== m) { const s = cleanSample(msg.hatlar?.[x.id]); if (s) links[x.id] = s; }
+        m.live = { links, net: cleanSample(msg.net) };
+        return;
+      }
       case 'ayril':
         this.remove(m, `${m.name} odadan ayrıldı.`);
         return;
@@ -168,8 +207,45 @@ export class RoomHost extends EventEmitter {
     }
   }
 
+  // ---- sohbet, dünya, canlı ölçüm ----
+  mayTalk(m) {
+    const now = Date.now();
+    m.talk = (m.talk ?? []).filter((x) => now - x < 10000);
+    return m.talk.length < 12 && m.talk.push(now) > 0;
+  }
+  addChat(e) {
+    const entry = { no: ++this.chatNo, at: Date.now(), ...e };
+    this.chat = [...this.chat, entry].slice(-CHAT_KEEP);
+    for (const m of this.members.values()) m.channel?.send({ t: 'sohbet', liste: [entry] });
+  }
+  setKind(kind) {
+    if (!KINDS.includes(kind) || kind === this.kind) return;
+    this.kind = kind;
+    this.changed();
+  }
+  setWorld(m, msg) {
+    if (this.kind !== 'minecraft') return;
+    const cur = this.world, holder = cur && this.members.get(cur.by);
+    // Dünyanın devamını herkes verebilir; başka bir dünyayla değiştirmek oda sahibine ya da paylaşan kişiye kalır.
+    const may = !cur || m.owner || cur.by === m.id || !holder?.online;
+    if (msg.paket === null) { if (cur && may) { this.world = null; this.changed(); } return; }
+    const w = cleanWorld(msg.paket);
+    if (!w || (cur && w.rev === cur.rev) || !(may || continues(w, cur))) return;
+    this.world = { ...w, by: m.id, byName: m.name, at: Date.now() };
+    m.worldRev = w.rev;
+    this.say(cur?.id === w.id ? `${m.name} dünyanın son hâlini paylaştı.` : `${m.name} bir Minecraft dünyası paylaştı.`);
+    this.changed();
+  }
+  sendLive() {
+    const on = this.online().filter((m) => m.live);
+    if (this.closed || !on.length || this.phase === 'olcum') return;
+    const tablo = Object.fromEntries(on.map((m) => [m.id, m.live]));
+    for (const m of this.members.values()) m.channel?.send({ t: 'canli', tablo });
+  }
+
   dropped(m) {
     m.online = false;
+    m.live = null;
     m.ready = false;
     m.channel = null;
     m.net = 'kapali';
@@ -194,6 +270,8 @@ export class RoomHost extends EventEmitter {
     if (this.server.memberId === m.id) {
       this.server = { status: 'kapali', memberId: null, message: `Sunucuyu açan kişi (${m.name}) odadan çıktı. Başka birini seçebilirsin.`, progress: null, game: null };
     }
+    // Dünyanın bu sürümü kimsede kalmadıysa odada durmasının anlamı yok.
+    if (this.world && ![...this.members.values()].some((x) => x.worldRev === this.world.rev)) this.world = null;
     if (this.ranking) {
       this.ranking = this.ranking.filter((r) => r.id !== m.id).map((r, i) => ({ ...r, place: i + 1 }));
       this.rankingStale = true;
@@ -341,7 +419,9 @@ export class RoomHost extends EventEmitter {
         id: m.id, name: m.name, ip: m.ip, owner: m.owner, online: m.online, ready: m.ready,
         net: m.net, mode: m.mode, netError: m.netError, path: m.owner ? null : m.path?.() ?? null,
         mods: this.mods ? m.modKey === this.mods.key : null,
+        peer: m.peer, world: this.world ? m.worldRev === this.world.rev : null,
       })),
+      level: LEVEL, kind: this.kind, world: this.world,
       phase: this.phase, progress: this.progress, ranking: this.ranking, rankingStale: this.rankingStale,
       note: this.note, game: this.game, hostMemberId: this.hostMemberId, server: this.server, mods: this.mods, modLoaders: true, // Forge ve NeoForge listesi de paylaşılabilir
     };
@@ -358,6 +438,7 @@ export class RoomHost extends EventEmitter {
   }
   close() {
     if (this.closed) return;
+    clearInterval(this.liveTimer);
     for (const m of this.members.values()) {
       clearTimeout(m.timer);
       m.channel?.send({ t: 'kapandi' });
@@ -367,6 +448,17 @@ export class RoomHost extends EventEmitter {
   }
 }
 
+/** Satır sonları kalır, diğer denetim karakterleri ve yazı yönünü bozanlar atılır. */
+export function cleanChat(s) {
+  return typeof s === 'string' ? s.replace(/\r\n?/g, '\n').replace(/[^\P{C}\n\u200d]/gu, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, CHAT_LENGTH) : '';
+}
+/** Dosya adı dışarıdan gelir: klasör ayıracı, gizli karakter ve Windows'un ayrılmış adları kalmaz. */
+export function cleanFileName(s) {
+  const n = String(s ?? '').normalize('NFC').replace(/[\p{C}\\/:*?"<>|]/gu, '_').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '');
+  const dot = n.lastIndexOf('.'), ext = dot > 0 && n.length - dot <= 16 ? n.slice(dot) : '';
+  const base = n.slice(0, n.length - ext.length).slice(0, 120).trim() || 'dosya';
+  return (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base.split('.')[0]) ? `_${base}` : base) + ext;
+}
 export function cleanText(s) {
   return String(s ?? '').replace(/\p{Cc}/gu, ' ').slice(0, 300);
 }

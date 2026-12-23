@@ -1,5 +1,5 @@
 // Oyun tarifleri: yalnızca veri. Tarif dosyası güvenilmez sayılır ve burada sıkıca denetlenir.
-// Biçimin anlatımı: tarifler/TARIF-YAZMA.md
+// Biçimin anlatımı: docs/recipes.md
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';

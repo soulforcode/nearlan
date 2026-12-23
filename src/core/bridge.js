@@ -16,19 +16,19 @@ const CHUNK = 64 * 1024;
 
 const bytes = (b) => new Uint8Array(b);
 const NONE = new Uint8Array(0);
-const withTimeout = (p, ms, msg) => {
+export const withTimeout = (p, ms, msg) => {
   let t;
   return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(msg)), ms); })])
     .finally(() => clearTimeout(t));
 };
 
-async function bindEndpoint(secretKey, alpns, relayUrls) {
+export async function bindEndpoint(secretKey, alpns, relayUrls) {
   const mode = relayUrls?.length ? RelayMode.customFromUrls(relayUrls) : undefined;
   return Endpoint.bind({ secretKey: bytes(secretKey), alpns }, mode);
 }
 
 /** Satır başına bir JSON mesajı taşıyan akış. */
-class RoomChannel extends EventEmitter {
+export class RoomChannel extends EventEmitter {
   constructor(bi, conn) {
     super();
     this.send_ = bi.send;

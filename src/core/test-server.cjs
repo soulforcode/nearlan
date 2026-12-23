@@ -26,7 +26,7 @@ const web = http.createServer((req, res) => {
   res.setHeader('Connection', 'close');
   res.end(`<!doctype html><meta charset="utf-8"><title>${esc(title)}</title>
 <body style="font:20px/1.6 system-ui;display:grid;place-items:center;height:90vh;text-align:center">
-<div><h1>Bağlandın 🎉</h1><p>${esc(title)} sanal ağ üzerinden yanıt veriyor.</p><p>Bu dünyadaki ziyaret sayısı: <b>${world.ziyaret}</b></p></div>`);
+<div><h1>Bağlandın 🎉</h1><p lang="en">Connected. The room and the virtual network work.</p><p>${esc(title)} sanal ağ üzerinden yanıt veriyor.</p><p>Bu dünyadaki ziyaret sayısı: <b>${world.ziyaret}</b></p></div>`);
 });
 const udp = dgram.createSocket('udp4');
 udp.on('message', (m, r) => { if (m.length <= 64) udp.send(m, r.port, r.address, () => {}); });

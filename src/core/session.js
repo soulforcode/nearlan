@@ -47,10 +47,11 @@ export class Session extends EventEmitter {
     this.retryMs = deps.retryMs ?? 90000;
   }
   makeAgent(startNet) {
-    const { name, servers, getRecipes, createNetwork, mode, scanGames, internet, watchMs, modKey } = this.deps;
-    this.agent = new Agent({ name, servers, getRecipes, network: createNetwork(mode), startNet, scanGames, internet, watchMs, modKey });
+    const { name, servers, getRecipes, createNetwork, mode, scanGames, internet, watchMs, modKey, peerId, liveMs } = this.deps;
+    this.agent = new Agent({ name, servers, getRecipes, network: createNetwork(mode), startNet, scanGames, internet, watchMs, modKey, peerId, liveMs });
     this.agent.on('state', () => this.emit('state'));
     this.agent.on('log', (l) => this.emit('log', l));
+    this.agent.on('chat', (l) => this.emit('chat', l));
     this.agent.on('ended', (why) => this.finish(why));
   }
 
@@ -63,7 +64,7 @@ export class Session extends EventEmitter {
     this.host.on('log', (l) => this.emit('log', l));
     this.bridge = this.deps.createBridge('host', { room: this.room, easytierPort: port, relayUrls: this.deps.relayUrls });
     this.bridge.on('member', ({ channel, conn, path }) => this.host.addChannel(channel, { path: path ?? (() => this.deps.describePath?.(conn) ?? null) }));
-    try { await this.bridge.start(); } catch (e) { await this.bridge.close(); throw e; }
+    try { await this.bridge.start(); } catch (e) { this.host.close(); await this.bridge.close(); throw e; }
     this.makeAgent(() => ({ room: this.room, listenPort: port }));
     const [mine, theirs] = localPair();
     const welcome = new Promise((r) => this.agent.once('welcome', r));

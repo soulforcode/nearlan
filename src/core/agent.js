@@ -7,6 +7,7 @@ import { PROTOCOL, cleanText } from './room-host.js';
 import { fillTemplate, recipePorts, resolveOptions } from './recipes.js';
 import { OWN_ID, OWN_SHA, cleanOwn, isListening, ownRecipe } from './own-server.js';
 import { createScanner, isServer, stableUdp } from './game-scan.js';
+import { cleanSample, fromPeers } from './live.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -27,9 +28,12 @@ export class Agent extends EventEmitter {
    * network: SimpleNetwork ya da FullNetwork, startNet: ağ başlatma değerleri
    * getRecipes: () => [{ recipe, sha, approved }], servers: ServerManager
    */
-  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null }) {
+  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, peerId = null, liveMs = 4000 }) {
     super();
-    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey });
+    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey, peerId });
+    this.chat = [];
+    this.live = null; // oda sahibinden gelen canlı tablo
+    this.liveTimer = setInterval(() => this.reportLive().catch(() => {}), liveMs);
     this.self = null;
     this.room = null;
     this.netState = 'kapali';
@@ -53,7 +57,7 @@ export class Agent extends EventEmitter {
       this.handle(m).catch((e) => this.emit('log', `${m.t}: ${e.message}`));
     });
     channel.on('close', (reason) => { if (this.channel === channel) { this.channel = null; this.emit('disconnected', reason); } });
-    channel.send({ t: 'merhaba', surum: PROTOCOL, ad: this.name, ozellikler: machineSpecs(), jeton: this.self?.token });
+    channel.send({ t: 'merhaba', surum: PROTOCOL, ad: this.name, ozellikler: machineSpecs(), jeton: this.self?.token, kimlik: this.peerId ?? undefined });
   }
   send(m) { this.channel?.send(m); }
 
@@ -79,6 +83,17 @@ export class Agent extends EventEmitter {
         this.emit('state');
         this.updateWatch();
         return this.followServer();
+      case 'sohbet': {
+        const last = this.chat.at(-1)?.no ?? 0;
+        const fresh = (Array.isArray(m.liste) ? m.liste : []).filter((x) => x?.no > last && typeof x.name === 'string');
+        if (!fresh.length) return;
+        this.chat = [...this.chat, ...fresh].slice(-300);
+        this.emit('chat', fresh.filter((x) => x.by !== this.self?.id));
+        return this.emit('state');
+      }
+      case 'canli':
+        this.live = m.tablo && typeof m.tablo === 'object' ? m.tablo : null;
+        return this.emit('state');
       case 'sunucu.dur': return this.stopServer();
       case 'olc.kapat': return this.closeMeasure();
       case 'sor': {
@@ -92,6 +107,29 @@ export class Agent extends EventEmitter {
   // ---- Minecraft modları ----
   reportMods() { this.send({ t: 'modDurum', anahtar: this.modKey() }); }
   shareMods(list) { this.send({ t: 'modlar', paket: list }); }
+
+  // ---- sohbet, dünya, canlı ölçüm ----
+  say(text) { this.send({ t: 'sohbet', metin: text }); }
+  offerFile({ id, name, size }) { this.send({ t: 'dosya', id, ad: name, boyut: size }); }
+  shareWorld(w) { this.send({ t: 'dunya', paket: w }); }
+  reportWorld(rev) { this.send({ t: 'dunyaDurum', rev }); }
+  /** EasyTier'in kendi ölçümleri okunur; ek port açılmaz. Kendi internete yalnız oyun açıkken bakılır. */
+  async reportLive() {
+    const R = this.room;
+    if (this.liveBusy || !this.self || !(R?.level >= 5) || this.netState !== 'hazir' || R.members.length < 2 || R.phase === 'olcum') return;
+    this.liveBusy = true;
+    try {
+      const playing = R.server.status === 'calisiyor';
+      if (!playing) this.netSamples = [];
+      else if (Date.now() - (this.netAt ?? 0) > 9000) {
+        this.netAt = Date.now();
+        this.internet({ count: 8, interval: 120, wait: 500 }).then((r) => { this.netSamples = [...(this.netSamples ?? []), r].slice(-6); }, () => {});
+      }
+      const n = this.netSamples ?? [], ok = n.filter((x) => x.ms !== null);
+      const net = n.length >= 2 ? cleanSample([ok.length ? ok.reduce((s, x) => s + x.ms, 0) / ok.length : null, n.reduce((s, x) => s + x.loss, 0) / n.length]) : null;
+      this.send({ t: 'canli', hatlar: fromPeers(await this.network.peers(), R.members.filter((m) => m.id !== this.self.id)), net });
+    } finally { this.liveBusy = false; }
+  }
 
   // ---- sanal ağ ----
   setNet(state, error = null) {
@@ -407,6 +445,7 @@ export class Agent extends EventEmitter {
   /** Her şeyi düzgünce kapatır; sunucu açıksa önce dünyayı kaydeder. */
   async shutdown() {
     this.closing = true;
+    clearInterval(this.liveTimer);
     this.updateWatch();
     await this.stopServer().catch(() => {});
     await this.closeMeasure().catch(() => {});
