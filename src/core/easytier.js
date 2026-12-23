@@ -6,6 +6,7 @@ import dgram from 'node:dgram';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { isListening } from './own-server.js';
 
 export const ADAPTER_NAME = 'Nearlan';
 
@@ -32,7 +33,7 @@ export function freeUdpPort() {
 }
 
 /** Gelen her şey kapalı; yalnız verilen portlar (ve ping) açık. */
-export function buildAcl({ tcp = [], udp = [] } = {}) {
+export function buildAcl({ tcp = [], udp = [] } = {}, ip) {
   for (const p of [...tcp, ...udp]) if (!isPort(p)) throw new Error('GECERSIZ_PORT');
   const lines = [
     '[acl.acl_v1]',
@@ -48,8 +49,13 @@ export function buildAcl({ tcp = [], udp = [] } = {}) {
   if (tcp.length) rule('oyun-tcp', 1, tcp);
   if (udp.length) rule('oyun-udp', 2, udp);
   rule('ping', 3, []);
-  // Bu bilgisayar üzerinden başka ağlara geçiş yok.
+  // Bu bilgisayar üzerinden başka ağlara geçiş yok. EasyTier herkese giden duyuruları da "geçiş" sayar;
+  // oyunların LAN listesi çalışsın diye yalnızca açık UDP portlarına gelen duyurular geçer.
   lines.push('[[acl.acl_v1.chains]]', 'name = "gecis"', 'chain_type = 3', 'enabled = true', 'default_action = 2');
+  if (udp.length && ip) {
+    rule('duyuru', 2, udp);
+    lines.push(`destination_ips = ["224.0.0.0/4", "255.255.255.255/32", ${q(ip.split('.').slice(0, 2).join('.') + '.255.255/32')}]`);
+  }
   return lines.join('\n') + '\n';
 }
 
@@ -140,7 +146,7 @@ export class EasyTierCli {
     }
   }
   peers() { return this.run(['peer'], { json: true }); }
-  setAcl(ports) { return this.run(['acl', 'set', buildAcl(ports)]); }
+  setAcl(ports, ip) { return this.run(['acl', 'set', buildAcl(ports, ip)]); }
   addForward(proto, local, dst) { return this.run(['port-forward', 'add', proto, local, dst]); }
   removeForward(proto, local, dst) { return this.run(['port-forward', 'remove', proto, local, dst]); }
 }
@@ -157,7 +163,7 @@ export class SimpleNetwork extends EventEmitter {
     this.ip = ip;
     this.rpcPort = await freePort();
     // EasyTier çalışırken yapılan değişiklikleri bu dosyaya yazar; oturum bitince silinir.
-    this.configFile = await writeConfig(this.workDir, buildConfig({ room, ip, listenPort, peerPort, tun: false, acl: buildAcl(ports) }));
+    this.configFile = await writeConfig(this.workDir, buildConfig({ room, ip, listenPort, peerPort, tun: false, acl: buildAcl(ports, ip) }));
     this.child = spawnCore({ binDir: this.binDir, configFile: this.configFile, rpcPort: this.rpcPort, onLine: (l) => this.emit('log', l) });
     this.child.once('exit', (code) => { this.exited = true; if (!this.stopping) this.emit('down', code); });
     this.child.once('error', () => { this.exited = true; });
@@ -165,12 +171,14 @@ export class SimpleNetwork extends EventEmitter {
     try { await this.cli.waitReady(); } catch (e) { await this.stop(); throw e; }
   }
   peers() { return this.cli.peers(); }
-  setPorts(ports) { return this.cli.setAcl(ports); }
+  setPorts(ports) { return this.cli.setAcl(ports, this.ip); }
   /** Karşı tarafın portuna ulaşılacak yerel adres. */
   async endpoint(proto, ip, port, preferredLocal) {
     const key = `${proto}/${ip}:${port}`;
     const had = this.forwards.get(key);
     if (had) return { host: '127.0.0.1', port: had };
+    // Bu bilgisayarda aynı portta zaten bir sunucu varsa ona dokunma, boş bir port kullan.
+    if (preferredLocal && proto === 'tcp' && await isListening(['127.0.0.1'], preferredLocal)) preferredLocal = null;
     const local = preferredLocal ?? await (proto === 'udp' ? freeUdpPort() : freePort());
     await this.cli.addForward(proto, `127.0.0.1:${local}`, `${ip}:${port}`);
     this.forwards.set(key, local);

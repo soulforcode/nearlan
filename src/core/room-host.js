@@ -4,9 +4,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { memberIp } from './code.js';
 import { rank } from './ranking.js';
 import { newBlastId, toMbps } from './measure.js';
-import { OWN_ID, cleanOwn } from './own-server.js';
+import { OWN_GAME, OWN_ID, cleanOwn } from './own-server.js';
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const MAX_MEMBERS = 10;
 
 export function cleanName(s) {
@@ -38,7 +38,7 @@ export class RoomHost extends EventEmitter {
     this.ranking = null;
     this.rankingStale = false;
     this.note = null;
-    this.game = null;
+    this.game = OWN_GAME; // başka bir şey seçilmedikçe sunucu oyunun içinden açılır
     this.hostMemberId = null;
     this.server = { status: 'kapali', memberId: null, message: null, progress: null, game: null };
     this.closed = false;
@@ -129,7 +129,8 @@ export class RoomHost extends EventEmitter {
         // Yalnızca oda sahibinin seçtiği kişi sunucu durumu bildirebilir.
         if (m.id !== this.hostMemberId || !SERVER_STATES.includes(msg.durum)) return;
         // Kendi sunucusunun portunu yalnızca sunucuyu açan kişi bildirir.
-        const game = this.game?.id === OWN_ID && msg.durum === 'calisiyor' ? { ...this.game, options: cleanOwn(msg.kendi) } : this.game;
+        const own = this.game?.id === OWN_ID && msg.durum === 'calisiyor' ? cleanOwn(msg.kendi) : null;
+        const game = own ? { ...this.game, name: own.ad ?? this.game.name, options: own } : this.game;
         this.server = {
           status: msg.durum,
           memberId: msg.durum === 'kapali' ? null : m.id,
@@ -191,7 +192,7 @@ export class RoomHost extends EventEmitter {
   // ---- oda sahibinin komutları ----
   selectGame(game) {
     if (this.serverBusy()) throw new Error('SUNUCU_ACIK');
-    this.game = game ? { id: String(game.id), sha: String(game.sha), name: cleanText(game.name), options: { ...game.options }, version: game.version ?? null } : null;
+    this.game = game ? { id: String(game.id), sha: String(game.sha), name: cleanText(game.name), options: { ...game.options }, version: game.version ?? null } : OWN_GAME;
     this.changed();
   }
   selectHost(id) {
@@ -248,7 +249,11 @@ export class RoomHost extends EventEmitter {
       }));
       const targets = (m, kind) => list.filter((x) => x !== m).map((x) => ({ id: x.id, ip: x.ip, port: ports.get(x.id)[kind] }));
 
-      step('Oyuncular arasında en kısa yol aranıyor', 12);
+      step('Herkesin kendi interneti ölçülüyor', 8);
+      const internet = {};
+      await Promise.all(list.map(async (m) => { internet[m.id] = cleanPing(await this.ask(m, 'olc.internet').catch(() => null)); }));
+
+      step('Oyuncular arasında en kısa yol aranıyor', 14);
       const routes = new Map();
       await Promise.all(list.map(async (m) => {
         const r = await this.ask(m, 'olc.yol', { ips: targets(m, 'udp').map((t) => t.ip), bekle: o.warmupMs }, o.warmupMs + 20000);
@@ -283,7 +288,7 @@ export class RoomHost extends EventEmitter {
         upload[m.id] = Math.round(sum * 10) / 10;
       }
       alive();
-      this.ranking = rank({ members: list.map(({ id, name, specs }) => ({ id, name, specs })), pairs, upload, download });
+      this.ranking = rank({ members: list.map(({ id, name, specs }) => ({ id, name, specs })), pairs, upload, download, internet });
       this.rankingStale = this.online().length !== list.length;
       this.phase = 'sonuc';
       this.note = null;

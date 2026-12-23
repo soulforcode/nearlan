@@ -1,6 +1,7 @@
 // Ölçüm: sanal ağ üzerinden gecikme, dalgalanma, kayıp (UDP yankı) ve hız (TCP).
 import dgram from 'node:dgram';
 import net from 'node:net';
+import { lookup } from 'node:dns/promises';
 import { randomBytes } from 'node:crypto';
 
 const MAGIC = 'AE1';
@@ -120,3 +121,35 @@ export async function blast(targets, { ms = 3000, capMbps = 100, maxBytes = Infi
 
 export const newBlastId = () => randomBytes(8).toString('hex');
 export const toMbps = ({ bytes, ms }) => (ms > 200 ? Math.round((bytes * 8) / ms / 100) / 10 : 0);
+
+// Herkesin kendi internet hattı: Cloudflare'in en yakın STUN sunucusuna gidiş dönüş. Yalnızca IP adresini görür.
+// Karşılaştırma adil olsun diye herkes aynı hizmete ölçer; başka sunucuya geçilmez.
+const STUN = [['stun.cloudflare.com', 3478]];
+async function pingStun([host, port], { count, interval, wait }) {
+  const { address } = await lookup(host, { family: 4 });
+  const sock = dgram.createSocket('udp4');
+  const sent = new Map(), rtt = new Array(count).fill(null);
+  sock.on('error', () => {});
+  sock.on('message', (m) => {
+    const s = m.length >= 20 && sent.get(m.toString('hex', 8, 20));
+    if (s && rtt[s.i] === null) rtt[s.i] = performance.now() - s.at;
+  });
+  try {
+    for (let i = 0; i < count; i++) {
+      const b = Buffer.concat([Buffer.from([0, 1, 0, 0, 0x21, 0x12, 0xa4, 0x42]), randomBytes(12)]);
+      sent.set(b.toString('hex', 8), { i, at: performance.now() });
+      sock.send(b, port, address, () => {});
+      await sleep(interval);
+      if (i === 9 && rtt.every((x) => x === null)) { await sleep(400); if (rtt.every((x) => x === null)) return null; }
+    }
+    await sleep(wait);
+  } finally { sock.close(); }
+  return summarize(rtt);
+}
+export async function pingInternet({ servers = STUN, count = 80, interval = 40, wait = 600 } = {}) {
+  for (const s of servers) {
+    const r = await pingStun(s, { count, interval, wait }).catch(() => null);
+    if (r && r.ms !== null) return r;
+  }
+  return { ms: null, jitter: null, loss: 100 };
+}

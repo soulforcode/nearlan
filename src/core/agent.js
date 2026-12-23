@@ -2,10 +2,11 @@
 import { EventEmitter } from 'node:events';
 import net from 'node:net';
 import os from 'node:os';
-import { MeasureServices, blast, pingTarget } from './measure.js';
+import { MeasureServices, blast, pingInternet, pingTarget } from './measure.js';
 import { PROTOCOL, cleanText } from './room-host.js';
 import { fillTemplate, recipePorts, resolveOptions } from './recipes.js';
 import { OWN_ID, OWN_SHA, cleanOwn, isListening, ownRecipe } from './own-server.js';
+import { createScanner, isServer, stableUdp } from './game-scan.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -24,17 +25,21 @@ export class Agent extends EventEmitter {
    * network: SimpleNetwork ya da FullNetwork, startNet: ağ başlatma değerleri
    * getRecipes: () => [{ recipe, sha, approved }], servers: ServerManager
    */
-  constructor({ name, network, startNet, getRecipes, servers }) {
+  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500 }) {
     super();
-    Object.assign(this, { name, network, startNet, getRecipes, servers });
+    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs });
     this.self = null;
     this.room = null;
     this.netState = 'kapali';
     this.serverPorts = { tcp: [], udp: [] };
     this.discoveryPorts = { tcp: [], udp: [] };
     this.measurePorts = { tcp: [], udp: [] };
+    this.gamePorts = { tcp: [], udp: [] };
     this.connect = null;
     this.lastServer = null;
+    this.found = [];
+    this.watching = null;
+    this.watchGen = 0;
     network.on('down', () => this.setNet('hata', 'Sanal ağ beklenmedik şekilde kapandı.'));
     servers.on('status', (s) => this.serverStatus(s));
   }
@@ -69,6 +74,7 @@ export class Agent extends EventEmitter {
       case 'durum':
         this.room = m.oda;
         this.emit('state');
+        this.updateWatch();
         return this.followServer();
       case 'sunucu.dur': return this.stopServer();
       case 'olc.kapat': return this.closeMeasure();
@@ -85,6 +91,7 @@ export class Agent extends EventEmitter {
     this.netState = state;
     this.netError = error;
     this.reportNet();
+    this.updateWatch();
     this.emit('state');
   }
   reportNet() {
@@ -117,7 +124,7 @@ export class Agent extends EventEmitter {
     this.send({ t: 'hazir', deger: value });
   }
   applyPorts() {
-    const all = [this.serverPorts, this.discoveryPorts, this.measurePorts];
+    const all = [this.serverPorts, this.discoveryPorts, this.measurePorts, this.gamePorts];
     const u = (k) => [...new Set(all.flatMap((p) => p[k]))];
     return this.network.setPorts({ tcp: u('tcp'), udp: u('udp') });
   }
@@ -132,6 +139,7 @@ export class Agent extends EventEmitter {
     });
   }
   async answer(m) {
+    if (m.is === 'olc.internet') return this.internet();
     if (m.is !== 'olc.ac' && !this.measure) throw new Error('OLCUM_KAPALI');
     switch (m.is) {
       case 'olc.ac': {
@@ -197,10 +205,10 @@ export class Agent extends EventEmitter {
   }
   get isHost() { return Boolean(this.self && this.room?.hostMemberId === this.self.id); }
 
-  async startServer({ consent = false, own = null } = {}) {
+  async startServer({ consent = false, own = null, program = null } = {}) {
     if (!this.isHost) throw new Error('SEN_SECILMEDIN');
     const game = this.room.game;
-    if (game?.id === OWN_ID) return this.openOwn(cleanOwn(own));
+    if (game?.id === OWN_ID) return this.openOwn(cleanOwn(program ? { ad: this.found.find((g) => g.program === program)?.name, ...this.found.find((g) => g.program === program) } : own));
     const found = this.findRecipe(game);
     // Oda sahibi yalnızca bizde de aynen bulunan bir tarifi çalıştırtabilir.
     if (!found) throw new Error('TARIF_YOK');
@@ -213,25 +221,103 @@ export class Agent extends EventEmitter {
     await this.network.allowProgram?.(found.recipe, this.servers);
     await this.servers.start({ recipe: found.recipe, version: game.version, options: game.options, bindIp: this.network.bindIp, address: this.self.ip });
   }
-  /** Oyuncunun kendi açtığı sunucunun portunu odaya açar; oyuna ya da başka bir programa dokunmaz. */
+  /** Oyuncunun kendi açtığı sunucunun portlarını odaya açar; oyuna ya da başka bir programa dokunmaz. */
   async openOwn(own) {
     if (this.own || !['kapali', 'hata'].includes(this.servers.status)) throw new Error('SUNUCU_ACIK');
     await this.startNetwork();
-    // Yanlış yazılan port boş yere açılmasın. UDP'de dinleyen olup olmadığı dışarıdan anlaşılamaz.
-    if (own.protokol !== 'udp' && !(await isListening([this.network.bindIp, '127.0.0.1'], own.port))) {
-      this.serverStatus({ status: 'hata', message: `Bu bilgisayarda ${own.port} portunda açık bir sunucu bulunamadı. Önce oyunda sunucuyu aç, sonra yazdığı portu buraya gir.` });
+    // Elle yanlış yazılan port boş yere açılmasın. UDP'de dinleyen olup olmadığı dışarıdan anlaşılamaz.
+    if (!own.program && own.tcp.length && !(await isListening([this.network.bindIp, '127.0.0.1'], own.tcp[0]))) {
+      this.serverStatus({ status: 'hata', message: `Bu bilgisayarda ${own.tcp[0]} portunda açık bir sunucu bulunamadı. Önce oyunda sunucuyu aç, sonra yazdığı portu buraya gir.` });
       throw new Error('SUNUCU_BULUNAMADI');
     }
-    this.serverPorts = recipePorts(ownRecipe(own)).server;
+    this.serverPorts = { tcp: own.tcp, udp: own.udp };
     await this.applyPorts();
     this.own = own;
+    this.missing = 0;
     this.serverStatus({ status: 'calisiyor' });
   }
   stopServer() {
     if (!this.own) return this.servers.stop();
     this.own = null;
+    this.watchGen++; // o an açık olan portlar yeniden kendiliğinden açılmasın
+    this.watching = null;
     this.serverStatus({ status: 'kapali' });
+    this.updateWatch();
     return Promise.resolve();
+  }
+
+  // ---- oyunu kendiliğinden bulma ----
+  /** Seçilen kişide oyunun açtığı sunucu aranır; diğerlerinde yalnız o oyunun LAN duyurusunu duyması sağlanır. */
+  watchRole() {
+    if (this.closing || this.netState !== 'hazir' || !this.self || !this.room) return null;
+    const { server, game } = this.room;
+    if (this.isHost) return game?.id === OWN_ID && (this.own || ['kapali', 'hata'].includes(server.status)) ? 'acan' : null;
+    return this.network.tun && server.status === 'calisiyor' && server.game?.id === OWN_ID && server.game.options?.program ? 'oyuncu' : null;
+  }
+  updateWatch() {
+    const role = this.watchRole();
+    if (role === this.watching) return;
+    if (this.watching === 'oyuncu') this.setGamePorts([]).catch(() => {});
+    this.watching = role;
+    this.baseline = null;
+    this.found = [];
+    const gen = ++this.watchGen;
+    if (role) this.watchLoop(role, gen);
+  }
+  async watchLoop(role, gen) {
+    let warned = false;
+    while (gen === this.watchGen) {
+      try {
+        const groups = await this.scanGames([this.self.ip]);
+        if (gen !== this.watchGen) return;
+        await (role === 'acan' ? this.hostScan(groups) : this.setGamePorts(this.playerUdp(groups)));
+      } catch (e) { if (!warned) this.emit('log', `oyun arama: ${e.message}`); warned = true; }
+      await sleep(this.watchMs);
+    }
+  }
+  async hostScan(groups) {
+    const key = (g, p) => `${g.program}/${p}`;
+    const now = new Set(groups.flatMap((g) => g.tcp.map((p) => key(g, p))));
+    this.baseline = this.baseline ? new Set([...this.baseline].filter((k) => now.has(k))) : now;
+    const found = groups.filter(isServer).map(({ name, program, tcp, udp }) => ({ name, program, tcp, udp: udp.filter(stableUdp) }));
+    if (JSON.stringify(found) !== JSON.stringify(this.found)) { this.found = found; this.emit('state'); }
+    if (this.own) return this.own.program ? this.followOwn(groups) : undefined;
+    // Seçildikten sonra penceresi olan bir program TCP sunucusu açtıysa oyunda "LAN'a aç" denmiştir.
+    // Pencere yoksa, sunucu önceden açıksa ya da yalnız UDP varsa emin olunamaz; oyuncu listeden tek tıkla açar.
+    for (const g of groups) {
+      const fresh = g.window ? g.tcp.filter((p) => !this.baseline.has(key(g, p))) : [];
+      if (!fresh.length) continue;
+      for (const p of fresh) this.baseline.add(key(g, p));
+      await this.openOwn(this.ownOf(g, fresh[0]));
+      return;
+    }
+  }
+  ownOf(g, first) {
+    const tcp = g.tcp.includes(first) ? [first, ...g.tcp.filter((p) => p !== first)] : g.tcp;
+    return cleanOwn({ ad: g.name, program: g.program, tcp, udp: g.udp.filter(stableUdp) });
+  }
+  /** Oyun kapanınca port da kapanır; oyun başka port kullanmaya başlarsa adres yenilenir. */
+  async followOwn(groups) {
+    const g = groups.find((x) => x.program === this.own.program);
+    if (!g || !(this.own.tcp.length ? g.tcp.length : g.udp.some(stableUdp))) {
+      if (++this.missing >= 2) { this.own = null; this.serverStatus({ status: 'kapali' }); }
+      return;
+    }
+    this.missing = 0;
+    const next = this.ownOf(g, this.own.tcp[0]);
+    const ports = { tcp: next.tcp, udp: g.udp };
+    if (JSON.stringify(ports) !== JSON.stringify(this.serverPorts)) { this.serverPorts = ports; await this.applyPorts(); }
+    if (this.own && JSON.stringify([next.tcp, next.udp]) !== JSON.stringify([this.own.tcp, this.own.udp])) { this.own = next; this.serverStatus({ status: 'calisiyor' }); }
+  }
+  /** Aynı oyunun bu bilgisayarda dinlediği UDP portları: sunucu duyurusu ve yanıtları buraya gelir. */
+  playerUdp(groups) {
+    const want = this.room.server.game?.options?.program;
+    return groups.find((g) => g.program === want && g.window)?.udp ?? [];
+  }
+  async setGamePorts(udp) {
+    if (JSON.stringify(udp) === JSON.stringify(this.gamePorts.udp)) return;
+    this.gamePorts = { tcp: [], udp };
+    if (this.netState === 'hazir' && !this.closing) await this.applyPorts();
   }
 
   serverStatus(s) {
@@ -247,7 +333,7 @@ export class Agent extends EventEmitter {
   /** Sunucu açılınca bağlantı adresini hazırlar, kapanınca bırakır. */
   async followServer() {
     const { server, game } = this.room;
-    const key = server.status === 'calisiyor' ? `${server.memberId}/${server.game?.id}/${server.game?.sha}/${server.game?.options?.port ?? ''}` : null;
+    const key = server.status === 'calisiyor' ? `${server.memberId}/${server.game?.id}/${server.game?.sha}/${JSON.stringify([server.game?.options?.tcp, server.game?.options?.udp])}` : null;
     if (key === this.connectKey) return;
     if (key && (this.netState !== 'hazir' || !this.self)) return; // ağ hazır olunca yeni durum mesajıyla denenir
     this.connectKey = key;
@@ -314,6 +400,7 @@ export class Agent extends EventEmitter {
   /** Her şeyi düzgünce kapatır; sunucu açıksa önce dünyayı kaydeder. */
   async shutdown() {
     this.closing = true;
+    this.updateWatch();
     await this.stopServer().catch(() => {});
     await this.closeMeasure().catch(() => {});
     await this.releaseConnect().catch(() => {});
