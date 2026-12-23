@@ -24,7 +24,7 @@ export class FullNetwork extends EventEmitter {
     this.rpcPort = await freePort();
     await this.call('baslat', {
       room: { networkName: room.networkName, networkSecret: room.networkSecret }, ip, listenPort, peerPort, ports, rpcPort: this.rpcPort, source: this.binDir,
-    }, 90000);
+    }, 120000);
     this.cli = new EasyTierCli({ binDir: this.binDir, rpcPort: this.rpcPort });
     await this.allowFile(this.launch.exe); // ölçüm portları için Windows ayrıca sormasın
   }
@@ -118,7 +118,7 @@ export class FullNetwork extends EventEmitter {
     this.programs.clear();
     if (!this.sock) return;
     const { sock } = this;
-    await this.call('dur', {}, 30000).catch(() => {});
+    await this.call('dur', {}, 40000).catch(() => {});
     if (!sock.destroyed) { const gone = new Promise((r) => sock.once('close', r)); sock.end(); await Promise.race([gone, new Promise((r) => setTimeout(r, 3000))]); }
   }
 }

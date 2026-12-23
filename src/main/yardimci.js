@@ -5,6 +5,7 @@
 import net from 'node:net';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { ADAPTER_NAME, EasyTierCli, buildAcl, buildConfig, spawnCore, writeConfig } from '../core/easytier.js';
 import { engineReady } from '../core/engine.js';
@@ -12,6 +13,9 @@ import { engineReady } from '../core/engine.js';
 export const RULE_GROUP = 'Nearlan (gecici)';
 const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const icacls = path.join(process.env.SystemRoot, 'System32', 'icacls.exe');
+// EasyTier kartın kimliğini adından üretir. Önceki karttan iz kaldıysa Windows aynı kimlikteki kartın sürücüsünü
+// başlatamayabiliyor (kod 31, 0xC00002F0); bu yüzden ad her seferinde yenidir.
+const newAdapter = () => `${ADAPTER_NAME}-${randomBytes(3).toString('hex')}`;
 
 function run(exe, args, env = {}) {
   return new Promise((res, rej) => execFile(exe, args, { windowsHide: true, timeout: 60000, env: { ...process.env, ...env } },
@@ -38,7 +42,34 @@ export function closedRanges(open) {
 
 const REMOVE = `
 Get-NetFirewallRule -Group $env:AE_GRUP -ErrorAction SilentlyContinue | Remove-NetFirewallRule;
-Get-NetFirewallRule -Group 'EasyTier' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "EasyTier $env:AE_KART - *" -or $_.DisplayName -like "EasyTier $env:AE_KOK\\*" } | Remove-NetFirewallRule;`;
+Get-NetFirewallRule -Group 'EasyTier' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "EasyTier $env:AE_ON* - *" -or $_.DisplayName -like "EasyTier $env:AE_KOK\\*" } | Remove-NetFirewallRule;`;
+
+// EasyTier'e Ctrl+C gönderir: kartı kendisi kapatsın. Zorla sonlandırmak Windows'ta sonraki kartı bozan izler bırakabiliyor.
+const CTRL_C = `
+Add-Type -Namespace N -Name K -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool FreeConsole(); [DllImport("kernel32.dll")] public static extern bool AttachConsole(uint p); [DllImport("kernel32.dll")] public static extern bool SetConsoleCtrlHandler(System.IntPtr h, bool a); [DllImport("kernel32.dll")] public static extern bool GenerateConsoleCtrlEvent(uint e, uint g);';
+[void][N.K]::FreeConsole();
+if (-not [N.K]::AttachConsole([uint32]$env:AE_PID)) { exit 3 };
+[void][N.K]::SetConsoleCtrlHandler([IntPtr]::Zero, $true);
+[void][N.K]::GenerateConsoleCtrlEvent(0, 0);
+Start-Sleep -Milliseconds 300`;
+export async function closeCore(c) {
+  if (!c || c.exitCode !== null || c.signalCode !== null) return true;
+  const gone = new Promise((r) => c.once('exit', () => r(true)));
+  const wait = (ms) => Promise.race([gone, new Promise((r) => setTimeout(r, ms, false))]);
+  await script(CTRL_C, { AE_PID: String(c.pid) }).catch(() => {});
+  if (await wait(5000)) return true;
+  c.kill();
+  await wait(5000);
+  return false;
+}
+
+// Süreç kapanınca kart kaybolur ama Windows'ta kaydı kalır. Yalnızca bizim adımızı taşıyan ve artık takılı olmayanlar silinir.
+const FORGET = `
+Get-PnpDevice -Class Net -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'SWD\\WINTUN\\*' -and $_.FriendlyName -like "$env:AE_ON* Tunnel" -and -not $_.Present } | ForEach-Object { & "$env:SystemRoot\\System32\\pnputil.exe" /remove-device $_.InstanceId | Out-Null };
+$list = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\NetworkList';
+$own = @(Get-ChildItem "$list\\Profiles" -ErrorAction SilentlyContinue | Where-Object { $_.GetValue('ProfileName') -like "$env:AE_ON-??????" -and $_.GetValue('Description') -like "$env:AE_ON-??????" });
+Get-ChildItem "$list\\Signatures\\Unmanaged" -ErrorAction SilentlyContinue | Where-Object { $own.PSChildName -contains $_.GetValue('ProfileGuid') } | Remove-Item -Recurse;
+$own | Remove-Item -Recurse;`;
 
 // EasyTier kart için her şeye izin veren kurallar ekler. Windows'ta "engelle" kuralı izinden güçlüdür:
 // açık portlar dışındaki her şeyi bu kartta engelliyoruz.
@@ -48,10 +79,20 @@ New-NetFirewallRule -DisplayName 'Nearlan engelle TCP' -Group $env:AE_GRUP -Dire
 New-NetFirewallRule -DisplayName 'Nearlan engelle UDP' -Group $env:AE_GRUP -Direction Inbound -Action Block -Protocol UDP -InterfaceAlias $env:AE_KART -LocalPort ($env:AE_UDP -split ',') | Out-Null;
 $old | Remove-NetFirewallRule;`;
 
+// Kart adres alana kadar bekler. Windows sürücüyü başlatamadıysa süre dolmadan vazgeçer; çağıran yeniden dener.
+export const WAIT_CARD = `
+for ($i=0; $i -lt 40; $i++) {
+  if (Get-NetIPAddress -InterfaceAlias $env:AE_KART -IPAddress $env:AE_IP -ErrorAction SilentlyContinue) { break };
+  if ($i -gt 4 -and (Get-PnpDevice -Class Net -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -eq "$env:AE_KART Tunnel" -and ([string]$_.Problem) -in 'CM_PROB_FAILED_ADD', 'CM_PROB_FAILED_START' })) { throw 'Windows kartin surucusunu baslatamadi' };
+  Start-Sleep -Milliseconds 300
+};
+if ($i -eq 40) { throw 'kart adres almadi' };
+Set-NetIPInterface -InterfaceAlias $env:AE_KART -AddressFamily IPv4 -InterfaceMetric 5;`;
+
 export async function runHelper({ pipe, token }) {
   const root = path.join(process.env.ProgramData, 'Nearlan');
   const binDir = path.join(root, 'bin'), workDir = path.join(root, 'is');
-  const env = { AE_GRUP: RULE_GROUP, AE_KART: ADAPTER_NAME, AE_KOK: root };
+  const env = { AE_GRUP: RULE_GROUP, AE_ON: ADAPTER_NAME, AE_KART: ADAPTER_NAME, AE_KOK: root };
   let myIp = null, child = null, configFile = null, cli = null, cleaning = null, busy = Promise.resolve();
 
   const sock = net.connect(pipe);
@@ -61,15 +102,13 @@ export async function runHelper({ pipe, token }) {
     const c = child;
     child = null;
     cli = null;
-    if (c && c.exitCode === null) {
-      const gone = new Promise((r) => c.once('exit', r));
-      c.kill();
-      await Promise.race([gone, new Promise((r) => setTimeout(r, 5000))]);
-    }
-    await script(REMOVE, env);
+    if (!(await closeCore(c))) say({ t: 'gunluk', satir: 'ag sureci zorla kapatildi' });
     if (configFile) await fs.rm(configFile, { force: true });
     configFile = null;
+    await script(REMOVE, env);
+    if (c) await forget();
   }
+  const forget = () => script(FORGET, env).catch((e) => say({ t: 'gunluk', satir: `kart kaydi: ${e.message}` }));
   function cleanup() {
     cleaning ??= (async () => {
       await busy.catch(() => {});
@@ -93,6 +132,28 @@ export async function runHelper({ pipe, token }) {
   }
   const block = ({ tcp, udp }) => script(BLOCK, { ...env, AE_TCP: closedRanges(tcp).join(','), AE_UDP: closedRanges(udp).join(',') });
 
+  async function openCard({ room, ip, listenPort, peerPort, rpcPort, open }) {
+    env.AE_KART = newAdapter();
+    configFile = await writeConfig(workDir, buildConfig({ room, ip, listenPort, peerPort, tun: true, adapter: env.AE_KART, acl: buildAcl(open, ip) }));
+    const problems = [];
+    child = spawnCore({ binDir, configFile, rpcPort, onLine: (l) => {
+      say({ t: 'gunluk', satir: l.slice(0, 500) });
+      if (/error|fail|panic/i.test(l) && !/secret/i.test(l) && problems.length < 5) problems.push(l.replace(/\x1b\[[\d;]*m/g, '').slice(0, 250));
+    } });
+    const mine = child;
+    let ready = false;
+    mine.once('exit', (code) => { if (child === mine) { child = null; if (ready) say({ t: 'dustu', kod: code }); } });
+    cli = new EasyTierCli({ binDir, rpcPort });
+    try {
+      await cli.waitReady(25000);
+      // Kart görünene kadar bekle, sonra yalnız ona ait engelleri ekle.
+      await script(WAIT_CARD, { ...env, AE_IP: ip });
+      await block(open);
+      if (child !== mine) throw new Error('ag sureci kapandi');
+      ready = true;
+    } catch (e) { await stopNet(); throw new Error(`KART_KURULAMADI ${problems.join(' / ')} | ${e.message}`.slice(0, 900)); }
+  }
+
   const commands = {
     async baslat({ room, ip, listenPort, peerPort, ports, rpcPort, source }) {
       if (child) throw new Error('ZATEN_ACIK');
@@ -102,21 +163,16 @@ export async function runHelper({ pipe, token }) {
       const open = cleanPorts(ports);
       myIp = ip;
       await script(REMOVE, env); // önceki bir çökmeden kalan varsa
+      await forget();
       await protectBinaries(source);
-      configFile = await writeConfig(workDir, buildConfig({ room, ip, listenPort, peerPort, tun: true, acl: buildAcl(open, ip) }));
-      let last = '';
-      child = spawnCore({ binDir, configFile, rpcPort, onLine: (l) => { last = l; say({ t: 'gunluk', satir: l.slice(0, 500) }); } });
-      const mine = child;
-      mine.once('exit', (code) => { if (child === mine) { child = null; say({ t: 'dustu', kod: code }); } });
-      cli = new EasyTierCli({ binDir, rpcPort });
-      try {
-        await cli.waitReady(25000);
-        // Kart görünene kadar bekle, sonra yalnız ona ait engelleri ekle.
-        await script(`for ($i=0; $i -lt 40; $i++) { if (Get-NetIPAddress -InterfaceAlias $env:AE_KART -IPAddress $env:AE_IP -ErrorAction SilentlyContinue) { break }; Start-Sleep -Milliseconds 300 };
-Get-NetIPAddress -InterfaceAlias $env:AE_KART -IPAddress $env:AE_IP | Out-Null;
-Set-NetIPInterface -InterfaceAlias $env:AE_KART -AddressFamily IPv4 -InterfaceMetric 5;`, { ...env, AE_IP: ip });
-        await block(open);
-      } catch (e) { await stopNet(); throw new Error(`KART_KURULAMADI ${e.message} ${last}`.slice(0, 400)); }
+      const start = Date.now();
+      for (let n = 1; ; n++) {
+        try { return await openCard({ room, ip, listenPort, peerPort, rpcPort, open }); } catch (e) {
+          say({ t: 'gunluk', satir: `kart denemesi ${n}: ${e.message}`.slice(0, 500) });
+          if (n === 4 || Date.now() - start > 50000) throw e;
+          await new Promise((r) => setTimeout(r, n * 1500));
+        }
+      }
     },
     async portlar({ ports }) {
       if (!cli) throw new Error('KAPALI');
