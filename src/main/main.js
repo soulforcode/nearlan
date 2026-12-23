@@ -10,7 +10,7 @@ import { ServerManager } from '../core/server-manager.js';
 import { cleanName } from '../core/room-host.js';
 import { describeRecipe, loadRecipes, resolveOptions } from '../core/recipes.js';
 import { ENGINE, engineReady, ensureEngine } from '../core/engine.js';
-import { OWN_ID, OWN_SHA, describeOwn } from '../core/own-server.js';
+import { OWN_ID, describeOwn } from '../core/own-server.js';
 import { FullNetwork } from './full-network.js';
 import { runHelper } from './yardimci.js';
 
@@ -57,6 +57,7 @@ function start() {
         stage: session.stage, code: session.code, owner: session.owner, fallback: Boolean(session.fallback),
         self: a?.self?.id ?? null, net: a?.netState ?? 'kapali', netError: a?.netError ?? null, mode: a?.network.tun ? 'tam' : 'basit',
         room: a?.room ?? null, connect: a?.connect ?? null, isHost: Boolean(a?.isHost),
+        found: a?.found ?? [], watching: a?.watching ?? null,
       },
       localServer: { status: servers.status, log: servers.log.slice(-300) },
     };
@@ -154,8 +155,7 @@ function start() {
     olc: () => { const h = needOwner(); return h.measure(); },
     oyunSec: ({ id, version, options }) => {
       const h = needOwner();
-      if (id === null) return h.selectGame(null);
-      if (id === OWN_ID) return h.selectGame({ id: OWN_ID, sha: OWN_SHA, name: 'Kendi sunucum', version: '1', options: {} });
+      if (id === null || id === OWN_ID) return h.selectGame(null);
       const r = recipeOf(id);
       if (!r.approved) throw new Error('TARIF_ONAYSIZ');
       if (!r.recipe.surumler.some((v) => v.id === version)) throw new Error('Bu sürüm tarifte yok.');
@@ -163,7 +163,7 @@ function start() {
     },
     sunucuSec: (id) => needOwner().selectHost(id),
     cikar: (id) => needOwner().kick(id),
-    sunucuAc: (o) => need().agent.startServer({ consent: o?.consent === true, own: o?.own ?? null }),
+    sunucuAc: (o) => need().agent.startServer({ consent: o?.consent === true, own: o?.own ?? null, program: typeof o?.program === 'string' ? o.program : null }),
     sunucuDur: () => { const s = need(); return s.agent.isHost ? s.agent.stopServer() : needOwner().requestStop(); },
     yedekler: (id) => servers.listBackups(recipeOf(id).recipe.id),
     yedekAl: (id) => servers.backup(recipeOf(id).recipe),

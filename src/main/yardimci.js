@@ -52,7 +52,7 @@ export async function runHelper({ pipe, token }) {
   const root = path.join(process.env.ProgramData, 'Nearlan');
   const binDir = path.join(root, 'bin'), workDir = path.join(root, 'is');
   const env = { AE_GRUP: RULE_GROUP, AE_KART: ADAPTER_NAME, AE_KOK: root };
-  let child = null, configFile = null, cli = null, cleaning = null, busy = Promise.resolve();
+  let myIp = null, child = null, configFile = null, cli = null, cleaning = null, busy = Promise.resolve();
 
   const sock = net.connect(pipe);
   const say = (m) => { if (!sock.destroyed) sock.write(JSON.stringify(m) + '\n'); };
@@ -100,9 +100,10 @@ export async function runHelper({ pipe, token }) {
       for (const p of [listenPort, peerPort]) if (p !== undefined && p !== null && !isPort(p)) throw new Error('GECERSIZ_PORT');
       if (!isPort(rpcPort) || typeof source !== 'string') throw new Error('GECERSIZ_PORT');
       const open = cleanPorts(ports);
+      myIp = ip;
       await script(REMOVE, env); // önceki bir çökmeden kalan varsa
       await protectBinaries(source);
-      configFile = await writeConfig(workDir, buildConfig({ room, ip, listenPort, peerPort, tun: true, acl: buildAcl(open) }));
+      configFile = await writeConfig(workDir, buildConfig({ room, ip, listenPort, peerPort, tun: true, acl: buildAcl(open, ip) }));
       let last = '';
       child = spawnCore({ binDir, configFile, rpcPort, onLine: (l) => { last = l; say({ t: 'gunluk', satir: l.slice(0, 500) }); } });
       const mine = child;
@@ -121,7 +122,7 @@ Set-NetIPInterface -InterfaceAlias $env:AE_KART -AddressFamily IPv4 -InterfaceMe
       if (!cli) throw new Error('KAPALI');
       const open = cleanPorts(ports);
       await block(open);
-      await cli.setAcl(open);
+      await cli.setAcl(open, myIp);
     },
     /** Windows'un "izin ver" penceresi çıkmasın diye, yalnız bu kartta sunucu programına izin verir. */
     async program({ file }) {
