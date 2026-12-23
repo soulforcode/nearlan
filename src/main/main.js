@@ -20,9 +20,9 @@ import { WorldManager } from '../core/worlds.js';
 import { WorldSync } from '../core/world-sync.js';
 import { MAX_WORLD } from '../core/world-info.js';
 import { REPO, Updater, runSwap } from '../core/updater.js';
-import { isLang, pickLang, setLang, t } from '../ui/dil.js';
+import { isLang, pickLang, setLang, t } from '../ui/i18n.js';
 import { FullNetwork } from './full-network.js';
-import { runHelper } from './yardimci.js';
+import { runHelper } from './helper.js';
 
 const argOf = (n) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const APP_DIR = app.getAppPath();
@@ -92,7 +92,7 @@ function start() {
   function attention(title, body) {
     if (!win || win.isDestroyed() || win.isFocused() || process.env.NEARLAN_GIZLI) return;
     win.flashFrame(true);
-    if (body && Notification.isSupported()) { const n = new Notification({ title, body, icon: path.join(APP_DIR, 'src', 'ui', 'simge.ico') }); n.on('click', () => { if (win.isMinimized()) win.restore(); win.focus(); }); n.show(); }
+    if (body && Notification.isSupported()) { const n = new Notification({ title, body, icon: path.join(APP_DIR, 'src', 'ui', 'icon.ico') }); n.on('click', () => { if (win.isMinimized()) win.restore(); win.focus(); }); n.show(); }
   }
 
   // ---- görünüm ----
@@ -139,7 +139,7 @@ function start() {
   };
   async function reloadRecipes() {
     await fs.mkdir(recipeDir, { recursive: true });
-    const r = await loadRecipes({ builtinDir: path.join(APP_DIR, 'tarifler'), userDir: recipeDir, approved: new Set(settings.approved) });
+    const r = await loadRecipes({ builtinDir: path.join(APP_DIR, 'recipes'), userDir: recipeDir, approved: new Set(settings.approved) });
     recipes = r.list;
     recipeErrors = r.errors;
     push();
@@ -397,7 +397,7 @@ function start() {
   async function createWindow() {
     win = new BrowserWindow({
       width: 1180, height: 800, minWidth: 820, minHeight: 600, show: false, backgroundColor: '#101415', titleBarStyle: 'hidden', titleBarOverlay: { color: '#101415', symbolColor: '#a3b0ae', height: 48 }, title: 'Nearlan', autoHideMenuBar: true,
-      icon: path.join(APP_DIR, 'src', 'ui', 'simge.ico'),
+      icon: path.join(APP_DIR, 'src', 'ui', 'icon.ico'),
       webPreferences: { preload: path.join(APP_DIR, 'src', 'main', 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
     win.removeMenu();
