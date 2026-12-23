@@ -59,18 +59,20 @@ export function fakeHub() {
 }
 
 export async function makePlayer(name, { bridge, dataDir, network, retryMs = 1500, hostOptions, mode = 'basit' } = {}) {
+  const games = { list: [] };
   dataDir ??= await tmp(name.toLowerCase().replace(/\W/g, ''));
   const { list } = await loadRecipes({ builtinDir: path.join(ROOT, 'tarifler'), userDir: path.join(dataDir, 'tarifler') });
   const servers = new ServerManager({ dataDir, builtinServer: path.join(ROOT, 'src/core/test-server.cjs') });
   const nets = [];
   const session = new Session({
-    name, mode, servers, getRecipes: () => list, createBridge: bridge, retryMs,
+    name, mode, servers, getRecipes: () => list, createBridge: bridge, retryMs, watchMs: 40,
+    scanGames: async () => structuredClone(games.list), internet: async () => ({ ms: 10, jitter: 1, loss: 0 }),
     createNetwork: (m) => { const n = network?.(m) ?? new FakeNetwork(); nets.push(n); return n; },
     hostOptions: { graceMs: 400, measure: { pingCount: 12, pingInterval: 10, blastMs: 400, warmupMs: 300, capMbps: 50 }, ...hostOptions },
   });
   session.ended = null;
   session.on('ended', (w) => { session.ended = w; });
-  return { session, servers, nets, dataDir, recipes: list, get state() { return session.agent?.room; }, me: () => session.agent.self };
+  return { session, servers, nets, games, dataDir, recipes: list, get state() { return session.agent?.room; }, me: () => session.agent.self };
 }
 
 /** Küçük zip üretir. entries: [[ad, içerik, { symlink }]] */
