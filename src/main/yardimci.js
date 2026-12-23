@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process';
 import { ADAPTER_NAME, EasyTierCli, buildAcl, buildConfig, spawnCore, writeConfig } from '../core/easytier.js';
 import { engineReady } from '../core/engine.js';
 
-export const RULE_GROUP = 'AyniEv (gecici)';
+export const RULE_GROUP = 'Nearlan (gecici)';
 const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const icacls = path.join(process.env.SystemRoot, 'System32', 'icacls.exe');
 
@@ -44,12 +44,12 @@ Get-NetFirewallRule -Group 'EasyTier' -ErrorAction SilentlyContinue | Where-Obje
 // açık portlar dışındaki her şeyi bu kartta engelliyoruz.
 const BLOCK = `
 $old = @(Get-NetFirewallRule -Group $env:AE_GRUP -ErrorAction SilentlyContinue | Where-Object { $_.Action -eq 'Block' });
-New-NetFirewallRule -DisplayName 'AyniEv engelle TCP' -Group $env:AE_GRUP -Direction Inbound -Action Block -Protocol TCP -InterfaceAlias $env:AE_KART -LocalPort ($env:AE_TCP -split ',') | Out-Null;
-New-NetFirewallRule -DisplayName 'AyniEv engelle UDP' -Group $env:AE_GRUP -Direction Inbound -Action Block -Protocol UDP -InterfaceAlias $env:AE_KART -LocalPort ($env:AE_UDP -split ',') | Out-Null;
+New-NetFirewallRule -DisplayName 'Nearlan engelle TCP' -Group $env:AE_GRUP -Direction Inbound -Action Block -Protocol TCP -InterfaceAlias $env:AE_KART -LocalPort ($env:AE_TCP -split ',') | Out-Null;
+New-NetFirewallRule -DisplayName 'Nearlan engelle UDP' -Group $env:AE_GRUP -Direction Inbound -Action Block -Protocol UDP -InterfaceAlias $env:AE_KART -LocalPort ($env:AE_UDP -split ',') | Out-Null;
 $old | Remove-NetFirewallRule;`;
 
 export async function runHelper({ pipe, token }) {
-  const root = path.join(process.env.ProgramData, 'AyniEv');
+  const root = path.join(process.env.ProgramData, 'Nearlan');
   const binDir = path.join(root, 'bin'), workDir = path.join(root, 'is');
   const env = { AE_GRUP: RULE_GROUP, AE_KART: ADAPTER_NAME, AE_KOK: root };
   let child = null, configFile = null, cli = null, cleaning = null, busy = Promise.resolve();
@@ -126,7 +126,7 @@ Set-NetIPInterface -InterfaceAlias $env:AE_KART -AddressFamily IPv4 -InterfaceMe
     /** Windows'un "izin ver" penceresi çıkmasın diye, yalnız bu kartta sunucu programına izin verir. */
     async program({ file }) {
       if (typeof file !== 'string' || !path.isAbsolute(file) || !/\.exe$/i.test(file) || /["\r\n]/.test(file)) throw new Error('GECERSIZ_PROGRAM');
-      await script("New-NetFirewallRule -DisplayName 'AyniEv sunucu' -Group $env:AE_GRUP -Direction Inbound -Action Allow -Program $env:AE_PROG -InterfaceAlias $env:AE_KART | Out-Null", { ...env, AE_PROG: file });
+      await script("New-NetFirewallRule -DisplayName 'Nearlan sunucu' -Group $env:AE_GRUP -Direction Inbound -Action Allow -Program $env:AE_PROG -InterfaceAlias $env:AE_KART | Out-Null", { ...env, AE_PROG: file });
     },
     dur: stopNet,
   };

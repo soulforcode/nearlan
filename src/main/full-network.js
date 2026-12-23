@@ -30,7 +30,7 @@ export class FullNetwork extends EventEmitter {
   }
 
   async openHelper() {
-    const pipe = `\\\\.\\pipe\\ayniev-${randomBytes(16).toString('hex')}`;
+    const pipe = `\\\\.\\pipe\\nearlan-${randomBytes(16).toString('hex')}`;
     const token = randomBytes(24).toString('hex');
     const server = net.createServer();
     await new Promise((res, rej) => { server.once('error', rej); server.listen(pipe, res); });

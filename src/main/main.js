@@ -10,6 +10,7 @@ import { ServerManager } from '../core/server-manager.js';
 import { cleanName } from '../core/room-host.js';
 import { describeRecipe, loadRecipes, resolveOptions } from '../core/recipes.js';
 import { ENGINE, engineReady, ensureEngine } from '../core/engine.js';
+import { OWN_ID, OWN_SHA, describeOwn } from '../core/own-server.js';
 import { FullNetwork } from './full-network.js';
 import { runHelper } from './yardimci.js';
 
@@ -19,16 +20,16 @@ const helperPipe = argOf('yardimci-boru');
 
 if (helperPipe) {
   // Yönetici izinli kopya: pencere açmaz, yalnızca ağı kurar ve temizler.
-  app.setPath('userData', path.join(os.tmpdir(), 'ayniev-yardimci'));
+  app.setPath('userData', path.join(os.tmpdir(), 'nearlan-yardimci'));
   runHelper({ pipe: helperPipe, token: argOf('yardimci-belirtec') });
 } else start();
 
 function start() {
-  const dataDir = process.env.AYNIEV_VERI || path.join(os.homedir(), 'AyniEv-Verileri');
+  const dataDir = process.env.NEARLAN_VERI || path.join(os.homedir(), 'Nearlan-Verileri');
   app.setPath('userData', path.join(dataDir, 'uygulama'));
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
-  const engineDir = process.env.AYNIEV_AG || path.join(dataDir, 'ag'); // içerik her durumda hash ile doğrulanır
+  const engineDir = process.env.NEARLAN_AG || path.join(dataDir, 'ag'); // içerik her durumda hash ile doğrulanır
   const recipeDir = path.join(dataDir, 'tarifler');
   const settingsFile = path.join(dataDir, 'ayarlar.json');
   const servers = new ServerManager({ dataDir, builtinServer: path.join(APP_DIR, 'src', 'core', 'test-server.cjs') });
@@ -51,7 +52,7 @@ function start() {
       app: { version: app.getVersion(), dataDir },
       settings: { name: settings.name, mode: settings.mode },
       engine, notice, joining,
-      recipes: recipes.map(describeRecipe), recipeErrors,
+      recipes: [describeOwn(), ...recipes.map(describeRecipe)], recipeErrors,
       session: session && {
         stage: session.stage, code: session.code, owner: session.owner, fallback: Boolean(session.fallback),
         self: a?.self?.id ?? null, net: a?.netState ?? 'kapali', netError: a?.netError ?? null, mode: a?.network.tun ? 'tam' : 'basit',
@@ -141,6 +142,7 @@ function start() {
     SUNUCU_ACIK: 'Önce açık olan sunucuyu durdur.', EN_AZ_IKI_KISI: 'Ölçüm için ağı hazır en az iki kişi gerekli.',
     SEN_SECILMEDIN: 'Sunucuyu açması için sen seçilmedin.', TARIF_YOK: 'Bu oyunun tarifi sende yok ya da farklı. Oda sahibinden aynı tarif dosyasını iste.',
     TARIF_ONAYSIZ: 'Bu tarifi önce onaylaman gerekiyor.', ONAY_GEREKLI: 'Önce oyunun koşullarını kabul etmelisin.',
+    GECERSIZ_PORT: 'Port 1024 ile 65535 arasında bir sayı olmalı.', YASAK_PORT: 'Bu port bilgisayarının kendi servislerine ait, güvenlik için açılamaz.',
     KAYIT_YOK: 'Henüz yedeklenecek bir kayıt yok.', YEDEK_YOK: 'Bu yedek bulunamadı.', IPTAL: null,
   };
   const actions = {
@@ -153,6 +155,7 @@ function start() {
     oyunSec: ({ id, version, options }) => {
       const h = needOwner();
       if (id === null) return h.selectGame(null);
+      if (id === OWN_ID) return h.selectGame({ id: OWN_ID, sha: OWN_SHA, name: 'Kendi sunucum', version: '1', options: {} });
       const r = recipeOf(id);
       if (!r.approved) throw new Error('TARIF_ONAYSIZ');
       if (!r.recipe.surumler.some((v) => v.id === version)) throw new Error('Bu sürüm tarifte yok.');
@@ -160,7 +163,7 @@ function start() {
     },
     sunucuSec: (id) => needOwner().selectHost(id),
     cikar: (id) => needOwner().kick(id),
-    sunucuAc: (o) => need().agent.startServer({ consent: o?.consent === true }),
+    sunucuAc: (o) => need().agent.startServer({ consent: o?.consent === true, own: o?.own ?? null }),
     sunucuDur: () => { const s = need(); return s.agent.isHost ? s.agent.stopServer() : needOwner().requestStop(); },
     yedekler: (id) => servers.listBackups(recipeOf(id).recipe.id),
     yedekAl: (id) => servers.backup(recipeOf(id).recipe),
@@ -206,7 +209,7 @@ function start() {
   // ---- pencere ----
   async function createWindow() {
     win = new BrowserWindow({
-      width: 1080, height: 760, minWidth: 760, minHeight: 560, show: false, backgroundColor: '#1d2033', title: 'AynıEv', autoHideMenuBar: true,
+      width: 1180, height: 800, minWidth: 820, minHeight: 600, show: false, backgroundColor: '#101415', titleBarStyle: 'hidden', titleBarOverlay: { color: '#101415', symbolColor: '#a3b0ae', height: 48 }, title: 'Nearlan', autoHideMenuBar: true,
       icon: path.join(APP_DIR, 'src', 'ui', 'simge.ico'),
       webPreferences: { preload: path.join(APP_DIR, 'src', 'main', 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
@@ -221,7 +224,7 @@ function start() {
       const others = (session.agent?.room?.members.length ?? 1) > 1;
       if (running || (session.owner && others)) {
         const { response } = await dialog.showMessageBox(win, {
-          type: 'question', buttons: ['Kapat', 'Vazgeç'], defaultId: 1, cancelId: 1, noLink: true, title: 'AynıEv',
+          type: 'question', buttons: ['Kapat', 'Vazgeç'], defaultId: 1, cancelId: 1, noLink: true, title: 'Nearlan',
           message: session.owner && others ? 'Oda herkes için kapanacak.' : 'Sunucu kapanacak.',
           detail: running ? 'Dünya kaydedilip yedeklenecek, sonra uygulama kapanacak.' : 'Sanal ağ kapatılıp temizlenecek.',
         });
@@ -252,5 +255,5 @@ function start() {
     engine.ready = await engineReady(engineDir);
     push();
   });
-  console.log(`AyniEv ${app.getVersion()} / EasyTier ${ENGINE.version}`);
+  console.log(`Nearlan ${app.getVersion()} / EasyTier ${ENGINE.version}`);
 }
