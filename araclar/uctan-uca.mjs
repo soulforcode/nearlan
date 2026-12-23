@@ -1,5 +1,5 @@
 // Uçtan uca deneme: gerçek uygulamanın ayrı örneklerini açar ve arayüz düğmelerine basar.
-// Kullanım: node araclar/uctan-uca.mjs [--exe=paket\Nearlan.exe] [--kipler=basit,basit] [--resim=klasor]
+// Kullanım: node araclar/uctan-uca.mjs [--exe=paket\Nearlan.exe] [--kipler=basit,basit] [--resim=klasor] [--modlar: yalnız mod eşitleme] [--gizli: pencereler görünmez]
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -10,6 +10,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const exe = path.resolve(ROOT, arg('exe', 'node_modules/electron/dist/electron.exe'));
 const modes = arg('kipler', 'basit,basit').split(',');
 const shots = arg('resim', null);
+const onlyMods = process.argv.includes('--modlar'), hidden = onlyMods || process.argv.includes('--gizli');
 const names = ['Defne', 'Deniz', 'Ece', 'Kaan'];
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
@@ -80,6 +81,13 @@ class App {
     const args = [...(exe.endsWith('electron.exe') ? [ROOT] : []), `--remote-debugging-port=${this.port}`];
     const env = { ...process.env, NEARLAN_VERI: this.data, NEARLAN_AG: path.join(ROOT, 'vendor', 'easytier') };
     delete env.ELECTRON_RUN_AS_NODE;
+    if (hidden) env.NEARLAN_GIZLI = '1';
+    if (onlyMods) {
+      // Gerçek Minecraft klasörüne dokunulmaz.
+      this.mc = env.NEARLAN_MC = path.join(this.data, 'mc');
+      await fs.mkdir(this.mc, { recursive: true });
+      await fs.writeFile(path.join(this.mc, 'launcher_profiles.json'), '{"profiles":{"benim":{"name":"Benim"}},"settings":{},"version":6}');
+    }
     this.proc = spawn(exe, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     for (const s of [this.proc.stdout, this.proc.stderr]) s.on('data', (d) => { this.out += d; });
     this.exited = new Promise((r) => this.proc.once('exit', r));
@@ -126,13 +134,51 @@ class App {
   has(t, what = t, ms) { return this.until(`document.body.innerText.includes(${JSON.stringify(t)})`, what, ms); }
   state() { return this.js("window.nearlan.yap('durum').then(r=>r.value)"); }
   async shot(n, size) {
-    if (!shots) return;
+    if (!shots || hidden) return; // görünmez pencerenin görüntüsü alınamaz
     if (size) { await this.cdp('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false }); await sleep(900); }
     const r = await this.cdp('Page.captureScreenshot', { format: 'png' });
     await fs.mkdir(shots, { recursive: true });
     await fs.writeFile(path.join(shots, n + '.png'), Buffer.from(r.result.data, 'base64'));
     if (size) await this.cdp('Emulation.clearDeviceMetricsOverride');
   }
+}
+
+/** Gerçek Modrinth ve Fabric ile: biri mod ekler ve paylaşır, diğeri görüp eşitler. */
+async function modScenario() {
+  const jars = async (x) => (await fs.readdir(path.join(x.mc, 'mods')).catch(() => [])).sort();
+  const add = async (x, q) => {
+    await x.type('modara', q);
+    await sleep(2500);
+    const id = await x.until("document.querySelector('.modsonuc:not(.bekliyor) [data-k^=ekle-]')?.dataset.k", q);
+    await x.click(id);
+    await x.has('Kurulu', q + ' kuruldu', 60000);
+  };
+  await a.click('modlar');
+  await a.until("document.querySelectorAll('.modsonuc li').length > 5", 'mod listesi');
+  check('modlar listelendi', true, (await a.state()).mods.mc);
+  await add(a, 'lithium');
+  await add(a, 'xaero minimap');
+  await a.shot('m1-modlar');
+  check('mod dosyaları indi', (await jars(a)).length >= 2, (await jars(a)).join(', '));
+  const prof = JSON.parse(await fs.readFile(path.join(a.mc, 'launcher_profiles.json'), 'utf8')).profiles;
+  check('Fabric profili eklendi, diğeri duruyor', prof.benim?.name === 'Benim' && /^fabric-loader-/.test(prof.nearlan?.lastVersionId), prof.nearlan?.lastVersionId);
+  await a.click('modpaylas');
+  await b.has('Minecraft modlarını paylaştı', 'paylaşım haberi');
+  await b.shot('m2-haber');
+  await b.click('modhaber');
+  await b.click('modonizle');
+  await b.has('Kurulacak', 'farklar');
+  check('onaydan önce kurulmadı', !(await jars(b)).length);
+  await b.shot('m3-farklar');
+  await b.click('modesitle');
+  await b.has('Odadaki herkesin modları aynı', 'eşitlendi', 60000);
+  await a.has('Odadaki herkesin modları aynı', 'paylaşan görüyor');
+  check('iki klasör aynı', (await jars(a)).join() === (await jars(b)).join());
+  await a.click('modgeri');
+  await a.click('ayril');
+  await a.click('onay-evet');
+  await b.has('Oda sahibi odayı kapattı', 'haber mod ekranında da görünür');
+  await b.has('Kaldır', 'modlar oda kapanınca da duruyor');
 }
 
 /** Tam moddaki bilgisayarın diğer servislerine sanal ağdan ulaşmayı dener. */
@@ -194,9 +240,13 @@ const RULES = "Get-NetFirewallRule | ForEach-Object { $_.Name + '|' + $_.Display
 const rulesBefore = modes.includes('tam') ? new Set(ps(RULES).split(/\r?\n/)) : null;
 
 if (process.argv.includes('--yalniz-yerel')) { await securityCheck(null); process.exit(0); }
+// Kullanıcının o sırada açık olan kendi odası sayılmasın diye baştaki duruma bakılır.
+const leftovers = () => [ps("(Get-NetAdapter -IncludeHidden | Where-Object Name -like 'Nearlan*' | Measure-Object).Count"), ps("(Get-NetFirewallRule | Where-Object { $_.Group -eq 'Nearlan (gecici)' -or $_.DisplayName -like 'EasyTier Nearlan*' } | Measure-Object).Count")];
+const before = leftovers();
 const apps = modes.map((m, i) => new App(names[i], m, i));
 const [a, b] = apps;
 try {
+  senaryo: {
   await Promise.all(apps.map((x) => x.open()));
   log('pencereler açık');
   await a.shot('1-karsilama');
@@ -220,6 +270,7 @@ try {
   for (const x of apps.slice(1)) { await x.type('kod', code.toLowerCase()); await x.click('katil'); }
   for (const x of apps.slice(1)) await x.has('Hazır mısın?', 'odaya giriş');
   check('kodla katıldı', (await a.state()).session.room.members.length === apps.length);
+  if (onlyMods) { await modScenario(); break senaryo; }
   for (const x of apps.slice(1)) await x.click('hazir');
   await a.click('hazir');
   await a.has('Bağlantılar ölçülüyor', 'ölçüm başladı', modes.includes('tam') ? 150000 : 45000);
@@ -283,6 +334,7 @@ try {
     for (const x of apps.slice(1)) await x.has('Oda sahibi odayı kapattı', 'haber');
     check('oda herkeste kapandı', true);
   }
+  }
   for (const x of apps) check(`${x.name}: arayüz hatası yok`, x.errors.length === 0, x.errors.join('\n'));
 } catch (e) { failed++; log('HATA', e.message); for (const x of apps) log(x.name, 'gunluk:', await fs.readFile(path.join(x.data ?? '', 'uygulama.log'), 'utf8').catch(() => 'yok')); } finally {
   for (const x of apps) x.proc?.kill();
@@ -297,8 +349,8 @@ try {
   const base = apps.map((x) => x.data).filter(Boolean);
   const left = ps(`(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.Name -ne 'powershell.exe' -and (${base.map((d) => `$_.ExecutablePath.StartsWith('${d}')`).join(' -or ') || '$false'} -or $_.ExecutablePath -like '*ProgramData\\Nearlan*' -or $_.ExecutablePath -like '*vendor\\easytier*' -or $_.CommandLine -like '*test-server.cjs*') } | Measure-Object).Count`);
   check('süreç kalmadı', left === '0', left);
-  check('kart kalmadı', ps("(Get-NetAdapter -IncludeHidden | Where-Object Name -like 'Nearlan*' | Measure-Object).Count") === '0');
-  check('güvenlik duvarı kuralı kalmadı', ps("(Get-NetFirewallRule | Where-Object { $_.Group -eq 'Nearlan (gecici)' -or $_.DisplayName -like 'EasyTier Nearlan*' } | Measure-Object).Count") === '0');
+  check('kart kalmadı', leftovers()[0] === before[0]);
+  check('güvenlik duvarı kuralı kalmadı', leftovers()[1] === before[1]);
   const secrets = async () => (await Promise.all(base.map((d) => fs.readdir(path.join(d, 'gecici')).catch(() => [])))).flat().length;
   if (process.argv.some((x) => x.startsWith('--cokme')) && await secrets()) {
     const env = { ...process.env, NEARLAN_AG: path.join(ROOT, 'vendor', 'easytier') };
