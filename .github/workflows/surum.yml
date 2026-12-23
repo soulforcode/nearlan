@@ -21,11 +21,11 @@ jobs:
       - name: Paketteki dosyaların özetleri
         shell: pwsh
         run: |
-          Set-Location paket/AyniEv-win32-x64
+          Set-Location paket/Nearlan-win32-x64
           Get-ChildItem -Recurse -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $((Resolve-Path -Relative $_.FullName).Substring(2).Replace('\','/'))" } | Sort-Object | Set-Content ../icerik-sha256.txt
           Get-Content ../icerik-sha256.txt
       - name: Sürümü yayınla
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v0.1-beta paket/AyniEv-beta-v0.1-windows.zip paket/icerik-sha256.txt --target ${{ github.sha }} --prerelease --title "AynıEv beta v0.1" --notes-file SURUM-NOTU.md
+        run: gh release create v0.1-beta paket/Nearlan-beta-v0.1-windows.zip paket/icerik-sha256.txt --target ${{ github.sha }} --prerelease --title "Nearlan beta v0.1" --notes-file SURUM-NOTU.md
