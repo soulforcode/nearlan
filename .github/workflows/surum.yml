@@ -28,4 +28,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v0.2-beta paket/Nearlan-beta-v0.2-windows.zip paket/icerik-sha256.txt --target ${{ github.sha }} --prerelease --title "Nearlan beta v0.2" --notes-file SURUM-NOTU.md
+        run: gh release create v0.2.1-beta paket/Nearlan-beta-v0.2.1-windows.zip paket/icerik-sha256.txt --target ${{ github.sha }} --prerelease --title "Nearlan beta v0.2.1" --notes-file SURUM-NOTU.md
