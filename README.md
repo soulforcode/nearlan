@@ -36,11 +36,11 @@ You need Node.js 22 or later.
 npm install
 npm start
 npm test
-node araclar/paketle.mjs
+node tools/build-package.mjs
 ```
 
-`araclar/ag-denemesi.mjs`, `araclar/kisi-denemesi.mjs` and `araclar/uctan-uca.mjs` test over a real network. They expect the EasyTier files in `vendor/easytier`.
+`tools/network-test.mjs`, `tools/peer-test.mjs` and `tools/end-to-end.mjs` test over a real network. They expect the EasyTier files in `vendor/easytier`.
 
-The source text of the interface is Turkish and acts as the key. Translations are in `src/ui/diller`. To add a language, add a file there and list it in `src/ui/dil.js`. `test/dil.test.js` catches missing translations. Corrections from native speakers are welcome.
+The source text of the interface is Turkish and acts as the key. Translations are in `src/ui/languages`. To add a language, add a file there and list it in `src/ui/i18n.js`. `test/i18n.test.js` catches missing translations. Corrections from native speakers are welcome.
 
 [Third-party software and licenses](THIRD-PARTY.md)
