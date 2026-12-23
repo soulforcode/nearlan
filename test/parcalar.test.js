@@ -207,3 +207,19 @@ test('takma ad temizlenir', () => {
   assert.equal(cleanName(''), 'Oyuncu');
   assert.equal(cleanName('x'.repeat(50)).length, 20);
 });
+
+test('sanal kart: sürücü hatası (kod 31) hemen fark edilir, sağlam kart geçer', async () => {
+  const { WAIT_CARD } = await import('../src/main/yardimci.js');
+  const { spawnSync } = await import('node:child_process');
+  // Gerçek kart yerine sahte komutlar: yönetici izni gerekmez, sisteme dokunulmaz.
+  const run = (ip, problem, name = 'Nearlan-abc123 Tunnel') => {
+    const fake = `function Get-NetIPAddress { ${ip ? "'var'" : ''} }; function Get-PnpDevice { [pscustomobject]@{ FriendlyName='${name}'; Problem=[Microsoft.PowerShell.Cmdletization.GeneratedTypes.PnpDevice.Problem]::${problem} } }; function Set-NetIPInterface { 'metrik' }; function Start-Sleep { };`;
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Import-Module PnpDevice; $ErrorActionPreference='Stop'; ${fake} ${WAIT_CARD}`], { encoding: 'utf8', env: { ...process.env, AE_KART: 'Nearlan-abc123', AE_IP: '10.1.0.1' } });
+    return r.stdout + r.stderr;
+  };
+  assert.match(run(false, 'CM_PROB_FAILED_ADD'), /surucusunu baslatamadi/);
+  assert.match(run(false, 'CM_PROB_FAILED_START'), /surucusunu baslatamadi/);
+  assert.match(run(false, 'CM_PROB_NONE'), /kart adres almadi/);
+  assert.match(run(false, 'CM_PROB_FAILED_ADD', 'Baska Tunnel'), /kart adres almadi/);
+  assert.match(run(true, 'CM_PROB_NONE'), /metrik/);
+});
