@@ -5,7 +5,7 @@ const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // Crockford base32: I, L, 
 const BODY = 15;
 
 function checksum(body) {
-  return ALPHABET[createHash('sha256').update('ayniev-kod:' + body).digest()[0] & 31];
+  return ALPHABET[createHash('sha256').update('nearlan-kod:' + body).digest()[0] & 31];
 }
 
 export function generateCode() {
@@ -37,7 +37,7 @@ export async function deriveRoom(code) {
   const norm = parseCode(code);
   if (!norm) throw new Error('KOD_GECERSIZ');
   const key = await new Promise((res, rej) =>
-    scrypt(norm, 'ayniev/oda/1', 128, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, k) =>
+    scrypt(norm, 'nearlan/oda/1', 128, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, k) =>
       e ? rej(e) : res(k)),
   );
   return {

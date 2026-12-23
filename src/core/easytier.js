@@ -7,7 +7,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 
-export const ADAPTER_NAME = 'AyniEv';
+export const ADAPTER_NAME = 'Nearlan';
 
 // NAT türünü anlamak için kullanılır; bu sunucular yalnızca IP adresini görür.
 const STUN = ['stun.l.google.com:19302', 'stun1.l.google.com:19302', 'stun.cloudflare.com:3478'];
@@ -56,7 +56,7 @@ export function buildAcl({ tcp = [], udp = [] } = {}) {
 export function buildConfig({ room, ip, listenPort, peerPort, tun, acl }) {
   if (!/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ip)) throw new Error('GECERSIZ_IP');
   return [
-    `instance_name = "ayniev"`,
+    `instance_name = "nearlan"`,
     `instance_id = ${q(randomUUID())}`,
     `hostname = ${q('o' + ip.split('.').slice(2).join('-'))}`, // takma ad ağa yazılmaz
     `ipv4 = ${q(ip + '/16')}`,

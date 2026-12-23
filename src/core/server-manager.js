@@ -73,7 +73,7 @@ export class ServerManager extends EventEmitter {
   /** İndirir, doğrular, açar. Aynı sürüm kuruluysa bir şey yapmaz; kayıtlara dokunmaz. */
   async install(recipe, ver, dir, signal) {
     await fs.mkdir(dir, { recursive: true });
-    const marker = path.join(dir, '.ayniev-surum.json');
+    const marker = path.join(dir, '.nearlan-surum.json');
     const want = JSON.stringify({ surum: ver.id, dosyalar: ver.indir.map((d) => [d.sha256, d.hedef]) });
     const exe = recipe.calistir.dahili ? null : await resolveInside(dir, recipe.calistir.program);
     if ((await fs.readFile(marker, 'utf8').catch(() => '')) === want && (!exe || (await fs.stat(exe).catch(() => null)))) return;

@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { memberIp } from './code.js';
 import { rank } from './ranking.js';
 import { newBlastId, toMbps } from './measure.js';
+import { OWN_ID, cleanOwn } from './own-server.js';
 
 export const PROTOCOL = 1;
 export const MAX_MEMBERS = 10;
@@ -124,18 +125,21 @@ export class RoomHost extends EventEmitter {
         if (msg.hata) w.rej(new Error(cleanText(msg.hata))); else w.res(msg.veri);
         return;
       }
-      case 'sunucu':
+      case 'sunucu': {
         // Yalnızca oda sahibinin seçtiği kişi sunucu durumu bildirebilir.
         if (m.id !== this.hostMemberId || !SERVER_STATES.includes(msg.durum)) return;
+        // Kendi sunucusunun portunu yalnızca sunucuyu açan kişi bildirir.
+        const game = this.game?.id === OWN_ID && msg.durum === 'calisiyor' ? { ...this.game, options: cleanOwn(msg.kendi) } : this.game;
         this.server = {
           status: msg.durum,
           memberId: msg.durum === 'kapali' ? null : m.id,
           message: msg.mesaj ? cleanText(msg.mesaj) : null,
           progress: num(msg.ilerleme, 0, 100),
-          game: msg.durum === 'kapali' ? null : this.game,
+          game: msg.durum === 'kapali' ? null : game,
         };
         this.changed();
         return;
+      }
       case 'ayril':
         this.remove(m, `${m.name} odadan ayrıldı.`);
         return;

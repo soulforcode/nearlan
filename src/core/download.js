@@ -21,7 +21,7 @@ export async function downloadVerified({ url, sha256, boyut, dest, onProgress, s
   try {
     let res;
     try {
-      res = await fetch(url, { signal, redirect: 'follow', headers: { 'User-Agent': 'AyniEv' } });
+      res = await fetch(url, { signal, redirect: 'follow', headers: { 'User-Agent': 'Nearlan' } });
     } catch (e) { throw signal?.aborted ? new Error('IPTAL') : new Error('INDIRME_BAGLANTI', { cause: e }); }
     // Yönlendirme sonunda da şifreli bağlantı şart.
     if (!allowHttp && !res.url.startsWith('https:')) throw new Error('INDIRME_GUVENSIZ');

@@ -10,7 +10,7 @@ const SHA = /^[0-9a-f]{64}$/;
 const MAX_FILE = 256 * 1024;
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 // Sunucuya ait olamayacak, bilgisayarın kendi servislerinin kullandığı portlar.
-const FORBIDDEN_PORTS = new Set([1433, 1900, 2179, 3306, 3389, 5040, 5353, 5355, 5357, 5358, 5432, 5900, 5985, 5986, 6379, 7680, 27017]);
+export const FORBIDDEN_PORTS = new Set([1433, 1900, 2179, 3306, 3389, 5040, 5353, 5355, 5357, 5358, 5432, 5900, 5985, 5986, 6379, 7680, 27017]);
 // Kabuk ve betik çalıştırıcıları: tarif yalnızca kendi indirdiği .exe'yi başlatabilir.
 const BAD_PROGRAM = /(^|\/)(cmd|powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|msiexec|bash|wsl|schtasks|reg|net|sc)\.exe$/i;
 

@@ -9,7 +9,7 @@ import { joinProof, verifyProof } from './code.js';
 const iroh = createRequire(import.meta.url)('@number0/iroh');
 const { Endpoint, EndpointAddr, SecretKey, RelayMode } = iroh;
 
-const ALPN = new Uint8Array(Buffer.from('ayniev/1'));
+const ALPN = new Uint8Array(Buffer.from('nearlan/1'));
 const KIND_ROOM = 0x52;
 const MAX_LINE = 256 * 1024;
 const CHUNK = 64 * 1024;

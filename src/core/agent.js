@@ -5,6 +5,7 @@ import os from 'node:os';
 import { MeasureServices, blast, pingTarget } from './measure.js';
 import { PROTOCOL, cleanText } from './room-host.js';
 import { fillTemplate, recipePorts, resolveOptions } from './recipes.js';
+import { OWN_ID, OWN_SHA, cleanOwn, isListening, ownRecipe } from './own-server.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -69,7 +70,7 @@ export class Agent extends EventEmitter {
         this.room = m.oda;
         this.emit('state');
         return this.followServer();
-      case 'sunucu.dur': return this.servers.stop();
+      case 'sunucu.dur': return this.stopServer();
       case 'olc.kapat': return this.closeMeasure();
       case 'sor': {
         try { this.send({ t: 'yanit', no: m.no, veri: (await this.answer(m)) ?? null }); } catch (e) { this.send({ t: 'yanit', no: m.no, hata: e.message }); }
@@ -188,12 +189,18 @@ export class Agent extends EventEmitter {
   }
 
   // ---- sunucu ----
-  findRecipe(game) { return this.getRecipes().find((r) => r.recipe.id === game?.id && r.sha === game.sha) ?? null; }
+  findRecipe(game) {
+    if (game?.id === OWN_ID && game.sha === OWN_SHA) {
+      try { return { recipe: ownRecipe(game.options), approved: true }; } catch { return null; }
+    }
+    return this.getRecipes().find((r) => r.recipe.id === game?.id && r.sha === game.sha) ?? null;
+  }
   get isHost() { return Boolean(this.self && this.room?.hostMemberId === this.self.id); }
 
-  async startServer({ consent = false } = {}) {
+  async startServer({ consent = false, own = null } = {}) {
     if (!this.isHost) throw new Error('SEN_SECILMEDIN');
     const game = this.room.game;
+    if (game?.id === OWN_ID) return this.openOwn(cleanOwn(own));
     const found = this.findRecipe(game);
     // Oda sahibi yalnızca bizde de aynen bulunan bir tarifi çalıştırtabilir.
     if (!found) throw new Error('TARIF_YOK');
@@ -206,11 +213,30 @@ export class Agent extends EventEmitter {
     await this.network.allowProgram?.(found.recipe, this.servers);
     await this.servers.start({ recipe: found.recipe, version: game.version, options: game.options, bindIp: this.network.bindIp, address: this.self.ip });
   }
-  stopServer() { return this.servers.stop(); }
+  /** Oyuncunun kendi açtığı sunucunun portunu odaya açar; oyuna ya da başka bir programa dokunmaz. */
+  async openOwn(own) {
+    if (this.own || !['kapali', 'hata'].includes(this.servers.status)) throw new Error('SUNUCU_ACIK');
+    await this.startNetwork();
+    // Yanlış yazılan port boş yere açılmasın. UDP'de dinleyen olup olmadığı dışarıdan anlaşılamaz.
+    if (own.protokol !== 'udp' && !(await isListening([this.network.bindIp, '127.0.0.1'], own.port))) {
+      this.serverStatus({ status: 'hata', message: `Bu bilgisayarda ${own.port} portunda açık bir sunucu bulunamadı. Önce oyunda sunucuyu aç, sonra yazdığı portu buraya gir.` });
+      throw new Error('SUNUCU_BULUNAMADI');
+    }
+    this.serverPorts = recipePorts(ownRecipe(own)).server;
+    await this.applyPorts();
+    this.own = own;
+    this.serverStatus({ status: 'calisiyor' });
+  }
+  stopServer() {
+    if (!this.own) return this.servers.stop();
+    this.own = null;
+    this.serverStatus({ status: 'kapali' });
+    return Promise.resolve();
+  }
 
   serverStatus(s) {
     this.lastServer = s;
-    this.send({ t: 'sunucu', durum: s.status, mesaj: s.message ?? undefined, ilerleme: s.progress ?? undefined });
+    this.send({ t: 'sunucu', durum: s.status, mesaj: s.message ?? undefined, ilerleme: s.progress ?? undefined, kendi: this.own ?? undefined });
     if (['kapali', 'hata'].includes(s.status) && (this.serverPorts.tcp.length || this.serverPorts.udp.length)) {
       this.serverPorts = { tcp: [], udp: [] };
       if (this.netState === 'hazir') this.applyPorts().catch(() => {});
@@ -221,7 +247,7 @@ export class Agent extends EventEmitter {
   /** Sunucu açılınca bağlantı adresini hazırlar, kapanınca bırakır. */
   async followServer() {
     const { server, game } = this.room;
-    const key = server.status === 'calisiyor' ? `${server.memberId}/${server.game?.id}/${server.game?.sha}` : null;
+    const key = server.status === 'calisiyor' ? `${server.memberId}/${server.game?.id}/${server.game?.sha}/${server.game?.options?.port ?? ''}` : null;
     if (key === this.connectKey) return;
     if (key && (this.netState !== 'hazir' || !this.self)) return; // ağ hazır olunca yeni durum mesajıyla denenir
     this.connectKey = key;
@@ -250,7 +276,7 @@ export class Agent extends EventEmitter {
     }
     if (this.connectKey !== key) return;
     const options = resolveOptions(found.recipe, server.game?.options);
-    this.connect = { address: fillTemplate(recipe.baglanti, { recipe, options, bindIp: address, address, version: server.game?.version ?? '' }), reachable: null };
+    this.connect = { address: fillTemplate(recipe.baglanti, { recipe, options, bindIp: address, address, version: server.game?.version ?? '' }), reachable: null, udp: recipe.portlar.every((p) => p.protokol === 'udp') };
     this.emit('state');
     const tcp = recipe.portlar.find((p) => p.protokol !== 'udp');
     if (tcp) {
@@ -288,7 +314,7 @@ export class Agent extends EventEmitter {
   /** Her şeyi düzgünce kapatır; sunucu açıksa önce dünyayı kaydeder. */
   async shutdown() {
     this.closing = true;
-    await this.servers.stop().catch(() => {});
+    await this.stopServer().catch(() => {});
     await this.closeMeasure().catch(() => {});
     await this.releaseConnect().catch(() => {});
     this.netState = 'kapali';
