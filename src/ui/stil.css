@@ -144,6 +144,9 @@ details summary:hover { color: var(--yazi); }
 .yedekler li { display: flex; gap: 12px; align-items: center; padding: 4px 0; }
 .kapanis { height: calc(100% - var(--cizgi-ust)); display: grid; place-content: center; gap: 12px; text-align: center; }
 
+progress.belirsiz::-webkit-progress-bar { background: linear-gradient(90deg, var(--yuzey-2) 30%, var(--vurgu) 50%, var(--yuzey-2) 70%) 0 0 / 300% 100%; animation: ilerle 1.6s linear infinite; }
+@keyframes ilerle { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { progress.belirsiz::-webkit-progress-bar { animation: none; } }
 /* Minecraft modları */
 .modgiris { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; text-align: left; white-space: normal; background: var(--yuzey); border-radius: 16px; padding: 18px 24px; }
 .modgiris:hover:not(:disabled) { background: var(--yuzey-2); }
