@@ -1,0 +1,120 @@
+// Hash doğrulamalı indirme ve güvenli zip açma.
+import fs from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import path from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { createInflateRaw } from 'node:zlib';
+
+export async function sha256File(file) {
+  const h = createHash('sha256');
+  for await (const c of createReadStream(file)) h.update(c);
+  return h.digest('hex');
+}
+
+/** Dosya zaten doğruysa yeniden indirmez. Hash uymazsa dosya silinir ve hata verilir. */
+export async function downloadVerified({ url, sha256, boyut, dest, onProgress, signal, allowHttp = false }) {
+  if ((await fs.stat(dest).catch(() => null))?.isFile() && (await sha256File(dest)) === sha256) return dest;
+  await fs.mkdir(path.dirname(dest), { recursive: true });
+  const tmp = `${dest}.${randomUUID().slice(0, 8)}.parca`;
+  try {
+    let res;
+    try {
+      res = await fetch(url, { signal, redirect: 'follow', headers: { 'User-Agent': 'AyniEv' } });
+    } catch (e) { throw signal?.aborted ? new Error('IPTAL') : new Error('INDIRME_BAGLANTI', { cause: e }); }
+    // Yönlendirme sonunda da şifreli bağlantı şart.
+    if (!allowHttp && !res.url.startsWith('https:')) throw new Error('INDIRME_GUVENSIZ');
+    if (!res.ok || !res.body) throw new Error('INDIRME_YANIT_' + res.status);
+    const h = createHash('sha256');
+    let got = 0;
+    await pipeline(
+      Readable.fromWeb(res.body),
+      new Transform({
+        transform(c, _, cb) {
+          got += c.length;
+          if (got > boyut) return cb(new Error('HASH_UYUSMADI'));
+          h.update(c);
+          onProgress?.(got / boyut);
+          cb(null, c);
+        },
+      }),
+      createWriteStream(tmp, { flags: 'wx' }),
+      { signal },
+    );
+    if (h.digest('hex') !== sha256) throw new Error('HASH_UYUSMADI');
+    await fs.rename(tmp, dest);
+    return dest;
+  } catch (e) {
+    await fs.rm(tmp, { force: true });
+    throw signal?.aborted ? new Error('IPTAL') : e;
+  }
+}
+
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
+
+/** Zip içeriğini listeler (zip64 ve şifreli arşiv desteklenmez). */
+export async function readZipEntries(fh) {
+  const { size } = await fh.stat();
+  const tailLen = Math.min(size, 65557);
+  const tail = Buffer.alloc(tailLen);
+  await fh.read(tail, 0, tailLen, size - tailLen);
+  let e = -1;
+  for (let i = tailLen - 22; i >= 0; i--) if (tail.readUInt32LE(i) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('ZIP_BOZUK');
+  const count = tail.readUInt16LE(e + 10), cdSize = tail.readUInt32LE(e + 12), cdOff = tail.readUInt32LE(e + 16);
+  if (count === 0xffff || cdOff === 0xffffffff || cdOff + cdSize > size) throw new Error('ZIP_BOZUK');
+  const cd = Buffer.alloc(cdSize);
+  await fh.read(cd, 0, cdSize, cdOff);
+  const out = [];
+  let p = 0;
+  for (let i = 0; i < count; i++) {
+    if (p + 46 > cdSize || cd.readUInt32LE(p) !== 0x02014b50) throw new Error('ZIP_BOZUK');
+    const nl = cd.readUInt16LE(p + 28), xl = cd.readUInt16LE(p + 30), cl = cd.readUInt16LE(p + 32);
+    out.push({
+      flags: cd.readUInt16LE(p + 8), method: cd.readUInt16LE(p + 10), csize: cd.readUInt32LE(p + 20), size: cd.readUInt32LE(p + 24),
+      madeBy: cd[p + 5], attrs: cd.readUInt32LE(p + 38), offset: cd.readUInt32LE(p + 42),
+      name: cd.subarray(p + 46, p + 46 + nl).toString('utf8').replace(/\\/g, '/'),
+    });
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+
+/** select(ad) -> hedef göreli yol ya da null (atla). */
+export async function unzip(file, destDir, { select = (n) => n, maxTotal = 20 * 1024 ** 3, maxFiles = 50000 } = {}) {
+  const root = path.resolve(destDir);
+  const fh = await fs.open(file, 'r');
+  try {
+    const entries = await readZipEntries(fh);
+    if (entries.length > maxFiles) throw new Error('ZIP_COK_BUYUK');
+    let total = 0;
+    for (const en of entries) {
+      if (en.name.endsWith('/')) continue;
+      const rel = select(en.name);
+      if (!rel) continue;
+      const parts = rel.split('/');
+      if (/^[/]|[:*?"<>|\x00-\x1f]/.test(rel) || parts.some((x) => !x || x === '.' || x === '..' || /[. ]$/.test(x) || RESERVED.test(x))) throw new Error('ZIP_GUVENSIZ_YOL');
+      if (en.flags & 1) throw new Error('ZIP_SIFRELI');
+      if (en.madeBy === 3 && ((en.attrs >>> 16) & 0o170000) === 0o120000) throw new Error('ZIP_GUVENSIZ_YOL'); // sembolik bağlantı
+      if (en.method !== 0 && en.method !== 8) throw new Error('ZIP_BOZUK');
+      total += en.size;
+      if (total > maxTotal) throw new Error('ZIP_COK_BUYUK');
+      const dest = path.join(root, ...parts);
+      if (!dest.startsWith(root + path.sep)) throw new Error('ZIP_GUVENSIZ_YOL');
+      const local = Buffer.alloc(30);
+      await fh.read(local, 0, 30, en.offset);
+      if (local.readUInt32LE(0) !== 0x04034b50) throw new Error('ZIP_BOZUK');
+      const start = en.offset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28);
+      await fs.mkdir(path.dirname(dest), { recursive: true });
+      if (en.size === 0) { await fs.writeFile(dest, ''); continue; }
+      let written = 0;
+      const guard = new Transform({
+        transform(c, _, cb) { written += c.length; cb(written > en.size ? new Error('ZIP_BOZUK') : null, c); },
+      });
+      const src = createReadStream(file, { start, end: start + en.csize - 1 });
+      await pipeline([src, ...(en.method === 8 ? [createInflateRaw()] : []), guard, createWriteStream(dest)]);
+      if (written !== en.size) throw new Error('ZIP_BOZUK');
+    }
+  } finally { await fh.close(); }
+}
