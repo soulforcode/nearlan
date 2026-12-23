@@ -5,6 +5,7 @@ import { memberIp } from './code.js';
 import { rank } from './ranking.js';
 import { newBlastId, toMbps } from './measure.js';
 import { OWN_GAME, OWN_ID, cleanOwn } from './own-server.js';
+import { cleanShare, isKey, shareKey } from './mod-list.js';
 
 export const PROTOCOL = 2;
 export const MAX_MEMBERS = 10;
@@ -41,6 +42,7 @@ export class RoomHost extends EventEmitter {
     this.game = OWN_GAME; // başka bir şey seçilmedikçe sunucu oyunun içinden açılır
     this.hostMemberId = null;
     this.server = { status: 'kapali', memberId: null, message: null, progress: null, game: null };
+    this.mods = null; // odada paylaşılan Minecraft mod listesi
     this.closed = false;
   }
 
@@ -139,6 +141,24 @@ export class RoomHost extends EventEmitter {
           game: msg.durum === 'kapali' ? null : game,
         };
         this.changed();
+        return;
+      }
+      case 'modlar': {
+        // Listeyi herkes paylaşabilir; kimsede kendiliğinden kurulmaz, her kişi kendi ekranında onaylar.
+        const list = msg.paket === null ? null : cleanShare(msg.paket);
+        if (list) {
+          this.mods = { ...list, key: shareKey(list), by: m.id, byName: m.name };
+          this.say(`${m.name} mod listesini paylaştı.`);
+        } else if (msg.paket === null && this.mods && (m.owner || this.mods.by === m.id)) this.mods = null;
+        else return;
+        this.changed();
+        return;
+      }
+      case 'modDurum': {
+        const key = isKey(msg.anahtar) ? msg.anahtar : null;
+        if (m.modKey === key) return;
+        m.modKey = key;
+        if (this.mods) this.changed();
         return;
       }
       case 'ayril':
@@ -320,9 +340,10 @@ export class RoomHost extends EventEmitter {
       members: [...this.members.values()].map((m) => ({
         id: m.id, name: m.name, ip: m.ip, owner: m.owner, online: m.online, ready: m.ready,
         net: m.net, mode: m.mode, netError: m.netError, path: m.owner ? null : m.path?.() ?? null,
+        mods: this.mods ? m.modKey === this.mods.key : null,
       })),
       phase: this.phase, progress: this.progress, ranking: this.ranking, rankingStale: this.rankingStale,
-      note: this.note, game: this.game, hostMemberId: this.hostMemberId, server: this.server,
+      note: this.note, game: this.game, hostMemberId: this.hostMemberId, server: this.server, mods: this.mods,
     };
   }
   changed() {

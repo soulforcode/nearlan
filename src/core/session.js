@@ -47,8 +47,8 @@ export class Session extends EventEmitter {
     this.retryMs = deps.retryMs ?? 90000;
   }
   makeAgent(startNet) {
-    const { name, servers, getRecipes, createNetwork, mode, scanGames, internet, watchMs } = this.deps;
-    this.agent = new Agent({ name, servers, getRecipes, network: createNetwork(mode), startNet, scanGames, internet, watchMs });
+    const { name, servers, getRecipes, createNetwork, mode, scanGames, internet, watchMs, modKey } = this.deps;
+    this.agent = new Agent({ name, servers, getRecipes, network: createNetwork(mode), startNet, scanGames, internet, watchMs, modKey });
     this.agent.on('state', () => this.emit('state'));
     this.agent.on('log', (l) => this.emit('log', l));
     this.agent.on('ended', (why) => this.finish(why));

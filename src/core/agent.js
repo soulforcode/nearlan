@@ -27,9 +27,9 @@ export class Agent extends EventEmitter {
    * network: SimpleNetwork ya da FullNetwork, startNet: ağ başlatma değerleri
    * getRecipes: () => [{ recipe, sha, approved }], servers: ServerManager
    */
-  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500 }) {
+  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null }) {
     super();
-    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs });
+    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey });
     this.self = null;
     this.room = null;
     this.netState = 'kapali';
@@ -64,6 +64,7 @@ export class Agent extends EventEmitter {
         if (!first && this.self.ip !== m.ip) return this.emit('ended', 'YER_KAYBI'); // oda bu arada bizi çıkardı
         this.self = { id: m.id, ip: m.ip, token: m.jeton };
         this.emit('welcome', this.self, first);
+        this.reportMods();
         if (!first) {
           this.reportNet();
           if (this.lastServer && this.lastServer.status !== 'kapali') this.serverStatus(this.lastServer);
@@ -87,6 +88,10 @@ export class Agent extends EventEmitter {
       default:
     }
   }
+
+  // ---- Minecraft modları ----
+  reportMods() { this.send({ t: 'modDurum', anahtar: this.modKey() }); }
+  shareMods(list) { this.send({ t: 'modlar', paket: list }); }
 
   // ---- sanal ağ ----
   setNet(state, error = null) {

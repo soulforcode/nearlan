@@ -7,15 +7,18 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createInflateRaw } from 'node:zlib';
 
-export async function sha256File(file) {
-  const h = createHash('sha256');
+export const sha256File = (file) => hashFile(file, 'sha256');
+export async function hashFile(file, algorithm) {
+  const h = createHash(algorithm);
   for await (const c of createReadStream(file)) h.update(c);
   return h.digest('hex');
 }
 
 /** Dosya zaten doğruysa yeniden indirmez. Hash uymazsa dosya silinir ve hata verilir. */
-export async function downloadVerified({ url, sha256, boyut, dest, onProgress, signal, allowHttp = false }) {
-  if ((await fs.stat(dest).catch(() => null))?.isFile() && (await sha256File(dest)) === sha256) return dest;
+export async function downloadVerified({ url, sha256, sha512, boyut, dest, onProgress, signal, allowHttp = false }) {
+  const algorithm = sha256 ? 'sha256' : 'sha512', want = sha256 ?? sha512;
+  if (!want) throw new Error('HASH_UYUSMADI');
+  if ((await fs.stat(dest).catch(() => null))?.isFile() && (await hashFile(dest, algorithm)) === want) return dest;
   await fs.mkdir(path.dirname(dest), { recursive: true });
   const tmp = `${dest}.${randomUUID().slice(0, 8)}.parca`;
   try {
@@ -26,7 +29,7 @@ export async function downloadVerified({ url, sha256, boyut, dest, onProgress, s
     // Yönlendirme sonunda da şifreli bağlantı şart.
     if (!allowHttp && !res.url.startsWith('https:')) throw new Error('INDIRME_GUVENSIZ');
     if (!res.ok || !res.body) throw new Error('INDIRME_YANIT_' + res.status);
-    const h = createHash('sha256');
+    const h = createHash(algorithm);
     let got = 0;
     await pipeline(
       Readable.fromWeb(res.body),
@@ -42,7 +45,7 @@ export async function downloadVerified({ url, sha256, boyut, dest, onProgress, s
       createWriteStream(tmp, { flags: 'wx' }),
       { signal },
     );
-    if (h.digest('hex') !== sha256) throw new Error('HASH_UYUSMADI');
+    if (h.digest('hex') !== want) throw new Error('HASH_UYUSMADI');
     await fs.rename(tmp, dest);
     return dest;
   } catch (e) {
