@@ -1,16 +1,17 @@
 // Uçtan uca deneme: gerçek uygulamanın ayrı örneklerini açar ve arayüz düğmelerine basar.
-// Kullanım: node araclar/uctan-uca.mjs [--exe=paket\Nearlan.exe] [--kipler=basit,basit] [--resim=klasor] [--modlar[=forge|neoforge]: yalnız mod eşitleme] [--gizli: pencereler görünmez]
+// Kullanım: node araclar/uctan-uca.mjs [--exe=paket\Nearlan.exe] [--kipler=basit,basit] [--resim=klasor] [--modlar[=forge|neoforge]: yalnız mod eşitleme] [--birlikte: yalnız sohbet, dosya, arkadaş, davet, dünya devri] [--gizli: pencereler görünmez]
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import net from 'node:net';
+import { gzipSync } from 'node:zlib';
 
 const arg = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
 const ROOT = path.resolve(import.meta.dirname, '..');
 const exe = path.resolve(ROOT, arg('exe', 'node_modules/electron/dist/electron.exe'));
 const modes = arg('kipler', 'basit,basit').split(',');
 const shots = arg('resim', null);
-const onlyMods = process.argv.some((x) => x.startsWith('--modlar')), modType = process.argv.find((x) => x.startsWith('--modlar='))?.slice(9) ?? 'fabric', hidden = onlyMods || process.argv.includes('--gizli');
+const onlyMods = process.argv.some((x) => x.startsWith('--modlar')), modType = process.argv.find((x) => x.startsWith('--modlar='))?.slice(9) ?? 'fabric', together = process.argv.includes('--birlikte'), hidden = onlyMods || together || process.argv.includes('--gizli');
 const names = ['Defne', 'Deniz', 'Ece', 'Kaan'];
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
@@ -41,6 +42,9 @@ async function ownServer() {
     await a.shot('4e-bagli-dar', [804, 560]);
     await b.shot('4f-acan');
     const [host, port] = (await a.state()).session.connect.address.split(':');
+    // Kendi internetine yalnızca sunucu açıkken bakılır.
+    await a.until("window.nearlan.yap('durum').then(r=>{const l=Object.values(r.value.session.live??{});return l.length===2&&l.every(x=>x.net)})", 'oyun açıkken herkesin kendi interneti');
+    check('oyun açıkken canlı bağlantı tam', true, JSON.stringify((await a.state()).session.live));
     check('kendi sunucuya sanal ağdan bağlandı', (await read(host, port)) === 'benim dunyam', `${host}:${port}`);
     if (a.mode === 'basit') {
       const rpc = ps(`(Get-CimInstance Win32_Process -Filter "Name='easytier-core.exe'" | Where-Object { $_.CommandLine -like '*e2e-${a.port}*' } | Select-Object -First 1).CommandLine`).match(/--rpc-portal 127\.0\.0\.1:(\d+)/)?.[1];
@@ -79,10 +83,14 @@ class App {
     await fs.mkdir(this.data, { recursive: true });
     // Hep aynı kopya: her yeni yol için Windows yeniden izin sorar ve kalıcı kural bırakır.
     const args = [...(exe.endsWith('electron.exe') ? [ROOT] : []), `--remote-debugging-port=${this.port}`];
-    const env = { ...process.env, NEARLAN_VERI: this.data, NEARLAN_AG: path.join(ROOT, 'vendor', 'easytier') };
+    const env = { ...process.env, NEARLAN_VERI: this.data, NEARLAN_DIL: 'tr', NEARLAN_AG: path.join(ROOT, 'vendor', 'easytier') };
     delete env.ELECTRON_RUN_AS_NODE;
     if (hidden) env.NEARLAN_GIZLI = '1';
-    if (onlyMods) {
+    env.NEARLAN_INDIRILEN = path.join(this.data, 'inen');
+    env.NEARLAN_GONDER = path.join(this.data, 'gönderilen dosya.bin');
+    await fs.mkdir(env.NEARLAN_INDIRILEN, { recursive: true });
+    await fs.writeFile(env.NEARLAN_GONDER, Buffer.alloc(5e6, this.name));
+    if (onlyMods || together) {
       // Gerçek Minecraft klasörüne dokunulmaz.
       this.mc = env.NEARLAN_MC = path.join(this.data, 'mc');
       await fs.mkdir(this.mc, { recursive: true });
@@ -187,6 +195,72 @@ async function modScenario() {
   await b.has('Kaldır', 'modlar oda kapanınca da duruyor');
 }
 
+/** v0.5: oda türü, sohbet, dosya, canlı bağlantı, dünya devri, arkadaşlık ve davet. Gerçek iroh bağlantısıyla. */
+async function togetherScenario() {
+  const str = (s) => { const x = Buffer.from(s), l = Buffer.alloc(2); l.writeUInt16BE(x.length); return Buffer.concat([l, x]); };
+  const tag = (type, name, ...body) => Buffer.concat([Buffer.from([type]), str(name), ...body]), end = Buffer.from([0]);
+  const region = (x, w) => path.join(x.mc, 'saves', w, 'region', 'r.0.0.mca');
+  const seen = (x, sel) => x.js(`Boolean(document.querySelector('${sel}'))`);
+  await fs.mkdir(path.dirname(region(a, 'Bizim Köy')), { recursive: true });
+  await fs.writeFile(path.join(a.mc, 'saves/Bizim Köy/level.dat'), gzipSync(tag(10, '', tag(10, 'Data', tag(10, 'Version', tag(8, 'Name', str('26.4.1')), end), tag(8, 'LevelName', str('Bizim Köy')), end), end)));
+  await fs.writeFile(path.join(a.mc, 'saves/Bizim Köy/session.lock'), '☃');
+  await fs.writeFile(region(a, 'Bizim Köy'), Buffer.alloc(3e6, 'ilk hali'));
+
+  await a.js("window.nearlan.yap('dunyaListe')");
+  check('Minecraft odasında mod ve dünya bölümü var', await seen(b, '[data-k=modlar]') && await seen(b, '[data-k=dunya]'));
+  await a.click('tur-diger');
+  await b.until("!document.querySelector('[data-k=modlar]')&&!document.querySelector('[data-k=dunya]')", 'başka oyunda Minecraft bölümleri gizli');
+  check('başka oyunda Minecraft bölümleri gizlendi', !(await seen(a, '[data-k=modlar]')) && await seen(b, '[data-k=sohbet]'));
+  await a.click('tur-minecraft');
+  await b.until("document.querySelector('[data-k=dunya]')", 'Minecraft bölümleri geri geldi');
+
+  await a.click('sohbet');
+  await a.type('mesaj', 'Selam <b>herkese</b> 👋');
+  await a.click('gonder');
+  await b.until("document.querySelector('.sayac')?.textContent==='1'", 'okunmamış sayısı');
+  await b.click('sohbet');
+  await b.has('Selam <b>herkese</b> 👋', 'mesaj düz yazı olarak görünür');
+  check('sohbet iletildi, okunmamış sayısı göründü', !(await seen(b, '.sayac')));
+  await a.click('dosya');
+  await b.click(await b.until("document.querySelector('[data-k^=al-]')?.dataset.k", 'dosya sohbette'));
+  await b.until("document.querySelector('[data-k^=goster-]')", 'dosya indi');
+  const got = await fs.readdir(path.join(b.data, 'inen'));
+  check('dosya eksiksiz indi', got.length === 1 && (await fs.readFile(path.join(b.data, 'inen', got[0]))).equals(Buffer.alloc(5e6, a.name)), got.join());
+
+  await b.click('hazir'); // canlı ölçüm iki taraf da sanal ağa girince başlar
+  await a.until("document.querySelector('.canli')&&document.querySelector('[data-k=canli]')", 'canlı bağlantı');
+  await a.until("window.nearlan.yap('durum').then(r=>{const l=Object.values(r.value.session.live??{});return l.length===2&&l.every(x=>Object.keys(x.links).length===1)})", 'iki tarafın ölçümü');
+  const live = (await a.state()).session.live;
+  check('canlı bağlantı iki taraftan geldi', Object.keys(live).length === 2, JSON.stringify(live));
+
+  await a.click('dunyapaylas');
+  await b.click('dunyaal');
+  await b.has('Sende güncel hâli var', 'dünya alındı');
+  check('dünya aynı', (await fs.readFile(region(b, 'Bizim Köy'))).equals(await fs.readFile(region(a, 'Bizim Köy'))));
+  // Karşı taraf oynayıp çıkmış gibi: değişiklik iki tarafta da düğmesiz yerine gitmeli.
+  await fs.writeFile(region(b, 'Bizim Köy'), Buffer.alloc(3e6, 'devam'));
+  await a.until("window.nearlan.yap('durum').then(r=>r.value.session.room.world.no===2)", 'yeni hâl odaya gitti', 60000);
+  for (let i = 0; i < 200 && !(await fs.readFile(region(a, 'Bizim Köy')).catch(() => Buffer.alloc(0))).equals(Buffer.alloc(3e6, 'devam')); i++) await sleep(200);
+  check('yeni hâl kendiliğinden döndü', (await fs.readFile(region(a, 'Bizim Köy'))).equals(Buffer.alloc(3e6, 'devam')));
+  const kept = await fs.readdir(path.join(a.data, 'dunyalar'), { recursive: true });
+  check('eski hâl saklandı', kept.filter((f) => f.endsWith('.zip')).length === 2 && (await fs.readdir(path.join(a.mc, 'saves'))).length === 1, kept.join(' '));
+
+  await b.click('arkekle-' + (await b.state()).session.room.members.find((m) => m.name === a.name).id);
+  await a.click('istek-evet');
+  for (const x of apps) await x.has('Arkadaşların', 'arkadaş listesi');
+  check('arkadaşlık iki tarafta', (await a.state()).friends.list[0]?.name === b.name && (await b.state()).friends.list[0]?.name === a.name);
+  await b.click('ayril');
+  await b.click('onay-evet');
+  await b.until("document.querySelector('[data-k=odaac]')", 'odadan çıktı');
+  await a.click('cagir-' + (await a.state()).friends.list[0].id);
+  await b.click('davet-katil');
+  await b.has('Hazır mısın?', 'davetle odaya giriş');
+  check('davetle kod yazmadan girdi', (await a.state()).session.room.members.length === 2);
+  await a.click('ayril');
+  await a.click('onay-evet');
+  await b.has('Oda sahibi odayı kapattı', 'oda kapandı');
+}
+
 /** Tam moddaki bilgisayarın diğer servislerine sanal ağdan ulaşmayı dener. */
 async function securityCheck(target) {
   const cliExe = path.join(ROOT, 'vendor', 'easytier', 'easytier-cli.exe');
@@ -276,7 +350,16 @@ try {
   for (const x of apps.slice(1)) { await x.type('kod', code.toLowerCase()); await x.click('katil'); }
   for (const x of apps.slice(1)) await x.has('Hazır mısın?', 'odaya giriş');
   check('kodla katıldı', (await a.state()).session.room.members.length === apps.length);
+  // Dil: odadayken değişir, saklanır, diğerini etkilemez; odadan gelen yazı da çevrilir.
+  const pick = (c) => b.js(`(()=>{const e=document.querySelector('[data-k=dil]');e.value='${c}';e.dispatchEvent(new Event('change'))})()`);
+  await pick('ja');
+  await b.until("document.documentElement.lang==='ja-JP'&&document.querySelector('[data-k=ayril]').innerText==='部屋を出る'", 'Japonca ekran');
+  check('dil saklandı, diğer üyeninki değişmedi', JSON.parse(await fs.readFile(path.join(b.data, 'ayarlar.json'), 'utf8')).lang === 'ja' && await a.js("document.querySelector('[data-k=ayril]').innerText") === 'Odayı kapat');
+  check('odadan gelen yazı çevrildi', await b.js("document.body.innerText.includes('さんが参加しました')"));
+  await pick('tr');
+  await b.until("document.documentElement.lang==='tr-TR'", 'Türkçe ekran');
   if (onlyMods) { await modScenario(); break senaryo; }
+  if (together) { await togetherScenario(); break senaryo; }
   for (const x of apps.slice(1)) await x.click('hazir');
   await a.click('hazir');
   await a.has('Bağlantılar ölçülüyor', 'ölçüm başladı', modes.includes('tam') ? 150000 : 45000);

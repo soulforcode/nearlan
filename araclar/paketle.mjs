@@ -25,7 +25,8 @@ const [dir] = await packager({
 });
 const appDir = path.join(dir, 'resources', 'app');
 for (const n of await fs.readdir(path.join(appDir, 'node_modules'))) if (n !== '@number0') await fs.rm(path.join(appDir, 'node_modules', n), { recursive: true });
-for (const f of ['KULLANIM.md', 'LISANSLAR.md']) await fs.copyFile(path.join(ROOT, f), path.join(dir, f));
+await fs.copyFile(path.join(ROOT, 'THIRD-PARTY.md'), path.join(dir, 'THIRD-PARTY.md'));
+await fs.cp(path.join(ROOT, 'docs', 'guide'), path.join(dir, 'guide'), { recursive: true });
 
 const all = await fs.readdir(dir, { recursive: true });
 const leak = all.filter((f) => /easytier|wintun|packet\.dll|windivert/i.test(path.basename(f)) && !f.endsWith('.js'));
