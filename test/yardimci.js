@@ -9,7 +9,7 @@ import { ServerManager } from '../src/core/server-manager.js';
 import { loadRecipes } from '../src/core/recipes.js';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
-export const tmp = (n) => fs.mkdtemp(path.join(os.tmpdir(), `ayniev-${n}-`));
+export const tmp = (n) => fs.mkdtemp(path.join(os.tmpdir(), `nearlan-${n}-`));
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function until(fn, what, ms = 8000) {
   const end = Date.now() + ms;
