@@ -1,4 +1,4 @@
-name: Sürüm yayınla
+name: Publish release
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 jobs:
-  paket:
+  package:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -18,14 +18,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: node araclar/paketle.mjs
-      - name: Paketteki dosyaların özetleri
+      - name: Checksums of the packaged files
         shell: pwsh
         run: |
           Set-Location paket/Nearlan-win32-x64
           Get-ChildItem -Recurse -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $((Resolve-Path -Relative $_.FullName).Substring(2).Replace('\','/'))" } | Sort-Object | Set-Content ../icerik-sha256.txt
           Get-Content ../icerik-sha256.txt
-      - name: Sürümü yayınla
+      - name: Publish the release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v0.4-beta paket/Nearlan-beta-v0.4-windows.zip paket/icerik-sha256.txt --target ${{ github.sha }} --prerelease --title "Nearlan beta v0.4" --notes-file SURUM-NOTU.md
+        run: gh release create v0.5-beta paket/Nearlan-beta-v0.5-windows.zip paket/icerik-sha256.txt --target ${{ github.sha }} --prerelease --title "Nearlan beta v0.5" --notes-file SURUM-NOTU.md
