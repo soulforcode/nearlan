@@ -1,6 +1,7 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, Notification, session as electronSession, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, session as electronSession, shell, Tray } from 'electron';
 import fs from 'node:fs/promises';
 import { appendFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { Session, END_TEXT } from '../core/session.js';
@@ -12,6 +13,7 @@ import { describeRecipe, loadRecipes, resolveOptions } from '../core/recipes.js'
 import { ENGINE, engineReady, ensureEngine } from '../core/engine.js';
 import { OWN_ID, describeOwn } from '../core/own-server.js';
 import { ModManager } from '../core/mods.js';
+import { MyPacks } from '../core/my-packs.js';
 import { OLD_MAX_MODS, shareKey } from '../core/mod-list.js';
 import { LookManager, SHADER_MODS, isLook, looksKey } from '../core/looks.js';
 import { TimeMachine } from '../core/time-machine.js';
@@ -21,13 +23,16 @@ import { Discord } from '../core/discord.js';
 import { Stats } from '../core/stats.js';
 import { explain, isBlocked } from '../core/diagnose.js';
 import { grade, linkOf } from '../core/live.js';
+import { cleanFace } from '../core/face.js';
+import { findSkin, readSkin } from '../core/skin.js';
 import { pingInternet } from '../core/measure.js';
 import { parseCode } from '../core/code.js';
 import { PeerNode } from '../core/peer.js';
 import { Friends } from '../core/friends.js';
 import { FileShare } from '../core/file-share.js';
 import { WorldManager } from '../core/worlds.js';
-import { EULA, McServer, freePort } from '../core/mc-server.js';
+import { EULA, McServer, cleanPrefs, freePort } from '../core/mc-server.js';
+import { STORE, choose, findLaunchers, usable } from '../core/launchers.js';
 import { McHandover } from '../core/mc-handover.js';
 import { WorldSync } from '../core/world-sync.js';
 import { MAX_WORLD } from '../core/world-info.js';
@@ -68,13 +73,14 @@ function start() {
 
   const mods = new ModManager({ dataDir, defaultDir: process.env.NEARLAN_MC || path.join(app.getPath('appData'), '.minecraft'),
     // Minecraft Launcher'ın kendi Java'sı; bulunmazsa Forge ve NeoForge kurulumu için resmî Java iner.
-    javaRoots: [path.join(process.env.LOCALAPPDATA ?? '', 'Packages', 'Microsoft.4297127D64EC6_8wekyb3d8bbwe', 'LocalCache', 'Local', 'runtime'), path.join(app.getPath('appData'), '.minecraft', 'runtime'), path.join(process.env['ProgramFiles(x86)'] ?? '', 'Minecraft Launcher', 'runtime')],
+    javaRoots: [path.join(process.env.LOCALAPPDATA ?? '', 'Packages', STORE, 'LocalCache', 'Local', 'runtime'), path.join(app.getPath('appData'), '.minecraft', 'runtime'), path.join(process.env['ProgramFiles(x86)'] ?? '', 'Minecraft Launcher', 'runtime')],
   });
 
+  const packs = new MyPacks({ dataDir, mods });
   const worlds = new WorldManager({ dataDir, savesDir: () => path.join(mods.dir, 'saves') });
   const looks = new LookManager({ dataDir, mods });
   const time = new TimeMachine({ dataDir, worlds });
-  const mc = new McServer({ dataDir, mods, worlds, servers, guard: path.join(APP_DIR, 'src', 'core', 'server-guard.cjs'), javaRoots: mods.installer.javaRoots, note: (l) => note(l),
+  const mc = new McServer({ dataDir, mods, worlds, servers, guard: path.join(APP_DIR, 'src', 'core', 'server-guard.cjs'), javaRoots: mods.installer.javaRoots, note: (l) => note(l), prefs: () => settings.mc ?? {},
     onWorld: (w) => { const a = session?.agent; if (a?.room?.level >= 5 && a.room.kind === 'minecraft') a.shareWorld(w); } });
   if (!app.isPackaged && process.env.NEARLAN_SAHTE_MC) import('../../test/fake-mojang.mjs').then((m) => Object.assign(mc, m.fake)); // uçtan uca deneme
   const crash = new CrashDoctor({ dataDir, mods });
@@ -95,7 +101,7 @@ function start() {
 
   let leavingRoom = null, tray = null, leaving = false, link = firstCode, started = 0;
   let win = null, session = null, recipes = [], recipeErrors = [], quitting = false, joining = false;
-  let settings = { name: '', mode: 'tam', lang: null, kind: 'minecraft', approved: [], relayUrls: [], theme: 'grafit', icon: ICONS[0], tray: true, trayTold: false, autostart: false, links: true, presence: true, standby: false };
+  let settings = { name: '', mode: 'tam', lang: null, kind: 'minecraft', approved: [], relayUrls: [], theme: 'grafit', icon: ICONS[0], tray: true, trayTold: false, autostart: false, links: true, presence: true, standby: false, mc: null, launcher: null, launcherFile: null, face: null, faceName: null };
   // Seçilmediyse Windows'un dili kullanılır.
   const langNow = () => [settings.lang, process.env.NEARLAN_DIL].find(isLang) ?? pickLang(app.getPreferredSystemLanguages());
   let engine = { ready: false, progress: null, error: null };
@@ -154,19 +160,19 @@ function start() {
     const a = session?.agent;
     return {
       app: { version: app.getVersion(), dataDir },
-      settings: { name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, discordReady: discord.available },
-      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), mc: { ...mc.view(), eula: settings.eula === true }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
+      settings: { name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
+      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}) }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
       update, friends: friends.node ? friends.view() : null, worlds: worlds.view(),
       engine, notice, joining,
       recipes: [describeOwn(), ...recipes.map(describeRecipe)], recipeErrors,
       session: session && {
-        stage: leavingRoom ? 'kapaniyor' : session.stage, code: session.code, link: inviteLink(session.code), owner: session.owner, fallback: Boolean(session.fallback),
+        stage: leavingRoom ? 'kapaniyor' : session.stage, code: session.code, link: inviteLink(session.code), owner: session.owner, fallback: session.fallback ?? null, netStep: a?.netStep ?? null,
         self: a?.self?.id ?? null, net: a?.netState ?? 'kapali', netError: a?.netError ?? null, mode: a?.network.tun ? 'tam' : 'basit',
         room: a?.room ?? null, connect: a?.connect ?? null, isHost: Boolean(a?.isHost),
         found: a?.found ?? [], watching: a?.watching ?? null,
         chat: a?.chat ?? [], live: a?.live ?? null, files: files.view(), mine: [...files.mine.keys()], world: worldSync.status,
       },
-      mods: mods.view(),
+      mods: mods.view(), packs: packs.view(),
       localServer: { status: servers.status, log: servers.log.slice(-300) },
     };
   }
@@ -174,7 +180,7 @@ function start() {
   const push = () => { pushTimer ??= setTimeout(() => { pushTimer = null; if (win && !win.isDestroyed()) win.webContents.send('durum', view()); }, 40); };
   servers.on('log', push);
   servers.on('status', push);
-  for (const x of [friends, files, worlds, worldSync, looks, time, stats, crash, mc, handover]) x.on('change', push);
+  for (const x of [packs, friends, files, worlds, worldSync, looks, time, stats, crash, mc, handover]) x.on('change', push);
   crash.on('crash', (c) => { note(`çökme: ${c.kind} ${c.suspects.map((x) => x.file).join(', ')}`); attention(t`Minecraft çöktü`, c.suspects.length ? t`Nedeni büyük olasılıkla ${c.suspects[0].title}. Kapatmak için Nearlan'ı aç.` : t`Nedenini görmek için Nearlan'ı aç.`); });
   looks.on('change', () => session?.agent?.reportLooks());
   friends.on('alert', (name) => attention('Nearlan', name && t`${name} seni odasına çağırıyor.`));
@@ -218,8 +224,32 @@ function start() {
     return engineJob;
   }
 
+  // ---- Minecraft'ı başlatma ----
+  let launchers = [];
+  async function lookForLaunchers() {
+    const roaming = app.getPath('appData'), menu = (d) => path.join(d, 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+    launchers = await findLaunchers({ appData: roaming, localAppData: process.env.LOCALAPPDATA, programFilesX86: process.env['ProgramFiles(x86)'], custom: settings.launcherFile,
+      menus: [menu(roaming), menu(process.env.ProgramData ?? '')], desktops: [app.getPath('desktop'), path.join(process.env.PUBLIC ?? '', 'Desktop')] });
+    push();
+    return launchers;
+  }
+  async function openLauncher(l) {
+    if (process.env.NEARLAN_GIZLI) return note(`launcher açılacaktı: ${l.id}`); // gizli deneme kimsenin ekranında pencere açmaz
+    if (l.file) { if (await shell.openPath(l.file)) throw new Error('LAUNCHER_ACILMADI'); return; }
+    await new Promise((res, rej) => {
+      const p = spawn(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'explorer.exe'), [`shell:AppsFolder\\${STORE}!Minecraft`], { stdio: 'ignore', detached: true });
+      p.once('error', () => rej(new Error('LAUNCHER_ACILMADI')));
+      p.once('spawn', () => { p.unref(); res(); });
+    });
+  }
+
+  /** İzin penceresi görünsün diye önce Nearlan öne gelir. */
+  function windowHandle() {
+    showWindow();
+    return win && !win.isDestroyed() && win.isVisible() ? String(win.getNativeWindowHandle().readUInt32LE(0)) : null;
+  }
   const createNetwork = (mode) => (mode === 'tam'
-    ? new FullNetwork({ binDir: engineDir, launch: { exe: process.execPath, args: app.isPackaged ? [] : [APP_DIR] } })
+    ? new FullNetwork({ binDir: engineDir, front: windowHandle, launch: { exe: process.execPath, args: app.isPackaged ? [] : [APP_DIR] } })
     : new SimpleNetwork({ binDir: engineDir, workDir: path.join(dataDir, 'gecici') }));
 
   async function begin({ name, mode }, action) {
@@ -234,7 +264,7 @@ function start() {
       if (!(await engineReady(engineDir))) await prepareEngine();
       const s = new Session({
         name: settings.name, mode: settings.mode, servers, createNetwork, describePath, relayUrls: settings.relayUrls,
-        getRecipes: () => recipes, modKey: () => mods.key(), hasLooks: (items) => looks.covers(items), peerId: friends.node?.id, hostOptions: { kind: settings.kind, icon: settings.icon },
+        getRecipes: () => recipes, modKey: () => mods.key(), getFace: () => cleanFace(settings.face), hasLooks: (items) => looks.covers(items), peerId: friends.node?.id, hostOptions: { kind: settings.kind, icon: settings.icon },
         createBridge: (kind, o) => (kind === 'host' ? new HostBridge(o) : new ClientBridge(o)),
         tell: (peer, m) => friends.node.connect(peer).then(() => friends.node.send(peer, m)),
       });
@@ -291,13 +321,23 @@ function start() {
     DUNYA_CATAL: 'Bu dünya iki bilgisayarda ayrı ayrı oynanmış. Önce Ortak dünya bölümünden hangisinin kalacağını seç.', SUNUCU_SURUM: 'Bu Minecraft sürümünün resmî sunucusu bulunamadı.', OYUN_FARKLI: 'Oda sahibi başka bir sunucu tarifi seçmiş.',
     DUNYA_KAYNAK_YOK: 'Dünyanın bu hâli şu an odadaki kimseden alınamıyor.',
     PAKET_BOZUK: 'Bu mod paketi okunamadı ya da güvenli görünmüyor, hiçbir şey kurulmadı.', PAKET_YUKLEYICI: 'Bu mod paketinin Fabric, Forge ya da NeoForge için uygun bir sürümü yok.', PAKET_VAR: 'Önce kurulu mod paketini kaldır.',
+    LAUNCHER_ACILMADI: 'Launcher açılamadı. Bir kez kendin aç ya da başka bir launcher seç.', LAUNCHER_OLMAZ: 'Bu dosya açılamaz. Launcher\'ın .exe, .jar ya da kısayol dosyasını seç.',
     DEVIR_YOK: 'Sunucuyu devralmaya hazır kimse yok.',
+    MOD_SAYFA_YOK: 'Bu sayfa Modrinth\'te artık yok.', SKIN_AD: 'Minecraft adı en çok 16 harf olur; yalnızca İngilizce harf, rakam ve alt çizgi içerir.', SKIN_YOK: 'Bu adla orijinal bir Minecraft hesabı yok. Aşağıdan hazır bir yüz seçebilirsin.', SKIN_HAZIR: 'Bu hesabın kendi görünüşü yok, oyunun hazır görünüşünü kullanıyor. Aşağıdan bir yüz seçebilirsin.',
+    SKIN_BAGLANTI: 'Minecraft\'a ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', SKIN_BOZUK: 'Bu resim bir Minecraft görünüşü değil. 64x64 ya da 64x32 piksellik .png dosyası seç.',
     COKME_ESKI: 'Bu mod artık yerinde değil. Modlar bölümüne bak.',
     GORUNUM_BOZUK: 'Bu paketin dosya bilgisi güvenli görünmüyor, kurulmadı.', DISK_DOLU: 'Diskte yeterli boş yer yok, dünya yedeklenmedi.',
     GUNCELLEME_YOK: 'Zaten son sürümü kullanıyorsun.', GUNCELLEME_BAKILAMADI: 'Yeni sürüme bakılamadı. İnternet bağlantını kontrol et.', GUNCELLEME_YAZILAMIYOR: 'Nearlan kendi klasörüne yazamıyor. Yeni sürümü elle indir.', GUNCELLEME_BOZUK: 'İndirilen sürüm doğrulanamadı, kurulmadı.',
   };
   /** Mod paketinin içindeki shader ve doku paketleri de kurulur; Modrinth'ten kaldırılmış olanlar atlanır. */
   const withLooks = async (r) => { for (let i = 0; i < (r?.looks.length ?? 0); i += 40) await looks.sync(r.looks.slice(i, i + 40), { skipMissing: true }); };
+  function readPng(bytes) {
+    const img = nativeImage.createFromBuffer(bytes), { width, height } = img.getSize();
+    if (!width || width > 1024 || height > 1024) return null;
+    const rgba = img.toBitmap(); // BGRA gelir
+    for (let i = 0; i < rgba.length; i += 4) [rgba[i], rgba[i + 2]] = [rgba[i + 2], rgba[i]];
+    return { width, height, rgba };
+  }
   servers.friendly = FRIENDLY; // sunucu hatalarının açıklaması odaya da gider
   const actions = {
     durum: () => view(),
@@ -329,6 +369,21 @@ function start() {
       if (ad === 'links') links();
       if (ad === 'presence') follow();
       push();
+      await saveSettings();
+    },
+    /** Ad yalnızca burada, kişi istediğinde Mojang'a sorulur. Kaydedilene dek kimse görmez. */
+    yuzBul: (name) => findSkin(String(name ?? '').trim(), { decode: readPng }),
+    yuzDosya: async () => {
+      const r = await dialog.showOpenDialog(win, { title: t`Skin dosyanı seç`, properties: ['openFile', 'dontAddToRecent'], filters: [{ name: 'PNG', extensions: ['png'] }] });
+      if (r.canceled || !r.filePaths[0]) return false;
+      if ((await fs.stat(r.filePaths[0])).size > 1024 * 1024) throw new Error('SKIN_BOZUK');
+      return { face: readSkin(await fs.readFile(r.filePaths[0]), readPng) };
+    },
+    yuzKaydet: async (o) => {
+      const face = cleanFace(o?.face);
+      Object.assign(settings, { face, faceName: face && /^\w{1,16}$/.test(o.name ?? '') ? o.name : null });
+      push();
+      session?.agent?.reportFace();
       await saveSettings();
     },
     odaSimge: async (icon) => {
@@ -427,6 +482,7 @@ function start() {
     dunyaKaldir: () => need().agent.shareWorld(null),
     dunyaOto: ({ id, on }) => worlds.setAuto(id, on),
     hazir: (v) => need().setReady(v === true),
+    basit: () => need().useBasic(),
     olc: () => { const h = needOwner(); return h.measure(); },
     oyunSec: ({ id, version, options }) => {
       const h = needOwner();
@@ -447,6 +503,31 @@ function start() {
       if (settings.eula !== true) { settings.eula = true; await saveSettings(); }
       const pick = { kind: ['yeni', 'kayit', 'oda'].includes(o.kind) ? o.kind : 'oda', folder: o.folder, name: o.name, mode: o.mode, difficulty: o.difficulty, mc: o.mc, online: o.online !== false, upgrade: o.upgrade === true, eula: true };
       await agent.startManaged(freePort, (n) => mc.start(pick, { ...n, room: agent.room, take: (R) => worldSync.take(R) }));
+    },
+    /** Sunucunun RAM'i ve görüş mesafesi; bu bilgisayarda açılacak bütün sunucularda geçerlidir. */
+    mcAyar: async (o) => {
+      settings.mc = cleanPrefs({ ...settings.mc, ...(o && typeof o === 'object' ? { ram: 'ram' in o ? o.ram : settings.mc?.ram, view: 'view' in o ? o.view : settings.mc?.view } : {}) });
+      push();
+      await saveSettings();
+    },
+    /** id: kişinin listeden seçtiği. Hangisinin açılacağı belli değilse null döner, ekranda sorulur. */
+    launcherAc: async (id) => {
+      const list = await lookForLaunchers();
+      if (typeof id === 'string' && list.some((l) => l.id === id)) { settings.launcher = id; await saveSettings(); push(); }
+      const l = choose(list, settings.launcher);
+      if (!l) return { ask: true };
+      await openLauncher(l);
+      return { id: l.id, name: l.name, own: l.own };
+    },
+    launcherBul: async () => { await lookForLaunchers(); },
+    launcherSec: async () => {
+      const r = await dialog.showOpenDialog(win, { title: t`Launcher'ını seç`, defaultPath: app.getPath('desktop'), properties: ['openFile', 'dontAddToRecent', 'noDereferenceLinks'], filters: [{ name: 'Launcher', extensions: ['exe', 'lnk', 'jar'] }] });
+      if (r.canceled || !r.filePaths[0]) return false;
+      if (!(await usable(r.filePaths[0]))) throw new Error('LAUNCHER_OLMAZ');
+      Object.assign(settings, { launcherFile: r.filePaths[0], launcher: 'kendi' });
+      await saveSettings();
+      await lookForLaunchers();
+      return true;
     },
     mcKomut: (line) => mc.command(line),
     mcModKapat: (file) => mc.skipMod(String(file)),
@@ -481,7 +562,21 @@ function start() {
       await shell.openPath(dir);
     },
     modAc: () => mods.open(),
-    modAra: (o) => mods.search(o?.query, o?.offset, o?.kind),
+    modAra: (o) => mods.search(o?.query, o?.offset, o?.kind, o?.category, o?.pack ? packs.get(o.pack) : undefined),
+    /** Mod, paket, shader ya da doku paketinin sayfası. */
+    modSayfa: (o) => {
+      const kind = ['mod', 'paket', 'shader', 'doku'].includes(o?.kind) ? o.kind : 'mod', project = String(o?.project);
+      return mods.details(project, { kind, list: o?.pack ? packs.get(o.pack) : undefined, find: isLook(kind) ? () => looks.newest(kind, project) : null });
+    },
+    modResim: () => mods.loadIcons([...mods.state.mods, ...packs.list.flatMap((p) => p.mods)].map((m) => m.project)).catch(() => {}), // resim yoksa baş harf görünür
+    paketimAc: async (id) => mods.supported(packs.get(id).type),
+    paketimYap: (o) => packs.create({ name: o?.name, fill: o?.fill === true }),
+    paketimSil: (id) => packs.remove(id),
+    paketimEkle: (o) => packs.add(o?.id, String(o?.project)),
+    paketimCikar: (o) => packs.drop(o?.id, String(o?.project)),
+    paketimSurum: (o) => packs.setVersion(o?.id, o?.mc, { type: o?.type, force: o?.force === true }),
+    paketimKullan: (id) => packs.use(id),
+    paketimBirak: () => packs.leave(),
     paketBak: (o) => mods.previewPack(String(o?.project), o?.version ?? null),
     paketKur: (version) => mods.addPack(String(version)).then(withLooks),
     paketKaldir: () => mods.removePack(),
@@ -495,7 +590,7 @@ function start() {
       await shell.openPath(looks.folder(kind));
     },
     /** Shader'lar için gereken mod: Iris ya da Forge'da Oculus. */
-    shaderMod: () => mods.add(SHADER_MODS[mods.state.type]),
+    shaderMod: () => mods.needs(SHADER_MODS[mods.state.type]),
     gorunumPaylas: (on) => {
       const a = need().agent;
       if (on === false) return a.shareLooks(null);
@@ -514,6 +609,8 @@ function start() {
     zamanAl: (folder) => time.manual(folder),
     zamanDon: ({ key, at }) => time.restore(key, at),
     zamanSil: (key) => time.forget(key),
+    /** Mod eklenmeden önce birlikte inecekler ekranda gösterilir. */
+    modGerek: (o) => mods.needs(String(o?.project), o?.pack ? packs.get(o.pack) : undefined),
     modEkle: (id) => mods.add(id),
     modSil: (id) => mods.remove(id),
     modSurum: (o) => mods.setVersion(o?.mc, { type: o?.type, force: o?.force === true }),
@@ -562,7 +659,7 @@ function start() {
       note(`${name}: ${err.message}${err.tail ? `\n${err.tail}` : ''}`);
       if (err.message in FRIENDLY) return { error: FRIENDLY[err.message] };
       if (name === 'sunucuAc' || name === 'mcAc') return { error: null }; // ayrıntı zaten sunucu durumunda görünür
-      if (name === 'hazir') return { error: null };
+      if (name === 'hazir' || name === 'basit') return { error: null };
       return { error: /[ğüşıöçĞÜŞİÖÇ ]/.test(err.message) && err.message.length < 200 ? err.message : 'Bir şeyler ters gitti. Yeniden dene.' };
     }
   });
@@ -578,7 +675,7 @@ function start() {
   function paint() {
     const [color, symbolColor] = THEMES[settings.theme];
     win?.setBackgroundColor(color);
-    win?.setTitleBarOverlay({ color, symbolColor, height: 48 });
+    win?.setTitleBarOverlay({ color, symbolColor, height: 56 });
   }
   function makeTray() {
     if (process.env.NEARLAN_GIZLI) return;
@@ -602,7 +699,7 @@ function start() {
 
   async function createWindow() {
     win = new BrowserWindow({
-      width: 1180, height: 800, minWidth: 820, minHeight: 600, show: false, backgroundColor: THEMES[settings.theme][0], titleBarStyle: 'hidden', titleBarOverlay: { color: THEMES[settings.theme][0], symbolColor: THEMES[settings.theme][1], height: 48 }, title: 'Nearlan', autoHideMenuBar: true,
+      width: 1180, height: 800, minWidth: 820, minHeight: 600, show: false, backgroundColor: THEMES[settings.theme][0], titleBarStyle: 'hidden', titleBarOverlay: { color: THEMES[settings.theme][0], symbolColor: THEMES[settings.theme][1], height: 56 }, title: 'Nearlan', autoHideMenuBar: true,
       icon: iconFile,
       webPreferences: { preload: path.join(APP_DIR, 'src', 'main', 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, offscreen: Boolean(process.env.NEARLAN_GIZLI) },
     });
@@ -676,12 +773,14 @@ function start() {
     await fs.rm(logFile, { force: true }).catch(() => {}); // yalnızca son açılışın günlüğü tutulur
     await reloadRecipes();
     await mods.load().catch((e) => note(`modlar: ${e.message}`));
+    await packs.load();
     modKey = mods.key();
     await worlds.load().catch((e) => note(`dünyalar: ${e.message}`));
     await looks.load().catch((e) => note(`görünüm: ${e.message}`));
     await time.load().catch((e) => note(`zaman: ${e.message}`));
     await crash.load().catch((e) => note(`çökme: ${e.message}`));
     await stats.load().catch((e) => note(`istatistik: ${e.message}`));
+    await lookForLaunchers().catch((e) => note(`launcher: ${e.message}`));
     await friends.load().catch((e) => note(`arkadaşlar: ${e.message}`));
     friends.node?.on('message', (id, m) => { session?.peerMessage(id, m)?.catch?.((e) => note(`oda: ${e.message}`)); });
     mc.recover().then((n) => { if (n) note(`kurtarılan dünya: ${n}`); }, (e) => note(`kurtarma: ${e.message}`));

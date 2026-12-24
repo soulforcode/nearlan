@@ -6,11 +6,23 @@ import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { EasyTierCli, freePort } from '../core/easytier.js';
 
+// ErrorDialogParentHandle, izin penceresinin hangi pencereye ait olduğunu Windows'a söyler.
+export const ELEVATE = `try {
+$i = New-Object Diagnostics.ProcessStartInfo $env:AE_EXE, $env:AE_ARGS
+$i.Verb = $env:AE_FIIL; $i.WindowStyle = 'Hidden'; $i.UseShellExecute = $true
+if ($env:AE_PENCERE) { $i.ErrorDialog = $true; $i.ErrorDialogParentHandle = [IntPtr][long]$env:AE_PENCERE }
+[void][Diagnostics.Process]::Start($i)
+} catch { exit 5 }`;
+
 export class FullNetwork extends EventEmitter {
-  /** launch: { exe, args } yardımcıyı başlatacak program (boru ve belirteç eklenir). */
-  constructor({ binDir, launch }) {
+  /**
+   * launch: { exe, args } yardımcıyı başlatacak program (boru ve belirteç eklenir).
+   * front: Nearlan penceresini öne getirir ve kimliğini (HWND) verir. Windows izin penceresini yalnızca öndeki pencerenin üstünde açar,
+   * yoksa görev çubuğunda yanıp sönen bir kalkan olarak bırakır.
+   */
+  constructor({ binDir, launch, front = () => null }) {
     super();
-    Object.assign(this, { binDir, launch });
+    Object.assign(this, { binDir, launch, front });
     this.tun = true;
     this.pending = new Map();
     this.no = 0;
@@ -32,12 +44,14 @@ export class FullNetwork extends EventEmitter {
   async openHelper() {
     const pipe = `\\\\.\\pipe\\nearlan-${randomBytes(16).toString('hex')}`;
     const token = randomBytes(24).toString('hex');
-    const server = net.createServer();
+    const server = net.createServer(), socks = new Set();
     await new Promise((res, rej) => { server.once('error', rej); server.listen(pipe, res); });
     try {
       const connected = new Promise((res, rej) => {
         const t = setTimeout(() => rej(new Error('YARDIMCI_ACILMADI')), 120000); // kullanıcı izin penceresini düşünebilir
+        this.giveUp = (why) => { clearTimeout(t); rej(new Error(why)); };
         server.on('connection', (s) => {
+          socks.add(s);
           s.setEncoding('utf8');
           s.on('error', () => {});
           let rest = '', known = false;
@@ -57,10 +71,17 @@ export class FullNetwork extends EventEmitter {
             }
           });
         });
+        this.emit('stage', 'izin');
         this.elevate([...this.launch.args, `--yardimci-boru=${pipe}`, `--yardimci-belirtec=${token}`]).catch((e) => { clearTimeout(t); rej(e); });
       });
       this.sock = await connected;
-    } finally { server.close(); }
+    } finally {
+      this.giveUp = null;
+      this.emit('stage', null);
+      server.close();
+      // Vazgeçildikten sonra izin verilirse yardımcı bağlanacak yer bulamaz ve kendiliğinden kapanır.
+      for (const s of socks) if (s !== this.sock) s.destroy();
+    }
     this.sock.on('close', () => {
       this.sock = null;
       for (const p of this.pending.values()) p.rej(new Error('YARDIMCI_KAPANDI'));
@@ -69,14 +90,20 @@ export class FullNetwork extends EventEmitter {
     });
   }
 
+  /** İzin penceresini beklemeyi bırakır. Beklenmiyorsa false döner. */
+  cancelWait(why) {
+    if (!this.giveUp) return false;
+    this.giveUp(why);
+    return true;
+  }
+
   /** Windows'un yönetici izni penceresini açar. */
   elevate(args) {
     return new Promise((res, rej) => {
       const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
       const quoted = args.map((a) => `"${a}"`).join(' ');
       const p = spawn(ps, ['-NoProfile', '-NonInteractive', '-Command',
-        "try { Start-Process -FilePath $env:AE_EXE -ArgumentList $env:AE_ARGS -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { exit 5 }"],
-      { windowsHide: true, stdio: 'ignore', env: { ...process.env, AE_EXE: this.launch.exe, AE_ARGS: quoted } });
+        ELEVATE], { windowsHide: true, stdio: 'ignore', env: { ...process.env, AE_EXE: this.launch.exe, AE_ARGS: quoted, AE_FIIL: 'runas', AE_PENCERE: String(this.front() ?? '') } });
       p.once('error', rej);
       p.once('exit', (c) => (c === 0 ? res() : rej(new Error('YONETICI_REDDEDILDI'))));
     });
@@ -115,6 +142,7 @@ export class FullNetwork extends EventEmitter {
   /** Boruyu kapatmak yeterli: yardımcı kartı, kuralları ve süreci temizleyip çıkar. */
   async stop() {
     this.stopping = true;
+    this.cancelWait('DURDU');
     this.programs.clear();
     if (!this.sock) return;
     const { sock } = this;
