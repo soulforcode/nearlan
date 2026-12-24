@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { memoryFor, properties } from '../src/core/mc-server.js';
+import { cleanPrefs, maxRam, memoryFor, properties } from '../src/core/mc-server.js';
 import { guessOnline, offlineId } from '../src/core/mc-players.js';
 import { readLevel, readRules } from '../src/core/level-dat.js';
 import { mcPlayer } from './mc-helpers.js';
@@ -34,6 +34,7 @@ test('sunucu: seçilen kişi tek tıkla açar, dünya oynanıp yerine döner, ke
   const base = a.state.world;
   assert.equal(base.name, 'Ev');
   const conf = await fs.readFile(path.join(b.server.dir(base.id), 'server.properties'), 'utf8');
+  assert.ok(conf.includes('view-distance=10') && b.server.view().gb === 4, 'seçim yoksa otomatik');
   for (const l of ['server-ip=127.0.', 'enable-rcon=false', 'online-mode=true', 'difficulty=normal']) assert.ok(conf.includes(l), l);
   assert.ok(b.server.command('/oyna') && b.server.command('oyna'));
   assert.equal(b.server.command('  '), false);
@@ -47,8 +48,15 @@ test('sunucu: seçilen kişi tek tıkla açar, dünya oynanıp yerine döner, ke
   assert.equal(await fs.stat(path.join(b.server.dir(base.id), 'world')).catch(() => null), null);
   assert.deepEqual(b.nets.at(-1).ports, { tcp: [], udp: [] });
 
-  // İkinci açılış kaldığı yerden sürer.
+  // İkinci açılış kaldığı yerden sürer; kişinin seçtiği RAM ve görüş mesafesi geçerlidir.
+  Object.assign(b.prefs, { ram: 6, view: 16 });
+  let args = null;
+  const run = b.servers.run;
+  b.servers.run = (o) => run.call(b.servers, { ...o, prepare: async (x) => { const r = await o.prepare(x); args = r.args; return r; } });
   await b.start({ kind: 'oda' });
+  assert.ok(args.includes('-Xmx6G'), String(args));
+  assert.equal(b.server.view().gb, 6);
+  assert.ok((await fs.readFile(path.join(b.server.dir(base.id), 'server.properties'), 'utf8')).includes('view-distance=16'));
   b.server.command('oyna');
   await until(() => b.servers.log.some((l) => l.includes('oynandi 3')), 'devam');
   await b.servers.stop();
@@ -97,7 +105,7 @@ test('sunucu: birden kapanırsa dünya kurtarılır, oyunda açıksa beklenir, e
   b.session.agent.shareMods({ ...b.N.share('iyi'), mc: '26.3' });
   await until(() => b.state.mods, 'liste');
   await assert.rejects(b.start({ kind: 'oda' }), /DUNYA_YENI/);
-  assert.deepEqual(await b.server.plan({ kind: 'kayit', folder: 'Ev', roomMods: { ...b.N.share('iyi'), mc: '26.5' } }), { mc: '26.5', from: '26.4.1', mods: 1, online: null, upgrade: true, older: false, ramGb: 4 });
+  assert.deepEqual(await b.server.plan({ kind: 'kayit', folder: 'Ev', roomMods: { ...b.N.share('iyi'), mc: '26.5' } }), { mc: '26.5', from: '26.4.1', mods: 1, online: null, upgrade: true, older: false, ramGb: 4, totalGb: 16, freeGb: 10, maxGb: 13 });
   await close();
 });
 
@@ -129,6 +137,8 @@ test('sunucu: bekçi, Nearlan birden kapanınca sunucuya stop yazar', async () =
 });
 
 test('sunucu: bellek, ayar dosyası ve dünya kuralları', () => {
+  assert.deepEqual([maxRam(4), maxRam(8), maxRam(31.9), maxRam(128)], [2, 5, 29, 32]);
+  assert.deepEqual([cleanPrefs({ ram: 6, view: 12 }, 16), cleanPrefs({ ram: 64, view: 99 }, 16), cleanPrefs({ ram: '6; x', view: '10' }, 16), cleanPrefs({ ram: -1 }, 16), cleanPrefs(undefined, 16)], [{ ram: 6, view: 12 }, { ram: 13, view: 10 }, { ram: null, view: 10 }, { ram: null, view: 10 }, { ram: null, view: 10 }]);
   assert.deepEqual([memoryFor(8), memoryFor(16), memoryFor(32, 200), memoryFor(16, 0, 2.5)], [2, 4, 10, 2]);
   assert.equal(properties('a=1\n#yorum\nmotd=x\n', { motd: 'Köy: 1', b: false }), 'a=1\nmotd=K\\u00f6y\\: 1\nb=false\n');
   assert.deepEqual(readRules(level('x')), { difficulty: 'normal', gamemode: 'survival', hardcore: false });

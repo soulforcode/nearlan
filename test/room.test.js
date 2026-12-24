@@ -167,8 +167,47 @@ test('yönetici izni verilmezse basit moda geçer', async (t) => {
   const net2 = (m) => new FakeNetwork(m === 'tam' ? { tun: true, failStart: 'YONETICI_REDDEDILDI' } : {});
   const [a, b] = await lobby(t, ['A', 'B'], { B: { mode: 'tam', network: net2 } });
   await b.session.setReady(true);
-  assert.equal(b.session.fallback, true);
+  assert.equal(b.session.fallback, 'izin');
   await until(() => a.state.members.find((m) => m.name === 'B').mode === 'basit' && a.state.members.find((m) => m.name === 'B').ready, 'basit modda hazır');
+});
+
+/** İzin penceresi yanıt bekleyen ağ. */
+class WaitingNetwork extends FakeNetwork {
+  constructor() { super({ tun: true }); }
+  start() { return new Promise((res, rej) => { this.giveUp = (why) => { this.giveUp = null; this.emit('stage', null); rej(new Error(why)); }; this.emit('stage', 'izin'); }); }
+  cancelWait(why) { if (!this.giveUp) return false; this.giveUp(why); return true; }
+}
+test('izin penceresi beklenirken herkes bunu görür, basit bağlantıyla devam edilebilir', async (t) => {
+  const [a, b] = await lobby(t, ['A', 'B'], { B: { mode: 'tam', network: (m) => (m === 'tam' ? new WaitingNetwork() : new FakeNetwork()) } });
+  const seen = () => a.state.members.find((m) => m.name === 'B');
+  const ready = b.session.setReady(true);
+  await until(() => seen().netStep === 'izin', 'izin bekleniyor');
+  assert.equal(b.session.agent.netStep, 'izin');
+  await b.session.useBasic();
+  await ready;
+  assert.equal(b.session.fallback, 'secim');
+  await until(() => seen().ready && seen().mode === 'basit' && seen().netStep === null, 'basit modda hazır');
+  await b.session.useBasic(); // ikinci kez basılırsa bir şey olmaz
+  assert.equal(b.nets.length, 2);
+});
+test('izin penceresi yanıtsız kalırsa basit moda geçer; kart kurulamazsa kişi kendisi geçebilir', async (t) => {
+  const net = (failStart) => ({ mode: 'tam', network: (m) => new FakeNetwork(m === 'tam' ? { tun: true, failStart } : {}) });
+  const [, b, c] = await lobby(t, ['A', 'B', 'C'], { B: net('YARDIMCI_ACILMADI'), C: net('KART_KURULAMADI') });
+  await b.session.setReady(true);
+  assert.equal(b.session.fallback, 'izin');
+  await assert.rejects(c.session.setReady(true), /KART_KURULAMADI/);
+  assert.equal(c.session.agent.netState, 'hata');
+  await c.session.useBasic();
+  assert.equal(c.session.agent.netState, 'hazir');
+  assert.equal(c.session.fallback, 'secim');
+});
+test('izin beklenirken odadan çıkılırsa ağ kurulmaz', async (t) => {
+  const [, b] = await lobby(t, ['A', 'B'], { B: { mode: 'tam', network: () => new WaitingNetwork() } });
+  const ready = b.session.setReady(true);
+  await until(() => b.session.agent.netStep === 'izin', 'izin bekleniyor');
+  b.nets[0].stop = async () => { b.nets[0].cancelWait('DURDU'); };
+  await Promise.all([assert.rejects(ready, /DURDU/), b.session.leave()]);
+  assert.equal(b.nets.length, 1);
 });
 
 test('çıkarma, aynı ad ve oda doluluğu', async (t) => {

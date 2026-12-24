@@ -57,13 +57,14 @@ export async function mcPlayer(name, hub, N = net(), opts = {}) {
   await worlds.load();
   await worlds.scan();
   const sent = [];
-  const server = new McServer({ dataDir: p.dataDir, mods, worlds, servers: p.servers, guard: path.join(ROOT, 'test', 'fake-mc.cjs'), fetcher: N.fetcher, download: N.download, text: N.text, java: async ({ need }) => `java${need}.exe`, specs: () => ({ total: 16, free: 10 }), onWorld: (w) => { sent.push(w); p.session.agent?.shareWorld(w); } });
+  const prefs = {};
+  const server = new McServer({ prefs: () => prefs, dataDir: p.dataDir, mods, worlds, servers: p.servers, guard: path.join(ROOT, 'test', 'fake-mc.cjs'), fetcher: N.fetcher, download: N.download, text: N.text, java: async ({ need }) => `java${need}.exe`, specs: () => ({ total: 16, free: 10 }), onWorld: (w) => { sent.push(w); p.session.agent?.shareWorld(w); } });
   // Ekran her değişiklikte, hazırlığın ortasında da okunur.
   server.on('change', () => server.view());
   await fs.mkdir(server.root, { recursive: true });
   await fs.writeFile(path.join(server.root, 'yeni-level.dat'), level('world')); // gerçek sunucu da yeni dünyaya bu adı verir
   const start = (o) => p.session.agent.startManaged(freePort, (n) => server.start({ eula: true, ...o }, { ...n, announce: false, room: p.session.agent.room, take: async () => { throw new Error('DUNYA_KAYNAK_YOK'); } }));
-  return { ...p, session: p.session, get state() { return p.state; }, mc, saves, mods, worlds, server, sent, start, N };
+  return { ...p, session: p.session, get state() { return p.state; }, mc, saves, mods, worlds, server, prefs, sent, start, N };
 }
 const FAST = { heirMs: 500, heirStepMs: 700, retryMs: 4000, claimMs: 300, hostOptions: { graceMs: 4000, vaultMs: 20, takeoverMs: 800 } };
 /** Aynı odadaki oyuncular. */

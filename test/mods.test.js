@@ -32,7 +32,7 @@ function catalog() {
     calls.push(p);
     if (p === '/v2/tag/game_version') return ['26.4.1', '26.3', '26.5-snapshot-1'].map((version) => ({ version, version_type: version.includes('-') ? 'snapshot' : 'release', date: '2026-01-01' }));
     if (p.endsWith('/version')) { const pr = p.split('/')[3]; return versions.filter((v) => v.project_id === pr && v.loaders.includes(q('loaders')[0]) && v.game_versions.includes(q('game_versions')[0])); }
-    if (p === '/v2/projects') return q('ids').map((i) => ({ id: i, title: i.replace(/0+$/, '').toUpperCase() }));
+    if (p === '/v2/projects') return q('ids').map((i) => ({ id: i, title: i.replace(/0+$/, '').toUpperCase(), description: `${i} açıklaması`, icon_url: `https://cdn.modrinth.com/${i}.png` }));
     if (p === '/v2/versions') return versions.filter((v) => q('ids').includes(v.id));
     if (p === '/v2/version_files') return Object.fromEntries(versions.filter((v) => o.body.hashes.includes(v.files[0].hashes.sha512)).map((v) => [v.files[0].hashes.sha512, v]));
     if (p.endsWith('/promotions_slim.json')) return { promos: { '26.4.1-latest': '68.0.1', '26.4.1-recommended': '68.0.0', '1.12.2-latest': '14.23.5.2860', '26.3-latest': '../../x' } };
@@ -75,6 +75,26 @@ test('mod: gerektirdiğiyle kurulur, Fabric profili eklenir, diğer profiller ko
   await assert.rejects(s.m.remove(id('api')), /HARITA/);
   await s.m.remove(id('harita'));
   assert.deepEqual(await s.jars(), [], 'gerektirdiği mod da gider');
+});
+
+test('mod: gereken modlar önce sorulur; sorulan ile kurulan aynıdır', async () => {
+  const s = await setup();
+  const r = await s.m.needs(id('harita'));
+  assert.deepEqual([r.project, r.title], [id('harita'), 'HARITA']);
+  assert.deepEqual(r.needs.map(({ project, title, icon, text }) => ({ project, title, icon, text })), [{ project: id('api'), title: 'API', icon: `https://cdn.modrinth.com/${id('api')}.png`, text: `${id('api')} açıklaması` }]);
+  assert.equal(r.size, 'api-1-26.4.1'.length + 'harita-2-26.4.1'.length);
+  assert.deepEqual([await s.jars(), s.m.view().mods, s.m.view().busy], [[], [], null], 'sormak hiçbir şey kurmaz');
+  // Sorduktan sonra yeni sürüm çıksa da kişiye gösterilen kurulur.
+  s.cat.versions.unshift(s.cat.add('harita', '26.4.1', 3, ['api', 'isik']));
+  await s.m.add(id('harita'));
+  assert.deepEqual(await s.jars(), ['api-1.jar', 'harita-2.jar']);
+  // Başka bir şey gerekmiyorsa ya da gereken zaten kuruluysa sorulacak bir şey yok.
+  assert.deepEqual((await s.m.needs(id('isik'))).needs, []);
+  await s.m.remove(id('harita'));
+  await s.m.add(id('api'));
+  assert.deepEqual((await s.m.needs(id('harita'))).needs.map((x) => x.title), ['ISIK'], 'liste değişince yeniden bakılır');
+  await assert.rejects(s.m.needs(id('ses')), /YOKMOD/);
+  await assert.rejects(s.m.needs('../x'), /MOD_BOZUK/);
 });
 
 test('mod: kullanıcının kendi dosyalarına dokunmaz', async () => {
