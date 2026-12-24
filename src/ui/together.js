@@ -5,18 +5,20 @@ import { diagnose, grade, linkOf } from '../core/live.js';
 const RISKY = /\.(exe|msi|msix|appx|bat|cmd|com|scr|pif|ps1|psm1|vbs|vbe|js|jse|wsf|hta|jar|lnk|url|reg|dll|cpl|iso|img|vhdx?)$/i;
 const st = { chat: false, text: '', seen: 0, room: null, world: '', opened: false, ask: null };
 
-export function createTogether({ h, btn, act, say, nf, select, bold, getV, render, confirmRow, ask, confirmed }) {
+export function createTogether({ h, btn, act, say, nf, select, bold, getV, render, confirmRow, ask, confirmed, joinLink, openTime }) {
   const size = (b) => (b >= 1e9 ? `${nf(b / 1e9, 1)} GB` : b >= 1e6 ? `${nf(b / 1e6, b < 1e7 ? 1 : 0)} MB` : `${nf(Math.max(1, b / 1e3))} KB`);
   const modern = (S) => S.room?.level >= 5;
 
   // ---- üstte çıkan davet ve istekler ----
   function banners() {
     const V = getV(), F = V.friends;
-    if (!F || (!F.invites.length && !F.requests.length)) return null;
+    if (!V.link && !F?.invites.length && !F?.requests.length) return null;
     return h('div.davetler', { role: 'alert', 'data-k': 'davetler' },
-      F.requests.map((r) => h('div.davet', { 'data-k': 'istek-' + r.id }, h('p.doldur', {}, bold(t`**${r.name}** seni arkadaş eklemek istiyor.`)),
+      V.link && h('div.davet', { 'data-k': 'link' }, h('p.doldur', {}, t`Bir davet linki açtın. Odaya katılmak ister misin?`, V.session && [' ', h('span.kucuk.soluk', {}, t`Katılmak için önce bu odadan ayrıl.`)]),
+        !V.session && btn(V.joining ? t`Bağlanıyor…` : t`Katıl`, joinLink, { cls: 'ana', busy: 'giris', disabled: V.joining, 'data-k': 'link-katil' }), btn(t`Yok say`, () => act('linkSil'), { cls: 'yazi', 'data-k': 'link-sil' })),
+      F?.requests.map((r) => h('div.davet', { 'data-k': 'istek-' + r.id }, h('p.doldur', {}, bold(t`**${r.name}** seni arkadaş eklemek istiyor.`)),
         btn(t`Kabul et`, () => act('arkadasYanit', { id: r.id, yes: true }), { cls: 'ana', 'data-k': 'istek-evet' }), btn(t`Yok say`, () => act('arkadasYanit', { id: r.id, yes: false }), { cls: 'yazi', 'data-k': 'istek-hayir' }))),
-      F.invites.map((i) => h('div.davet', { 'data-k': 'davet-' + i.id }, h('p.doldur', {}, bold(t`**${i.name}** seni odasına çağırıyor.`), V.session && [' ', h('span.kucuk.soluk', {}, t`Katılmak için önce bu odadan ayrıl.`)]),
+      F?.invites.map((i) => h('div.davet', { 'data-k': 'davet-' + i.id }, h('p.doldur', {}, bold(t`**${i.name}** seni odasına çağırıyor.`), V.session && [' ', h('span.kucuk.soluk', {}, t`Katılmak için önce bu odadan ayrıl.`)]),
         !V.session && btn(V.joining ? t`Bağlanıyor…` : t`Katıl`, () => act('davetKabul', i.id, 'giris'), { cls: 'ana', busy: 'giris', disabled: V.joining, 'data-k': 'davet-katil' }), btn(t`Yok say`, () => act('davetSil', i.id), { cls: 'yazi', 'data-k': 'davet-sil' }))));
   }
 
@@ -138,6 +140,7 @@ export function createTogether({ h, btn, act, say, nf, select, bold, getV, rende
       known && h('label.kutu.kucuk', {}, h('input', { type: 'checkbox', checked: known.auto, 'data-k': 'dunyaoto', onchange: (e) => act('dunyaOto', { id: w.id, on: e.target.checked }) }), h('span', {}, t`Odadayken kendiliğinden güncel tut`)),
       st.ask === 'degistir' ? h('div.bolum', {}, h('p.kucuk.soluk', {}, t`Odadaki dünyanın yerine geçer. Kimsenin bilgisayarındaki kopya silinmez.`), shareForm(S, W, t`Bununla değiştir`), h('div.satir', {}, btn(t`Vazgeç`, () => { st.ask = null; render(); }, { cls: 'yazi' })))
         : owner && h('div.satir.sar', {}, btn(t`Başka dünya seç`, () => { st.ask = 'degistir'; st.opened = false; render(); }, { cls: 'yazi kucuk', 'data-k': 'dunyabaska' }), btn(t`Paylaşımı kaldır`, () => act('dunyaKaldir'), { cls: 'yazi kucuk', 'data-k': 'dunyakaldir' })),
+      known && h('div.satir', {}, btn(t`Eski bir hâline dön`, openTime, { cls: 'yazi kucuk', 'data-k': 'zamanac' })),
       h('p.kucuk.soluk', {}, t`Aynı anda yalnızca bir kişi açsın. Herkes kendi eşyasıyla devam eder. Dünyada mod varsa modları da eşitleyin.`));
   }
   return { banners, friendList, addFriend, chatButton, chatPanel, liveChip, livePanel, worldCard, chatOpen: () => st.chat };
