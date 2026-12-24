@@ -1,12 +1,18 @@
+<p align="center"><img src="docs/images/banner.png" alt="Nearlan. LAN games with friends, even when they're far away."></p>
+
 # Nearlan
 
 Play LAN games with friends over the internet as if you were in the same house. One person opens a room and the others join with a code. Nearlan measures the connections, suggests who should host, and puts everyone on the same encrypted virtual network. No port forwarding, no account.
+
+Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LAN, only for the people in your room and only while the room is open.
 
 **[Download for Windows](https://github.com/soulforcode/nearlan/releases)** · [User guide](docs/guide/en.md)
 
 **Guide in your language:** [English](docs/guide/en.md) · [Türkçe](docs/guide/tr.md) · [Español](docs/guide/es.md) · [Português (Brasil)](docs/guide/pt.md) · [Deutsch](docs/guide/de.md) · [Français](docs/guide/fr.md) · [Italiano](docs/guide/it.md) · [Русский](docs/guide/ru.md) · [日本語](docs/guide/ja.md) · [한국어](docs/guide/ko.md) · [简体中文](docs/guide/zh.md)
 
 **Beta.** The chosen person starts the server inside the game, and Nearlan finds it and opens it only to the room. It has been used to play Minecraft Java between two homes. Other games haven't been tried yet.
+
+![A room with three people. The map shows how close everyone's connection is, Minecraft is open to the room, and the list suggests who should host.](docs/images/screenshot.png)
 
 ## What it does
 
