@@ -1,7 +1,7 @@
 {
   "name": "nearlan",
   "productName": "Nearlan",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Play LAN games with friends over the internet on an encrypted virtual network",
   "type": "module",

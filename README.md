@@ -11,9 +11,9 @@ Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LA
 **Guide in your language:** [English](docs/guide/en.md) · [Türkçe](docs/guide/tr.md) · [Español](docs/guide/es.md) · [Português (Brasil)](docs/guide/pt.md) · [Deutsch](docs/guide/de.md) · [Français](docs/guide/fr.md) · [Italiano](docs/guide/it.md) · [Русский](docs/guide/ru.md) · [日本語](docs/guide/ja.md) · [한국어](docs/guide/ko.md) · [简体中文](docs/guide/zh.md)
 
 > [!WARNING]
-> **v0.6 is not stable.** It passed automated tests, but nobody has used it with friends yet. The safer choice is [v0.5](https://github.com/soulforcode/nearlan/releases/tag/v0.5-beta), which doesn't have everything listed below.
+> **v0.7 is not stable.** It passed automated tests, but nobody has used it with friends yet. The safer choice is [v0.5](https://github.com/soulforcode/nearlan/releases/tag/v0.5-beta), which doesn't have everything listed below.
 
-**Beta.** The chosen person starts the server inside the game, and Nearlan finds it and opens it only to the room. It has been used to play Minecraft Java between two homes. Other games haven't been tried yet.
+**Beta.** The chosen person starts the server inside the game, and Nearlan finds it and opens it only to the room. For Minecraft Java, Nearlan can also run the server itself. It has been used to play Minecraft Java between two homes. Other games haven't been tried yet.
 
 ![A room with three people. The map shows how close everyone's connection is, Minecraft is open to the room, and the list suggests who should host.](docs/images/screenshot.png)
 
@@ -24,6 +24,8 @@ Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LA
 - Shows the live connection between everyone in the room, and whose internet is likely causing lag.
 - Has a friends list with invitations, room chat, and file sharing up to 4 GB.
 - Finds out why you can't connect and tells you what to do.
+- Runs a Minecraft Java server with one click. If the host leaves or loses their connection, the server continues on a friend's PC, and so does the room.
+- Reads Minecraft crash reports and turns off the mod that most likely caused the crash.
 - For Minecraft Java rooms: finds, installs and syncs mods (Fabric, NeoForge, Forge), modpacks, shaders and resource packs, hands the shared world over so anyone can host it next, and takes a world back to an earlier moment.
 - Keeps running next to the clock so you don't miss invites, and has six themes.
 - Works in 11 languages and updates itself.
@@ -37,6 +39,9 @@ Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LA
 - **Shared world:** every version carries its history, so Nearlan can tell a newer copy from two copies that were played separately (`src/core/world-info.js`). The previous state is always backed up before a world is replaced.
 - **Mods:** the room shares only mod identifiers. Everyone downloads the files from Modrinth and checks them with SHA-512. The official Forge and NeoForge installers are checked with SHA-256 and run in a temporary folder.
 - **Modpacks:** only the settings files and mods in known folders of a pack are used, and programs and scripts are skipped (`src/core/modpack.js`). A settings file you already have is backed up before it is replaced.
+- **One-click Minecraft server:** the official server comes from Mojang and is checked with the SHA-1 Mojang publishes. Java comes from Eclipse Temurin and is checked with SHA-256. The server runs on a copy of the world and listens only on the room's network (`src/core/mc-server.js`).
+- **Moving the server:** while people play, only the changed 4 KB blocks of the world go to up to two people who agreed to continue it (`src/core/snapshots.js`). When the host is gone, the next person starts from the last backup, and the old host's server stops as soon as it sees the room again (`src/core/mc-handover.js`).
+- **Moving the room:** the room's identity comes from its code, so another member can continue it at the same address (`src/core/session.js`).
 - **World time machine:** each file version is stored once, so a new backup only takes the space of what changed (`src/core/time-machine.js`).
 - **Invite links:** a static page in `docs` opens `nearlan://` links. The room code is after the `#`, so it never reaches the web server. The app asks before joining.
 - **Updates:** a new version comes from this repository's releases and is checked against the SHA-256 digest GitHub publishes for the file.
@@ -53,7 +58,7 @@ npm test
 node tools/build-package.mjs
 ```
 
-`tools/network-test.mjs`, `tools/peer-test.mjs` and `tools/end-to-end.mjs` test over a real network. They expect the EasyTier files in `vendor/easytier`.
+`tools/network-test.mjs`, `tools/peer-test.mjs` and `tools/end-to-end.mjs` test over a real network. They expect the EasyTier files in `vendor/easytier`. `tools/mc-server-test.mjs` tries the one-click server with the real Minecraft server and needs you to accept the Minecraft EULA.
 
 The source text of the interface is Turkish and acts as the key. Translations are in `src/ui/languages`. To add a language, add a file there and list it in `src/ui/i18n.js`. `test/i18n.test.js` catches missing translations. Corrections from native speakers are welcome.
 
