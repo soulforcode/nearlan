@@ -30,6 +30,13 @@ Herkeste oyunun ve modların aynı sürümü olmalı. Oda sahibinin ve sunucuyu 
 
 Odadaki birinin yanındaki **Arkadaş ekle** düğmesine bas. Kabul edince birbirinizi arkadaş listesinde görürsünüz; kod yollamak yerine **Davet et** diyebilirsin. İkinizde de Nearlan açık olmalı. Birini silersen sen de onun listesinden çıkarsın.
 
+## Davet linki ve arka planda çalışma
+
+- Odadaki **Davet linkini kopyala** düğmesi, Discord ya da WhatsApp'tan yollayabileceğin bir link kopyalar. Arkadaşın tıklayınca Nearlan açılır ve girmeden önce sorar. Onda Nearlan yoksa sayfada kod ve indirme bağlantısı görünür.
+- Pencereyi kapatınca Nearlan kapanmaz. Saatin yanına küçülür, odan sürer ve davetler gelir. Tamamen kapatmak için simgesine sağ tıklayıp **Çık** de.
+- Bunu değiştirmek, Nearlan'ı Windows ile açtırmak, tema seçmek ve grup istatistiklerine bakmak için **⚙** düğmesine bas. Oda sahibi odaya bir simge de seçebilir.
+- Bilgisayarında Discord açıksa profilinde Nearlan, oynadığın oyun ve odadaki kişi sayısı görünür. Oda kodu ve arkadaşların görünmez. Kapatmak için **⚙** içindeki **Discord profilimde göster** kutusunu kaldır.
+
 ## Sohbet ve dosya
 
 Odanın üstündeki **Sohbet** düğmesiyle açılır. **＋** ile 4 GB'a kadar dosya gönderebilirsin. Dosya senin bilgisayarından doğrudan indirene gider; indirme bitene kadar odada kal. Gelenler İndirilenler klasörüne kaydedilir ve kendiliğinden açılmaz. Program dosyalarında tanıdığından gelse bile dikkatli ol.
@@ -48,6 +55,8 @@ Herkesin yanında renkli bir nokta vardır: yeşil iyi, sarı orta, kırmızı k
 - Yükleyiciden emin değilsen Fabric'te kal. Forge ve NeoForge'un kurulumu 1-2 dakika sürebilir.
 - Başka bir launcher kullanıyorsan **Klasörü değiştir** ile onun Minecraft klasörünü göster.
 - Kendi koyduğun dosyalar silinmez. Modlar program gibi çalışır, yalnızca güvendiğin kişilerle eşitle.
+- **Mod paketleri:** Modrinth'ten hazır bir paket seç; Nearlan modlarını, yükleyicisini ve ayar dosyalarını kurar. Sende aynı adlı ayar dosyası varsa önce yedeklenir. Listeni paylaşınca arkadaşların da aynı paketi alır.
+- **Shader** ve **Doku paketleri:** aynı şekilde aranır, eklenir ve paylaşılır. Shader için Iris modu gerekir (Forge'da Oculus), Nearlan onu da ekler. Sonra oyunun görüntü ayarlarından paketi seç.
 
 ## Ortak Minecraft dünyası (Java)
 
@@ -61,6 +70,14 @@ Sen yokken bir başkası aynı dünyayı açabilsin diye.
 - Herkesin eşyası ve yeri kendine kalır.
 - Dünya değiştirilmeden önce eski hâli `Nearlan-Verileri\dunyalar` klasöründe saklanır. Son 3 sürüm tutulur.
 - Sınır 3 GB'tır. Dünyada mod varsa modları da eşitleyin.
+
+## Dünya zaman makinesi
+
+**Minecraft için Modlar → Dünya yedekleri** bölümünde dünyanın yanındaki **Koru** kutusunu işaretle. Nearlan dünyayı her oyundan çıkışında ve uzun oyunlarda 20 dakikada bir yedekler. Geri dönmek için oyunda dünyadan çık ve istediğin tarihin yanındaki **Bu ana dön** düğmesine bas. Şimdiki hâli önce saklanır.
+
+- Kendiliğinden yedek için Nearlan açık olmalı.
+- Son 8 yedek ve son 14 günün her birinden bir tane tutulur, toplamı 10 GB'ı geçmez.
+- Dünya bir odayla paylaşılıyorsa eski hâli herkese gider.
 
 ## İki bağlantı türü
 
@@ -77,6 +94,7 @@ Yeni sürüm çıkınca ana ekranda bir satır belirir, **Güncelle** de. Nearla
 
 | Sorun | Ne yapmalı |
 |---|---|
+| Bağlanamıyorsun ve nedenini bilmiyorsun | **Neden bağlanamıyorum?** düğmesine bas. Nearlan adımları sırayla denetler ve ne yapacağını söyler. Yalnızca bakar, hiçbir şeyi değiştirmez. |
 | Uygulama sürümün farklı yazıyor | Herkes [son sürümü](https://github.com/soulforcode/nearlan/releases) kursun. |
 | Oda bulunamadı | Kodu kontrol et. Oda sahibinin uygulaması açık olmalı. |
 | Bağlantı aktarıcı üzerinden yazıyor | Doğrudan bağlantı kurulamamış. Çalışır ama yavaş olabilir, 100 MB'tan büyük dosya gönderilemez. |
@@ -87,6 +105,8 @@ Yeni sürüm çıkınca ana ekranda bir satır belirir, **Güncelle** de. Nearla
 ## Kayıtların
 
 Ayarlar, arkadaşlar, yedekler ve günlükler `C:\Users\<adın>\Nearlan-Verileri` klasöründedir. Kaldırmak için uygulama klasörünü sil. Yedekleri istemiyorsan `Nearlan-Verileri` klasörünü de sil.
+
+Dünya yedekleri `Nearlan-Verileri\zaman` klasöründedir ve en fazla 10 GB yer kaplar.
 
 ## Güvenlik ve gizlilik
 
@@ -99,3 +119,6 @@ Ayarlar, arkadaşlar, yedekler ve günlükler `C:\Users\<adın>\Nearlan-Verileri
 - Modlar Modrinth'ten ve yükleyicinin kendi sunucularından gelir. Forge ve NeoForge için Mojang ve Adoptium'dan da dosya inebilir. Listeni paylaşınca oda modlarını ve sürümünü görür.
 - Windows'un sorduğu güvenlik duvarı izinlerini Windows tutar. Windows Güvenliği'nden kaldırabilirsin.
 - Sonradan eklenen oyun tarifleri onayın olmadan çalışmaz. Yalnızca güvendiğin kişiden al.
+- Davet sayfası GitHub'dadır. Oda kodu linkin `#` işaretinden sonraki kısmındadır, tarayıcılar bu kısmı GitHub'a göndermez. Linki elinde olan herkes odaya girebilir.
+- Linkler Nearlan'ı açabilsin diye `nearlan://` adresi Windows kullanıcın için kaydedilir. **⚙** bölümünden kapatabilirsin.
+- Grup istatistikleri bilgisayarında kalır, kimseye gönderilmez.

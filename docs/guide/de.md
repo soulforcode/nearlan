@@ -30,6 +30,13 @@ Alle brauchen dieselbe Version des Spiels und der Mods. Die Computer der Raumlei
 
 Klicke **Freund hinzufügen** neben einer Person im Raum. Nach der Annahme seht ihr euch in der Freundesliste und du kannst **Einladen** nutzen, statt einen Code zu schicken. Bei beiden muss Nearlan offen sein. Entfernst du jemanden, verschwindest du auch aus der anderen Liste.
 
+## Einladungslink und Hintergrund
+
+- **Einladungslink kopieren** im Raum kopiert einen Link, den du über Discord oder WhatsApp schicken kannst. Klickt jemand darauf, öffnet sich Nearlan und fragt vor dem Beitreten. Ohne Nearlan zeigt die Seite den Code und den Download.
+- Das Schließen des Fensters beendet Nearlan nicht. Es bleibt neben der Uhr, dein Raum läuft weiter und Einladungen kommen an. Zum vollständigen Beenden klicke rechts auf das Symbol und wähle **Beenden**.
+- Mit **⚙** änderst du das, startest Nearlan mit Windows, wählst ein Design oder siehst die Gruppenstatistik. Die Raumleitung kann auch ein Symbol für den Raum wählen.
+- Ist Discord auf deinem Computer geöffnet, zeigt dein Profil Nearlan, das Spiel und die Anzahl der Personen im Raum. Raumcode und Freunde werden nicht angezeigt. Zum Ausschalten entferne unter **⚙** das Häkchen bei **In meinem Discord-Profil zeigen**.
+
 ## Chat und Dateien
 
 Öffne **Chat** oben im Raum. Mit **＋** sendest du eine Datei bis 4 GB. Sie geht direkt von deinem Computer an alle, die sie herunterladen. Bleib also im Raum, bis sie fertig sind. Dateien landen im Ordner Downloads und öffnen sich nie von selbst. Sei bei Programmen vorsichtig, auch wenn du die Person kennst.
@@ -48,6 +55,8 @@ Jede Person hat einen farbigen Punkt: Grün ist gut, Gelb mittel, Rot schlecht. 
 - Bist du beim Loader unsicher, bleib bei Fabric. Forge und NeoForge brauchen manchmal 1–2 Minuten.
 - Nutzt du einen anderen Launcher, wähle dessen Minecraft-Ordner mit **Ordner ändern**.
 - Deine eigenen Dateien werden nicht gelöscht. Mods laufen wie Programme: Gleiche nur mit Leuten ab, denen du vertraust.
+- **Modpacks:** Wähle ein fertiges Paket von Modrinth, Nearlan installiert Mods, Loader und Einstellungsdateien. Hast du eine Datei mit gleichem Namen, wird sie zuerst gesichert. Teilst du deine Liste, bekommen deine Freunde dasselbe Paket.
+- **Shader** und **Ressourcenpakete:** Suchen, Hinzufügen und Teilen funktioniert genauso. Shader brauchen den Mod Iris (bei Forge Oculus), den Nearlan hinzufügen kann. Wähle das Paket danach in den Grafikeinstellungen des Spiels.
 
 ## Gemeinsame Welt für Minecraft (Java)
 
@@ -61,6 +70,14 @@ So kann jemand anderes dieselbe Welt öffnen, wenn du nicht da bist.
 - Alle behalten ihre Gegenstände und ihre Position.
 - Bevor eine Welt ersetzt wird, wird der alte Stand in `Nearlan-Verileri\dunyalar` gesichert. Die letzten 3 Fassungen bleiben erhalten.
 - Die Grenze liegt bei 3 GB. Nutzt die Welt Mods, gleicht auch die Mods ab.
+
+## Zeitmaschine für Welten
+
+Setze unter **Mods für Minecraft → Weltsicherungen** bei einer Welt den Haken **Schützen**. Nearlan sichert sie bei jedem Verlassen des Spiels und bei langen Runden alle 20 Minuten. Zum Zurückgehen verlasse die Welt im Spiel und klicke neben einem Datum auf **Hierhin zurück**. Der jetzige Stand wird zuerst gesichert.
+
+- Für automatische Sicherungen muss Nearlan offen sein.
+- Behalten werden die letzten 8 Sicherungen und je eine der letzten 14 Tage, zusammen höchstens 10 GB.
+- Ist die Welt mit einem Raum geteilt, bekommen alle den alten Stand.
 
 ## Zwei Verbindungsarten
 
@@ -77,6 +94,7 @@ Gibt es eine neue Version, erscheint auf der Startseite eine Leiste. Klicke **Ak
 
 | Problem | Was tun |
 |---|---|
+| Du kommst nicht rein und weißt nicht, warum | Klicke auf **Warum kann ich nicht verbinden?**. Nearlan prüft die Schritte der Reihe nach und sagt dir, was zu tun ist. Es sieht nur nach und ändert nichts. |
 | Deine App-Version ist angeblich anders | Alle installieren die [neueste Version](https://github.com/soulforcode/nearlan/releases). |
 | Der Raum wird nicht gefunden | Prüfe den Code. Die App der Raumleitung muss offen sein. |
 | Die Verbindung läuft über ein Relay | Eine direkte Verbindung war nicht möglich. Es geht, kann aber langsam sein, und Dateien über 100 MB lassen sich nicht senden. |
@@ -87,6 +105,8 @@ Gibt es eine neue Version, erscheint auf der Startseite eine Leiste. Klicke **Ak
 ## Deine Daten
 
 Einstellungen, Freunde, Sicherungen und Protokolle liegen in `C:\Users\<Name>\Nearlan-Verileri`. Zum Deinstallieren lösche den App-Ordner. Brauchst du die Sicherungen nicht, lösche auch `Nearlan-Verileri`.
+
+Weltsicherungen liegen in `Nearlan-Verileri\zaman` und belegen höchstens 10 GB.
 
 ## Sicherheit und Datenschutz
 
@@ -99,3 +119,6 @@ Einstellungen, Freunde, Sicherungen und Protokolle liegen in `C:\Users\<Name>\Ne
 - Mods kommen von Modrinth und den Servern des Loaders. Forge und NeoForge brauchen eventuell Dateien von Mojang und Adoptium. Teilst du deine Liste, sieht der Raum deine Mods und deine Version.
 - Windows behält die Firewall-Freigaben, nach denen es gefragt hat. Du kannst sie in der Windows-Sicherheit entfernen.
 - Hinzugefügte Spielrezepte laufen nicht ohne deine Zustimmung. Nimm sie nur von Leuten an, denen du vertraust.
+- Die Einladungsseite liegt auf GitHub. Der Raumcode steht im Teil des Links nach `#`, den Browser nicht an GitHub senden. Wer den Link hat, kann in den Raum.
+- Damit Links Nearlan öffnen, wird die Adresse `nearlan://` für deinen Windows-Benutzer registriert. Unter **⚙** kannst du das abschalten.
+- Die Gruppenstatistik bleibt auf deinem Computer und wird niemandem geschickt.

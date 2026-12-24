@@ -30,6 +30,13 @@ Todos precisam da mesma versão do jogo e dos mods. O computador do dono da sala
 
 Clique em **Adicionar amigo** ao lado de alguém da sua sala. Quando a pessoa aceitar, vocês se veem na lista de amigos e você pode usar **Convidar** em vez de enviar um código. Os dois precisam estar com o Nearlan aberto. Se você tirar alguém, também sai da lista dessa pessoa.
 
+## Link de convite e segundo plano
+
+- **Copiar link de convite**, na sala, copia um link que você pode enviar pelo Discord ou WhatsApp. Quando um amigo clica, o Nearlan abre e pergunta antes de entrar. Se ele não tiver o Nearlan, a página mostra o código e o download.
+- Fechar a janela não fecha o Nearlan. Ele fica ao lado do relógio, sua sala continua e os convites chegam. Para fechar de vez, clique com o botão direito no ícone e escolha **Sair**.
+- Clique em **⚙** para mudar isso, iniciar o Nearlan com o Windows, escolher um tema ou ver as estatísticas do grupo. O dono da sala também pode escolher um ícone.
+- Se o Discord estiver aberto no seu computador, seu perfil mostra o Nearlan, o jogo e quantas pessoas estão na sala. O código e seus amigos não aparecem. Para desativar, desmarque **Mostrar no meu perfil do Discord** em **⚙**.
+
 ## Chat e arquivos
 
 Abra o **Chat** no topo da sala. O botão **＋** envia um arquivo de até 4 GB. Ele vai direto do seu computador para quem baixa, então fique na sala até terminar. Os arquivos vão para a pasta Downloads e nunca abrem sozinhos. Tenha cuidado com programas, mesmo vindos de conhecidos.
@@ -48,6 +55,8 @@ Cada pessoa tem um ponto colorido: verde é bom, amarelo é regular e vermelho �
 - Se tiver dúvida sobre o carregador, fique com o Fabric. Forge e NeoForge podem levar 1 a 2 minutos para instalar.
 - Se usa outro launcher, indique a pasta do Minecraft dele em **Mudar pasta**.
 - Os arquivos que você colocou não são apagados. Mods funcionam como programas: sincronize só com quem você confia.
+- **Modpacks:** escolha um modpack do Modrinth e o Nearlan instala os mods, o carregador e os arquivos de configuração. Se você tiver um arquivo com o mesmo nome, ele é guardado antes. Ao compartilhar sua lista, seus amigos recebem o mesmo modpack.
+- **Shaders** e **Pacotes de recursos:** são procurados, adicionados e compartilhados do mesmo jeito. Shaders precisam do mod Iris (Oculus no Forge), que o Nearlan pode adicionar. Depois selecione o pacote nas configurações de vídeo do jogo.
 
 ## Mundo compartilhado para Minecraft (Java)
 
@@ -61,6 +70,14 @@ Permite que outra pessoa abra o mesmo mundo quando você não está.
 - Cada um mantém seus itens e sua posição.
 - Antes de substituir um mundo, o estado anterior é guardado em `Nearlan-Verileri\dunyalar`. As 3 últimas versões são mantidas.
 - O limite é 3 GB. Se o mundo usa mods, sincronizem os mods também.
+
+## Máquina do tempo dos mundos
+
+Em **Mods para Minecraft → Backups dos mundos**, marque **Proteger** ao lado de um mundo. O Nearlan faz backup sempre que você sai do jogo e a cada 20 minutos em partidas longas. Para voltar, saia do mundo no jogo e clique em **Voltar a este momento** ao lado de uma data. O estado atual é guardado antes.
+
+- O Nearlan precisa estar aberto para os backups automáticos.
+- Ficam os 8 últimos backups e um de cada um dos últimos 14 dias, até 10 GB no total.
+- Se o mundo estiver compartilhado com uma sala, o estado antigo vai para todos.
 
 ## Dois tipos de conexão
 
@@ -77,6 +94,7 @@ Quando sai uma nova versão, aparece uma barra na tela inicial. Clique em **Atua
 
 | Problema | O que fazer |
 |---|---|
+| Você não consegue conectar e não sabe por quê | Clique em **Por que não consigo conectar?**. O Nearlan verifica as etapas em ordem e diz o que fazer. Ele só olha, não muda nada. |
 | Diz que sua versão é diferente | Todos devem instalar a [última versão](https://github.com/soulforcode/nearlan/releases). |
 | A sala não é encontrada | Confira o código. O aplicativo do dono deve estar aberto. |
 | Diz que a conexão passa por um retransmissor | Não foi possível conectar direto. Funciona, mas pode ser lento, e arquivos acima de 100 MB não podem ser enviados. |
@@ -87,6 +105,8 @@ Quando sai uma nova versão, aparece uma barra na tela inicial. Clique em **Atua
 ## Seus dados
 
 Configurações, amigos, cópias e registros ficam em `C:\Users\<nome>\Nearlan-Verileri`. Para desinstalar, apague a pasta do aplicativo. Apague também `Nearlan-Verileri` se não precisar das cópias.
+
+Os backups dos mundos ficam em `Nearlan-Verileri\zaman` e podem ocupar até 10 GB.
 
 ## Segurança e privacidade
 
@@ -99,3 +119,6 @@ Configurações, amigos, cópias e registros ficam em `C:\Users\<nome>\Nearlan-V
 - Os mods vêm do Modrinth e dos servidores do carregador. Forge e NeoForge podem precisar de arquivos da Mojang e do Adoptium. Ao compartilhar sua lista, a sala vê seus mods e sua versão.
 - O Windows guarda as permissões de firewall que pediu. Você pode removê-las na Segurança do Windows.
 - Receitas de jogos adicionadas não rodam sem sua aprovação. Aceite só de quem você confia.
+- A página de convite fica no GitHub. O código vai na parte do link depois de `#`, que os navegadores não enviam ao GitHub. Quem tiver o link pode entrar na sala.
+- Para os links abrirem o Nearlan, o endereço `nearlan://` é registrado para o seu usuário do Windows. Você pode desativar em **⚙**.
+- As estatísticas do grupo ficam no seu computador e não são enviadas a ninguém.

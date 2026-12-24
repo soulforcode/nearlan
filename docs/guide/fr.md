@@ -30,6 +30,13 @@ Tout le monde doit avoir la même version du jeu et des mods. L'ordinateur de l'
 
 Clique sur **Ajouter en ami** à côté de quelqu'un dans ton salon. Une fois la demande acceptée, vous vous voyez dans la liste d'amis et tu peux utiliser **Inviter** au lieu d'envoyer un code. Nearlan doit être ouvert chez vous deux. Si tu retires quelqu'un, tu disparais aussi de sa liste.
 
+## Lien d'invitation et arrière-plan
+
+- **Copier le lien d'invitation**, dans le salon, copie un lien à envoyer sur Discord ou WhatsApp. Quand un ami clique dessus, Nearlan s'ouvre et demande avant d'entrer. S'il n'a pas Nearlan, la page affiche le code et le téléchargement.
+- Fermer la fenêtre ne ferme pas Nearlan. Il reste près de l'horloge, ton salon continue et les invitations arrivent. Pour le fermer complètement, fais un clic droit sur son icône et choisis **Quitter**.
+- Clique sur **⚙** pour changer cela, démarrer Nearlan avec Windows, choisir un thème ou voir les statistiques du groupe. L'hôte peut aussi choisir une icône pour le salon.
+- Si Discord est ouvert sur ton ordinateur, ton profil affiche Nearlan, le jeu et le nombre de personnes dans le salon. Le code et tes amis ne sont pas affichés. Pour désactiver, décoche **Afficher sur mon profil Discord** dans **⚙**.
+
 ## Discussion et fichiers
 
 Ouvre **Discussion** en haut du salon. Le bouton **＋** envoie un fichier de 4 Go au maximum. Il va directement de ton ordinateur à ceux qui le téléchargent, alors reste dans le salon jusqu'à la fin. Les fichiers arrivent dans Téléchargements et ne s'ouvrent jamais seuls. Méfie-toi des programmes, même venant de proches.
@@ -48,6 +55,8 @@ Chaque personne a un point de couleur : vert pour bon, jaune pour moyen, rouge p
 - En cas de doute sur le chargeur, garde Fabric. Forge et NeoForge peuvent prendre 1 à 2 minutes à installer.
 - Avec un autre launcher, indique son dossier Minecraft avec **Changer de dossier**.
 - Tes propres fichiers ne sont pas supprimés. Les mods s'exécutent comme des programmes : synchronise seulement avec des gens de confiance.
+- **Modpacks :** choisis un pack sur Modrinth et Nearlan installe ses mods, son chargeur et ses fichiers de réglages. Si tu as un fichier du même nom, il est d'abord sauvegardé. Quand tu partages ta liste, tes amis reçoivent le même pack.
+- **Shaders** et **Packs de ressources :** la recherche, l'ajout et le partage se font de la même façon. Les shaders ont besoin du mod Iris (Oculus sur Forge), que Nearlan peut ajouter. Choisis ensuite le pack dans les options graphiques du jeu.
 
 ## Monde commun pour Minecraft (Java)
 
@@ -61,6 +70,14 @@ Quelqu'un d'autre peut ouvrir le même monde en ton absence.
 - Chacun garde ses objets et sa position.
 - Avant de remplacer un monde, l'ancien état est sauvegardé dans `Nearlan-Verileri\dunyalar`. Les 3 dernières versions sont conservées.
 - La limite est de 3 Go. Si le monde utilise des mods, synchronisez aussi les mods.
+
+## Machine à remonter le temps
+
+Dans **Mods pour Minecraft → Sauvegardes des mondes**, coche **Protéger** à côté d'un monde. Nearlan le sauvegarde chaque fois que tu quittes le jeu, et toutes les 20 minutes pendant les longues parties. Pour revenir en arrière, quitte le monde dans le jeu et clique sur **Revenir à ce moment** à côté d'une date. L'état actuel est d'abord sauvegardé.
+
+- Nearlan doit être ouvert pour les sauvegardes automatiques.
+- Les 8 dernières sauvegardes sont gardées, plus une pour chacun des 14 derniers jours, jusqu'à 10 Go au total.
+- Si le monde est partagé avec un salon, l'ancien état va à tout le monde.
 
 ## Deux types de connexion
 
@@ -77,6 +94,7 @@ Quand une nouvelle version sort, une barre apparaît sur l'écran d'accueil. Cli
 
 | Problème | Que faire |
 |---|---|
+| Tu n'arrives pas à te connecter et tu ne sais pas pourquoi | Clique sur **Pourquoi je n'arrive pas à me connecter ?**. Nearlan vérifie les étapes dans l'ordre et te dit quoi faire. Il regarde seulement et ne change rien. |
 | Ta version est signalée comme différente | Tout le monde installe la [dernière version](https://github.com/soulforcode/nearlan/releases). |
 | Le salon est introuvable | Vérifie le code. L'application de l'hôte doit être ouverte. |
 | La connexion passe par un relais | Aucune connexion directe n'a été possible. Cela fonctionne, mais peut être lent, et les fichiers de plus de 100 Mo ne passent pas. |
@@ -87,6 +105,8 @@ Quand une nouvelle version sort, une barre apparaît sur l'écran d'accueil. Cli
 ## Tes données
 
 Réglages, amis, sauvegardes et journaux sont dans `C:\Users\<nom>\Nearlan-Verileri`. Pour désinstaller, supprime le dossier de l'application. Supprime aussi `Nearlan-Verileri` si tu n'as pas besoin des sauvegardes.
+
+Les sauvegardes des mondes sont dans `Nearlan-Verileri\zaman` et peuvent occuper jusqu'à 10 Go.
 
 ## Sécurité et confidentialité
 
@@ -99,3 +119,6 @@ Réglages, amis, sauvegardes et journaux sont dans `C:\Users\<nom>\Nearlan-Veril
 - Les mods viennent de Modrinth et des serveurs du chargeur. Forge et NeoForge peuvent avoir besoin de fichiers de Mojang et d'Adoptium. En partageant ta liste, tu montres tes mods et ta version au salon.
 - Windows garde les autorisations de pare-feu qu'il t'a demandées. Tu peux les retirer dans Sécurité Windows.
 - Les recettes de jeux ajoutées ne s'exécutent pas sans ton accord. N'accepte que celles de gens de confiance.
+- La page d'invitation est sur GitHub. Le code du salon est dans la partie du lien après `#`, que les navigateurs n'envoient pas à GitHub. Toute personne qui a le lien peut entrer dans le salon.
+- Pour que les liens ouvrent Nearlan, l'adresse `nearlan://` est enregistrée pour ton utilisateur Windows. Tu peux le désactiver dans **⚙**.
+- Les statistiques du groupe restent sur ton ordinateur et ne sont envoyées à personne.

@@ -30,6 +30,13 @@ Everyone needs the same version of the game and its mods. The room owner's compu
 
 Click **Add friend** next to someone in your room. Once they accept, you see each other in the friends list and can use **Invite** instead of sending a code. Both of you need Nearlan open. Removing someone removes you from their list too.
 
+## Invite link and running in the background
+
+- **Copy invite link** in the room copies a link you can send on Discord or WhatsApp. When a friend clicks it, Nearlan opens and asks before joining. If they don't have Nearlan, the page shows the code and the download.
+- Closing the window doesn't close Nearlan. It moves next to the clock, your room stays open and invites still arrive. To close it completely, right-click its icon and choose **Quit**.
+- Press **⚙** to change this, start Nearlan with Windows, choose a theme or see your group's statistics. The room owner can also choose an icon for the room.
+- If Discord is open on your computer, your profile shows Nearlan, the game and the number of people in the room. The room code and your friends are not shown. To turn this off, clear **Show on my Discord profile** in **⚙**.
+
 ## Chat and files
 
 Open **Chat** at the top of the room. The **＋** button sends a file of up to 4 GB. It goes straight from your computer to the people who download it, so stay in the room until they finish. Files are saved to your Downloads folder and never open by themselves. Be careful with programs, even from people you know.
@@ -48,6 +55,8 @@ Each person has a coloured dot: green is good, yellow is fair, red is poor. The 
 - If you aren't sure about the loader, stay with Fabric. Forge and NeoForge can take 1–2 minutes to install.
 - If you use another launcher, choose its Minecraft folder with **Change folder**.
 - Files you added yourself are not deleted. Mods run like programs, so sync only with people you trust.
+- **Modpacks:** choose a ready-made pack from Modrinth and Nearlan installs its mods, loader and settings files. If you have a settings file with the same name, it's backed up first. When you share your list, your friends get the same pack.
+- **Shaders** and **Resource packs:** search, add and share them the same way. Shaders need the Iris mod (Oculus on Forge), which Nearlan can add for you. Then select the pack in the game's video settings.
 
 ## Shared world for Minecraft (Java)
 
@@ -61,6 +70,14 @@ This lets someone else open the same world when you are away.
 - Everyone keeps their own items and position.
 - Before a world is replaced, the old state is saved in `Nearlan-Verileri\dunyalar`. The last 3 versions are kept.
 - The limit is 3 GB. If the world uses mods, sync the mods too.
+
+## World time machine
+
+In **Mods for Minecraft → World backups**, tick **Protect** next to a world. Nearlan backs it up each time you leave the game, and every 20 minutes during long sessions. To go back, leave the world in the game and press **Go back to this** next to a date. The current state is saved first.
+
+- Nearlan must be open for automatic backups.
+- The last 8 backups are kept, plus one for each of the last 14 days, up to 10 GB in total.
+- If the world is shared with a room, the older state goes to everyone.
 
 ## Two connection types
 
@@ -77,6 +94,7 @@ When a new version is out, a bar appears on the home screen. Click **Update**. N
 
 | Problem | What to do |
 |---|---|
+| You can't connect and don't know why | Press **Why can't I connect?**. Nearlan checks the steps in order and tells you what to do. It only looks and changes nothing. |
 | It says your app version is different | Everyone should install the [latest version](https://github.com/soulforcode/nearlan/releases). |
 | The room isn't found | Check the code. The room owner's app must be open. |
 | It says the connection goes through a relay | No direct connection was possible. It works but can be slow, and files over 100 MB can't be sent. |
@@ -87,6 +105,8 @@ When a new version is out, a bar appears on the home screen. Click **Update**. N
 ## Your data
 
 Settings, friends, backups and logs are in `C:\Users\<name>\Nearlan-Verileri`. To uninstall, delete the app folder. Delete `Nearlan-Verileri` too if you don't need the backups.
+
+World backups are in `Nearlan-Verileri\zaman` and can use up to 10 GB.
 
 ## Security and privacy
 
@@ -99,3 +119,6 @@ Settings, friends, backups and logs are in `C:\Users\<name>\Nearlan-Verileri`. T
 - Mods come from Modrinth and the loader's own servers. Forge and NeoForge may also need files from Mojang and Adoptium. Sharing your list tells the room your mods and version.
 - Windows keeps the firewall permissions it asked you about. You can remove them in Windows Security.
 - Added game recipes don't run without your approval. Accept them only from people you trust.
+- The invite page is on GitHub. The room code is in the part of the link after `#`, which browsers don't send to GitHub. Anyone who has the link can enter the room.
+- So that links can open Nearlan, the `nearlan://` address is registered for your Windows user. You can turn it off in **⚙**.
+- Group statistics stay on your computer and aren't sent to anyone.
