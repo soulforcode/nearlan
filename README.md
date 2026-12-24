@@ -11,11 +11,13 @@ Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LA
 **Guide in your language:** [English](docs/guide/en.md) · [Türkçe](docs/guide/tr.md) · [Español](docs/guide/es.md) · [Português (Brasil)](docs/guide/pt.md) · [Deutsch](docs/guide/de.md) · [Français](docs/guide/fr.md) · [Italiano](docs/guide/it.md) · [Русский](docs/guide/ru.md) · [日本語](docs/guide/ja.md) · [한국어](docs/guide/ko.md) · [简体中文](docs/guide/zh.md)
 
 > [!WARNING]
-> **v0.7 is not stable.** It passed automated tests, but nobody has used it with friends yet. The safer choice is [v0.5](https://github.com/soulforcode/nearlan/releases/tag/v0.5-beta), which doesn't have everything listed below.
+> **v0.8 is new and not stable.** It passed automated tests, but nobody has played with friends on it yet. The safer choice is [v0.5](https://github.com/soulforcode/nearlan/releases/tag/v0.5-beta), which doesn't have everything listed below.
 
 **Beta.** The chosen person starts the server inside the game, and Nearlan finds it and opens it only to the room. For Minecraft Java, Nearlan can also run the server itself. It has been used to play Minecraft Java between two homes. Other games haven't been tried yet.
 
-![A room with three people. The map shows how close everyone's connection is, Minecraft is open to the room, and the list suggests who should host.](docs/images/screenshot.png)
+https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
+
+![A room with three people. The map shows how close everyone's connection is, Minecraft is open to the room, and the chat is open on the right.](docs/images/screenshot.png)
 
 ## What it does
 
@@ -26,7 +28,8 @@ Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LA
 - Finds out why you can't connect and tells you what to do.
 - Runs a Minecraft Java server with one click. If the host leaves or loses their connection, the server continues on a friend's PC, and so does the room.
 - Reads Minecraft crash reports and turns off the mod that most likely caused the crash.
-- For Minecraft Java rooms: finds, installs and syncs mods (Fabric, NeoForge, Forge), modpacks, shaders and resource packs, hands the shared world over so anyone can host it next, and takes a world back to an earlier moment.
+- For Minecraft Java rooms: finds, installs and syncs mods (Fabric, NeoForge, Forge), modpacks, shaders and resource packs. Each has a page with pictures and a description, and mods that need other mods show them first. It also hands the shared world over so anyone can host it next, and takes a world back to an earlier moment.
+- Opens your Minecraft launcher, lets you make your own modpacks, and shows everyone's Minecraft face in the room.
 - Keeps running next to the clock so you don't miss invites, and has six themes.
 - Works in 11 languages and updates itself.
 
@@ -43,6 +46,7 @@ Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LA
 - **Moving the server:** while people play, only the changed 4 KB blocks of the world go to up to two people who agreed to continue it (`src/core/snapshots.js`). When the host is gone, the next person starts from the last backup, and the old host's server stops as soon as it sees the room again (`src/core/mc-handover.js`).
 - **Moving the room:** the room's identity comes from its code, so another member can continue it at the same address (`src/core/session.js`).
 - **World time machine:** each file version is stored once, so a new backup only takes the space of what changed (`src/core/time-machine.js`).
+- **Faces:** only the 64 colours of the face are shared, never a picture file or an address (`src/core/face.js`). The skin is looked up at Mojang when you ask for it.
 - **Invite links:** a static page in `docs` opens `nearlan://` links. The room code is after the `#`, so it never reaches the web server. The app asks before joining.
 - **Updates:** a new version comes from this repository's releases and is checked against the SHA-256 digest GitHub publishes for the file.
 - **Server recipes:** optional JSON files that describe how to run a dedicated server. See [Writing a server recipe](docs/recipes.md).

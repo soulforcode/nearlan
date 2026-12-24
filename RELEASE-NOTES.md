@@ -1,22 +1,33 @@
-> [!WARNING]
-> **This version is not stable.** It passed automated tests, but nobody has used it with friends yet. If you want the safer choice, stay on [v0.5](https://github.com/soulforcode/nearlan/releases/tag/v0.5-beta).
->
-> Tried with the real game, but only by an automated test on one PC: joining and playing on a modded server started by Nearlan, moving that server to the other player, the owner's Nearlan being killed during the game (the other player's PC took over in about 80 seconds), and finding a broken mod after a crash. Not tried yet: the same between two homes, large modpacks, and a real internet outage during a game. Keep your own backup of worlds you care about.
+https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 
-To update from v0.5 or v0.6, click **Update** on the home screen. If something breaks, please [open an issue](https://github.com/soulforcode/nearlan/issues).
+> [!WARNING]
+> **This version is new and not stable.** It passed automated tests, but nobody has played with friends on it yet. If you want the safer choice, stay on [v0.5](https://github.com/soulforcode/nearlan/releases/tag/v0.5-beta).
+>
+> Not tried yet: opening real launchers with **Start Minecraft** (only tested without actually starting them), the administrator prompt changes on other people's PCs, and choosing a skin file by hand. Keep your own backup of worlds you care about.
+
+To update from v0.5 or later, click **Update** on the home screen. If something breaks, please [open an issue](https://github.com/soulforcode/nearlan/issues).
 
 ## New
 
-- **Minecraft server with one click:** the person the room owner picks chooses a world and presses **Start server**. Nearlan downloads the official Minecraft server and Java, installs the room's mods and opens the server only to the room. Nobody has to keep the world open in the game. **Open to LAN** still works as before.
-- **The server keeps running:** if the host leaves, the world is saved and the server moves to a friend who agreed to continue it. If the host's internet or PC fails, the server continues after one or two minutes from the last backup. Backups are made every 5 minutes, so the last few minutes can be lost.
-- **The room keeps running too:** if the room owner leaves, the room continues with someone else under the same code. To end it, choose **Close for everyone**.
-- **Crash helper:** when Minecraft crashes, Nearlan reads the report, shows the mod that most likely caused it and turns it off with one click. You can turn it back on later.
+- **New look:** thinner lines, line icons, more space between texts and short, soft transitions on every screen and in all six themes.
+- **Minecraft faces:** choose your face next to your name. Find it with your Minecraft name, pick one of eight ready-made faces or use your own skin file. Friends on v0.8 see it on the map, in the lists and in chat. It doesn't change your skin in the game.
+- **Mod pages:** click a mod, shader, resource pack or modpack to see its pictures and description, who needs it and what is installed with it.
+- **Required mods are shown first:** if a mod needs other mods, Nearlan shows them with their pictures and sizes and asks before downloading.
+- **Mod categories:** browse by adventure, magic, technology, performance and more.
+- **My mods and My modpacks:** see everything you installed in one place, make your own modpacks and switch between them with one click.
+- **Start Minecraft from Nearlan:** opens your launcher. If you have more than one, you choose it once.
+- **Server settings:** choose how much RAM the one-click server gets and how far players can see. Nearlan suggests an amount.
 
-Everyone in the room needs v0.7 for the server and the room to move to someone else. You can still share a room with people on v0.4 to v0.6.
+## Fixed
+
+- If the Windows administrator prompt was hidden behind other windows, the app looked stuck on "connecting to the virtual network". It now tells you where to find the prompt, and you can continue with the simple connection.
+- Texts no longer jump when you change the mod category.
+
+Friends on different versions from v0.4 on can still share a room.
 
 ## Install
 
-Download `Nearlan-beta-v0.7-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
+Download `Nearlan-beta-v0.8-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
 
 ## Good to know
 
@@ -24,10 +35,8 @@ Download `Nearlan-beta-v0.7-windows.zip`, extract everything and open **Nearlan.
 - 64-bit Windows only. Tested on Windows 11.
 - The one-click server is for Minecraft Java. Each person who runs it accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA) in the app first.
 - The server runs a copy of your world. Don't open the same world in singleplayer until the server stops.
-- The server only moves to people who ticked **Continue on my PC if needed**. If nobody did, it closes and the world stays on the host's PC.
-- A world can't move to someone whose connection goes through a relay if more than 100 MB has to be sent.
-- If you lose your connection for more than about 90 seconds, you may have to join again with the code.
-- The crash helper can guess wrong. Turning a mod off doesn't delete it.
+- When you look up your face, your Minecraft name is sent to Mojang. Nearlan never asks for your Minecraft account or password.
+- Some launchers load mods only from their own folder. Mods installed by Nearlan don't show up there.
 - To close Nearlan completely, right-click its icon next to the clock and choose **Quit**.
 - Mods run like programs. Only install packs you trust.
 - Native speakers haven't checked the translations yet. Please report anything that sounds wrong.
