@@ -22,7 +22,7 @@ L'application s'ouvre dans la langue de ton Windows, modifiable en haut à droit
 5. La personne choisie ouvre le jeu et crée un serveur LAN depuis le jeu. Dans Minecraft Java : entre dans un monde, **Échap**, puis **Ouvrir au LAN**. Nearlan trouve le serveur en quelques secondes et l'ouvre au salon.
 6. Les autres regardent la liste LAN du jeu. Si le serveur n'y est pas, saisissez l'adresse affichée par Nearlan. Dans Minecraft : **Multijoueur → Connexion rapide**.
 
-Tout le monde doit avoir la même version du jeu et des mods. L'ordinateur de l'hôte du salon et celui qui ouvre le serveur doivent rester allumés.
+Tout le monde doit avoir la même version du jeu et des mods. L'ordinateur qui ouvre le serveur doit rester allumé.
 
 **Si le serveur n'est pas trouvé :** cherche ton jeu parmi les programmes listés par Nearlan et clique sur **Ouvrir au salon**. S'il n'y est pas, saisis le numéro de port affiché par le jeu.
 
@@ -70,6 +70,23 @@ Quelqu'un d'autre peut ouvrir le même monde en ton absence.
 - Chacun garde ses objets et sa position.
 - Avant de remplacer un monde, l'ancien état est sauvegardé dans `Nearlan-Verileri\dunyalar`. Les 3 dernières versions sont conservées.
 - La limite est de 3 Go. Si le monde utilise des mods, synchronisez aussi les mods.
+
+## Serveur Minecraft en un clic (Java)
+
+Pas besoin d'ouvrir le monde dans le jeu. Nearlan peut faire tourner le serveur Minecraft officiel en arrière-plan.
+
+1. L'hôte du salon choisit qui fait tourner le serveur. Cette personne clique sur **Nearlan s'en charge** et choisit un monde ou en crée un.
+2. La première fois, lis et accepte les conditions d'utilisation de Minecraft, puis clique sur **Lancer le serveur**. Nearlan télécharge le serveur officiel et Java, et installe les mods du salon. Le premier lancement peut prendre quelques minutes.
+3. À la fin, clique sur **Arrêter le serveur**. Le monde est enregistré et partagé avec le salon.
+
+- Le serveur utilise une copie du monde : ne l'ouvre pas en solo pendant ce temps. Tu gardes tes objets.
+- Si quelqu'un joue sans compte Minecraft, décoche **Tout le monde a un compte Minecraft officiel**.
+- **Garder le serveur ouvert :** coche **Continuer sur mon PC si besoin**. Si la personne qui ouvre le serveur part, le monde est enregistré et le serveur passe chez quelqu'un qui a coché la case. Si son internet ou son PC lâche, il reprend une ou deux minutes plus tard depuis la dernière sauvegarde. Une sauvegarde est faite toutes les 5 minutes, les dernières minutes peuvent donc être perdues.
+- Si l'hôte du salon part, le salon continue chez quelqu'un d'autre avec le même code. Pour y mettre fin, choisis **Fermer pour tout le monde**.
+
+## Si Minecraft plante
+
+Quand Nearlan est ouvert, il lit le rapport de plantage et montre le mod probablement en cause. **Désactiver ce mod** n'efface rien et tu peux le réactiver au même endroit. La supposition peut être fausse. Si ça plante encore, regarde le nouveau rapport.
 
 ## Machine à remonter le temps
 

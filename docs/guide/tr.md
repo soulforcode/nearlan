@@ -22,7 +22,7 @@ Uygulama Windows'unun dilinde açılır, sağ üstten değiştirebilirsin. Odada
 5. Seçilen kişi oyununu açar ve oyunun içinden LAN sunucusu kurar. Minecraft Java'da: dünyaya gir, **Esc → Yerel Ağda Paylaş**. Nearlan sunucuyu birkaç saniyede bulup odaya açar.
 6. Diğerleri oyunun LAN listesine bakar. Sunucu orada yoksa Nearlan'daki adresi oyuna yazar. Minecraft'ta: **Çok Oyunculu → Doğrudan Bağlantı**.
 
-Herkeste oyunun ve modların aynı sürümü olmalı. Oda sahibinin ve sunucuyu açan kişinin bilgisayarı açık kalmalı.
+Herkeste oyunun ve modların aynı sürümü olmalı. Sunucuyu açan kişinin bilgisayarı açık kalmalı.
 
 **Sunucu bulunmazsa:** Nearlan'ın listelediği programlarda oyununu bulup **Odaya aç** de. Listede yoksa oyunun gösterdiği port numarasını yaz.
 
@@ -70,6 +70,23 @@ Sen yokken bir başkası aynı dünyayı açabilsin diye.
 - Herkesin eşyası ve yeri kendine kalır.
 - Dünya değiştirilmeden önce eski hâli `Nearlan-Verileri\dunyalar` klasöründe saklanır. Son 3 sürüm tutulur.
 - Sınır 3 GB'tır. Dünyada mod varsa modları da eşitleyin.
+
+## Tek tıkla Minecraft sunucusu (Java)
+
+Dünyayı oyunda açman gerekmez. Nearlan, resmî Minecraft sunucusunu arka planda çalıştırabilir.
+
+1. Oda sahibi sunucuyu kimin çalıştıracağını seçer. O kişi **Nearlan açsın** der, dünyasını seçer ya da yeni dünya oluşturur.
+2. İlk seferde Minecraft kullanım koşullarını okuyup kabul et, sonra **Sunucuyu başlat** düğmesine bas. Nearlan resmî sunucuyu ve Java'yı indirir, odanın modlarını kurar. İlk açılış birkaç dakika sürebilir.
+3. Bitince **Sunucuyu durdur** de. Dünya kaydedilir ve odayla paylaşılır.
+
+- Sunucu dünyanın bir kopyasını kullanır; bu sırada o dünyayı tek oyunculuda açma. Eşyaların seninle gelir.
+- Minecraft hesabı olmadan oynayan varsa **Herkesin Minecraft hesabı orijinal** seçeneğini kapat.
+- **Sunucu kapanmasın:** **Gerekirse benim bilgisayarımda sürsün** seçeneğini işaretle. Sunucuyu açan kişi ayrılırsa dünya kaydedilir ve sunucu, işaretleyenlerden birine geçer. İnterneti ya da bilgisayarı giderse sunucu bir iki dakika sonra son yedekten sürer. Yedek 5 dakikada bir alınır, yani son birkaç dakika kaybolabilir.
+- Oda sahibi ayrılırsa oda aynı kodla başka birinde sürer. Odayı bitirmek için **Herkes için kapat** de.
+
+## Minecraft çökerse
+
+Nearlan açıkken çökme raporunu okur ve büyük olasılıkla neden olan modu gösterir. **Bu modu kapat** hiçbir şeyi silmez, modu aynı yerden geri açabilirsin. Tahmin yanlış olabilir. Yine çökerse yeni rapora bak.
 
 ## Dünya zaman makinesi
 

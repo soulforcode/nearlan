@@ -22,7 +22,7 @@ Die App öffnet sich in der Sprache deines Windows, oben rechts kannst du sie ä
 5. Die gewählte Person öffnet das Spiel und startet darin einen LAN-Server. In Minecraft Java: Welt betreten, **Esc**, dann **Im LAN öffnen**. Nearlan findet den Server in wenigen Sekunden und öffnet ihn für den Raum.
 6. Die anderen schauen in die LAN-Liste des Spiels. Steht der Server nicht dort, gebt ihr die Adresse aus Nearlan ein. In Minecraft: **Mehrspieler → Direktverbindung**.
 
-Alle brauchen dieselbe Version des Spiels und der Mods. Die Computer der Raumleitung und der Person mit dem Server müssen an bleiben.
+Alle brauchen dieselbe Version des Spiels und der Mods. Der Computer der Person mit dem Server muss an bleiben.
 
 **Wird der Server nicht gefunden:** Suche dein Spiel unter den Programmen, die Nearlan auflistet, und klicke **Für den Raum öffnen**. Fehlt es dort, gib die Portnummer ein, die das Spiel zeigt.
 
@@ -70,6 +70,23 @@ So kann jemand anderes dieselbe Welt öffnen, wenn du nicht da bist.
 - Alle behalten ihre Gegenstände und ihre Position.
 - Bevor eine Welt ersetzt wird, wird der alte Stand in `Nearlan-Verileri\dunyalar` gesichert. Die letzten 3 Fassungen bleiben erhalten.
 - Die Grenze liegt bei 3 GB. Nutzt die Welt Mods, gleicht auch die Mods ab.
+
+## Minecraft-Server mit einem Klick (Java)
+
+Du musst die Welt nicht im Spiel öffnen. Nearlan kann den offiziellen Minecraft-Server im Hintergrund ausführen.
+
+1. Die Raumleitung wählt, wer den Server ausführt. Diese Person klickt **Nearlan startet ihn** und wählt eine Welt oder erstellt eine neue.
+2. Lies und akzeptiere beim ersten Mal die Minecraft-Nutzungsbedingungen und klicke **Server starten**. Nearlan lädt den offiziellen Server und Java herunter und installiert die Mods des Raums. Der erste Start kann einige Minuten dauern.
+3. Klicke am Ende **Server stoppen**. Die Welt wird gespeichert und mit dem Raum geteilt.
+
+- Der Server nutzt eine Kopie der Welt. Öffne sie solange nicht im Einzelspieler. Deine Gegenstände behältst du.
+- Spielt jemand ohne Minecraft-Konto, schalte **Alle haben ein originales Minecraft-Konto** aus.
+- **Server am Laufen halten:** Kreuze **Bei Bedarf auf meinem PC weiterführen** an. Geht der Host, wird die Welt gespeichert und der Server wechselt zu einer Person, die das angekreuzt hat. Fällt Internet oder PC des Hosts aus, geht es nach ein bis zwei Minuten vom letzten Backup weiter. Backups gibt es alle 5 Minuten, die letzten Minuten können also verloren gehen.
+- Geht die Raumleitung, läuft der Raum mit demselben Code bei jemand anderem weiter. Zum Beenden wähle **Für alle schließen**.
+
+## Wenn Minecraft abstürzt
+
+Ist Nearlan offen, liest es den Absturzbericht und zeigt die wahrscheinlich schuldige Mod. **Diese Mod ausschalten** löscht nichts, und du kannst sie an derselben Stelle wieder einschalten. Die Vermutung kann falsch sein. Stürzt es wieder ab, sieh dir den neuen Bericht an.
 
 ## Zeitmaschine für Welten
 

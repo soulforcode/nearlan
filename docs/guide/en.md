@@ -22,7 +22,7 @@ The app opens in your Windows language. You can change it at the top right. Ever
 5. The chosen person opens the game and starts a LAN server inside it. In Minecraft Java: enter a world, press **Esc**, then **Open to LAN**. Nearlan finds the server in a few seconds and opens it to the room.
 6. The others look at the LAN list in the game. If the server isn't there, type the address Nearlan shows. In Minecraft: **Multiplayer → Direct Connection**.
 
-Everyone needs the same version of the game and its mods. The room owner's computer and the host's computer must stay on.
+Everyone needs the same version of the game and its mods. The host's computer must stay on.
 
 **If the server isn't found:** look at the programs Nearlan lists on your computer and click **Open to room** next to your game. If it isn't listed, enter the port number the game shows.
 
@@ -70,6 +70,23 @@ This lets someone else open the same world when you are away.
 - Everyone keeps their own items and position.
 - Before a world is replaced, the old state is saved in `Nearlan-Verileri\dunyalar`. The last 3 versions are kept.
 - The limit is 3 GB. If the world uses mods, sync the mods too.
+
+## Minecraft server with one click (Java)
+
+You don't have to open the world in the game. Nearlan can run the official Minecraft server in the background.
+
+1. The room owner picks who runs the server. That person chooses **Let Nearlan run it** and picks a world or creates a new one.
+2. The first time, read and accept the Minecraft EULA, then press **Start server**. Nearlan downloads the official server and Java and installs the room's mods. The first start can take a few minutes.
+3. Press **Stop server** when you finish. The world is saved and shared with the room.
+
+- The server uses a copy of the world, so don't open that world in singleplayer meanwhile. Your items come with you.
+- If someone plays without a Minecraft account, turn off **Everyone has an official Minecraft account**.
+- **Keep the server running:** tick **Continue on my PC if needed**. If the host leaves, the world is saved and the server moves to one of the people who ticked it. If the host's internet or PC fails, it continues after one or two minutes from the last backup. Backups are made every 5 minutes, so the last few minutes can be lost.
+- If the room owner leaves, the room continues with someone else under the same code. To end it, choose **Close for everyone**.
+
+## If Minecraft crashes
+
+Nearlan reads the crash report while it's open and shows the mod that most likely caused it. **Turn this mod off** doesn't delete anything, and you can turn the mod back on in the same place. The guess can be wrong. If it still crashes, look at the new report.
 
 ## World time machine
 

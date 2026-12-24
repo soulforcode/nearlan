@@ -22,7 +22,7 @@ La aplicación se abre en el idioma de tu Windows y puedes cambiarlo arriba a la
 5. La persona elegida abre el juego y crea un servidor LAN desde dentro. En Minecraft Java: entra en un mundo, pulsa **Esc** y luego **Abrir en LAN**. Nearlan encuentra el servidor en unos segundos y lo abre a la sala.
 6. Los demás miran la lista LAN del juego. Si el servidor no está, escriben la dirección que muestra Nearlan. En Minecraft: **Multijugador → Conexión directa**.
 
-Todos necesitan la misma versión del juego y de los mods. El ordenador del dueño y el de quien abre el servidor deben seguir encendidos.
+Todos necesitan la misma versión del juego y de los mods. El ordenador de quien abre el servidor debe seguir encendido.
 
 **Si no se encuentra el servidor:** busca tu juego en los programas que muestra Nearlan y pulsa **Abrir a la sala**. Si no está, escribe el número de puerto que indica el juego.
 
@@ -70,6 +70,23 @@ Permite que otra persona abra el mismo mundo cuando no estés.
 - Cada uno conserva sus objetos y su posición.
 - Antes de sustituir un mundo, el estado anterior se guarda en `Nearlan-Verileri\dunyalar`. Se conservan las 3 últimas versiones.
 - El límite es de 3 GB. Si el mundo usa mods, sincronizad también los mods.
+
+## Servidor de Minecraft con un clic (Java)
+
+No hace falta abrir el mundo en el juego. Nearlan puede ejecutar el servidor oficial de Minecraft en segundo plano.
+
+1. El dueño de la sala elige quién lo ejecuta. Esa persona pulsa **Que lo abra Nearlan** y elige un mundo o crea uno nuevo.
+2. La primera vez, lee y acepta las condiciones de uso de Minecraft y pulsa **Iniciar servidor**. Nearlan descarga el servidor oficial y Java e instala los mods de la sala. La primera vez puede tardar unos minutos.
+3. Al terminar, pulsa **Detener servidor**. El mundo se guarda y se comparte con la sala.
+
+- El servidor usa una copia del mundo, así que no lo abras mientras tanto en un jugador. Conservas tus objetos.
+- Si alguien juega sin cuenta de Minecraft, desactiva **Todos tienen una cuenta oficial de Minecraft**.
+- **Que el servidor no se cierre:** marca **Continuar en mi PC si hace falta**. Si quien tiene el servidor sale, el mundo se guarda y el servidor pasa a alguien que lo marcó. Si falla su internet o su PC, sigue uno o dos minutos después desde la última copia. Se hace una copia cada 5 minutos, así que pueden perderse los últimos minutos.
+- Si sale el dueño de la sala, esta sigue con otra persona y el mismo código. Para terminarla, elige **Cerrar para todos**.
+
+## Si Minecraft se cierra por un error
+
+Con Nearlan abierto, se lee el informe del fallo y se muestra el mod que probablemente lo causó. **Desactivar este mod** no borra nada y puedes activarlo de nuevo en el mismo sitio. La suposición puede ser incorrecta. Si vuelve a fallar, mira el nuevo informe.
 
 ## Máquina del tiempo de mundos
 

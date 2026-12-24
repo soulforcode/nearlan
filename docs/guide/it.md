@@ -22,7 +22,7 @@ L'app si apre nella lingua del tuo Windows e puoi cambiarla in alto a destra. Ne
 5. La persona scelta apre il gioco e crea un server LAN dal gioco. In Minecraft Java: entra in un mondo, premi **Esc**, poi **Rete locale**. Nearlan trova il server in pochi secondi e lo apre alla stanza.
 6. Gli altri guardano l'elenco LAN del gioco. Se il server non c'è, scrivono l'indirizzo mostrato da Nearlan. In Minecraft: **Multigiocatore → Accesso diretto**.
 
-Tutti devono avere la stessa versione del gioco e delle mod. Il computer del proprietario e quello di chi apre il server devono restare accesi.
+Tutti devono avere la stessa versione del gioco e delle mod. Il computer di chi apre il server deve restare acceso.
 
 **Se il server non viene trovato:** cerca il tuo gioco tra i programmi elencati da Nearlan e fai clic su **Apri alla stanza**. Se non c'è, scrivi il numero di porta mostrato dal gioco.
 
@@ -70,6 +70,23 @@ Permette a qualcun altro di aprire lo stesso mondo quando non ci sei.
 - Ognuno mantiene i propri oggetti e la propria posizione.
 - Prima di sostituire un mondo, lo stato precedente viene salvato in `Nearlan-Verileri\dunyalar`. Restano le ultime 3 versioni.
 - Il limite è 3 GB. Se il mondo usa mod, sincronizzate anche le mod.
+
+## Server Minecraft con un clic (Java)
+
+Non serve aprire il mondo nel gioco. Nearlan può far girare il server ufficiale di Minecraft in background.
+
+1. Il proprietario della stanza sceglie chi lo fa girare. Quella persona fa clic su **Lo apre Nearlan** e sceglie un mondo o ne crea uno nuovo.
+2. La prima volta leggi e accetta le condizioni d'uso di Minecraft, poi fai clic su **Avvia server**. Nearlan scarica il server ufficiale e Java e installa le mod della stanza. Il primo avvio può richiedere alcuni minuti.
+3. Alla fine fai clic su **Ferma server**. Il mondo viene salvato e condiviso con la stanza.
+
+- Il server usa una copia del mondo, quindi nel frattempo non aprirlo in giocatore singolo. I tuoi oggetti restano con te.
+- Se qualcuno gioca senza account Minecraft, disattiva **Tutti hanno un account Minecraft originale**.
+- **Tieni aperto il server:** spunta **Se serve, continua sul mio PC**. Se chi ospita esce, il mondo viene salvato e il server passa a qualcuno che ha spuntato la casella. Se il suo internet o il suo PC si blocca, continua dopo uno o due minuti dall'ultima copia. Si fa una copia ogni 5 minuti, quindi gli ultimi minuti possono andare persi.
+- Se il proprietario esce, la stanza continua con qualcun altro e lo stesso codice. Per chiuderla scegli **Chiudi per tutti**.
+
+## Se Minecraft va in crash
+
+Con Nearlan aperto, il rapporto viene letto e compare la mod che probabilmente ha causato il crash. **Disattiva questa mod** non cancella nulla e puoi riattivarla nello stesso posto. L'ipotesi può essere sbagliata. Se va ancora in crash, guarda il nuovo rapporto.
 
 ## Macchina del tempo dei mondi
 
