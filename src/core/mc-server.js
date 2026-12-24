@@ -33,6 +33,11 @@ export function memoryFor(totalGb, mods = 0, freeGb = totalGb) {
   const want = mods > 120 ? totalGb * 0.4 : mods > 20 ? totalGb * 0.3 : totalGb * 0.25;
   return Math.max(1, Math.min(10, Math.round(Math.min(want, Math.max(freeGb - 1, 2)))));
 }
+/** Kişinin sunucuya verebileceği en çok RAM; Windows'a ve oyunun kendisine yer kalır. */
+export const maxRam = (totalGb) => Math.max(2, Math.min(32, Math.round(totalGb) - 3));
+export const VIEWS = [6, 8, 10, 12, 16];
+/** Kaydedilen seçim: ram null ise Nearlan belirler. */
+export const cleanPrefs = ({ ram, view } = {}, totalGb = os.totalmem() / 1024 ** 3) => ({ ram: Number.isInteger(ram) && ram >= 1 ? Math.min(ram, maxRam(totalGb)) : null, view: VIEWS.includes(view) ? view : 10 });
 const esc = (s) => [...String(s)].map((c) => (/[\\:=#!]/.test(c) ? `\\${c}` : c > '~' || c < ' ' ? [...Array(c.length)].map((_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`).join('') : c)).join('');
 /** Eski ayarlar korunur, Nearlan'ın bildikleri üstüne yazılır. */
 export function properties(old, set) {
@@ -50,17 +55,18 @@ export async function freePort(host, prefer = 25565) {
 
 export class McServer extends EventEmitter {
   /** servers: ServerManager; onWorld(tanım): dünyanın yeni hâli odaya verilir. fetcher, download, text, runInstall testte değiştirilir. */
-  constructor({ dataDir, mods, worlds, servers, guard, javaRoots = [], fetcher = fetchJson, download = downloadVerified, text = fetchText, runInstall = runInstaller, java = getJava, onWorld = () => {}, note = () => {}, specs = () => ({ total: os.totalmem() / 1024 ** 3, free: os.freemem() / 1024 ** 3 }) }) {
+  constructor({ dataDir, mods, worlds, servers, guard, javaRoots = [], fetcher = fetchJson, download = downloadVerified, text = fetchText, runInstall = runInstaller, java = getJava, onWorld = () => {}, note = () => {}, prefs = () => ({}), specs = () => ({ total: os.totalmem() / 1024 ** 3, free: os.freemem() / 1024 ** 3 }) }) {
     super();
-    Object.assign(this, { dataDir, root: path.join(dataDir, 'sunucular', 'minecraft'), work: path.join(dataDir, 'sunucular', '.kurulum'), mods, worlds, servers, guard, javaRoots, fetcher, download, text, runInstall, java, onWorld, note, specs });
+    Object.assign(this, { dataDir, root: path.join(dataDir, 'sunucular', 'minecraft'), work: path.join(dataDir, 'sunucular', '.kurulum'), mods, worlds, servers, guard, javaRoots, fetcher, download, text, runInstall, java, onWorld, note, prefs, specs });
     this.now = null; // çalışan sunucu: { dir, m, port, bindIp }
     this.problem = null; // son açılışta çöktüyse nedeni
     this.skip = new Set(); // sunucuda kapatılan modlar
     this.list = null;
   }
   get active() { return Boolean(this.now); }
+  pref(total = this.specs().total) { return cleanPrefs(this.prefs(), total); }
   dir(id) { if (!isRev(id)) throw new Error('DUNYA_YOK'); return path.join(this.root, id); }
-  view() { return { active: this.active, world: this.now?.m?.name ?? null, mc: this.now?.m?.mc ?? null, type: this.now?.m?.type ?? null, online: this.now?.m?.online ?? null, problem: this.problem, versions: this.list?.filter((v) => v.type === 'release').slice(0, 40).map((v) => v.id) ?? null, skipped: [...this.skip] }; }
+  view() { return { active: this.active, world: this.now?.m?.name ?? null, mc: this.now?.m?.mc ?? null, type: this.now?.m?.type ?? null, online: this.now?.m?.online ?? null, gb: this.now?.gb ?? null, problem: this.problem, versions: this.list?.filter((v) => v.type === 'release').slice(0, 40).map((v) => v.id) ?? null, skipped: [...this.skip] }; }
   async readMark(dir) { const m = await fs.readFile(path.join(dir, 'nearlan.json'), 'utf8').then(JSON.parse).catch(() => null); return isRev(m?.id) && Array.isArray(m.hist) && Number.isInteger(m.no) ? m : null; }
   mark(dir, m) { return writeAtomic(path.join(dir, 'nearlan.json'), JSON.stringify(m, null, 2)); }
 
@@ -83,8 +89,9 @@ export class McServer extends EventEmitter {
     const list = this.share(roomMods), mc = kind === 'yeni' ? null : world?.mc ?? this.worlds.saves.find((s) => s.folder === folder)?.mc ?? null;
     const dir = kind === 'kayit' ? path.join(this.worlds.savesDir(), folder ?? '') : kind === 'oda' ? this.worlds.entry(world?.id)?.dir : null;
     const online = dir ? await guessOnline(dir) : null;
+    const { total, free } = this.specs(), round = (n) => Math.round(n * 10) / 10;
     const target = list?.mc ?? mc ?? (await this.versions()).find((v) => v.type === 'release')?.id ?? null;
-    return { mc: target, from: mc, mods: list?.mods.length ?? 0, online, upgrade: Boolean(mc && target !== mc && await this.newer(target, mc)), older: Boolean(mc && target !== mc && await this.newer(mc, target)), ramGb: memoryFor(this.specs().total, list?.mods.length ?? 0) };
+    return { mc: target, from: mc, mods: list?.mods.length ?? 0, online, upgrade: Boolean(mc && target !== mc && await this.newer(target, mc)), older: Boolean(mc && target !== mc && await this.newer(mc, target)), ramGb: memoryFor(total, list?.mods.length ?? 0, free), totalGb: Math.round(total), freeGb: round(free), maxGb: maxRam(total) };
   }
 
   // ---- açma ----
@@ -128,14 +135,14 @@ export class McServer extends EventEmitter {
           const rules = await fs.readFile(path.join(world, 'level.dat')).then(readRules).catch(() => ({ difficulty: DIFFICULTY.includes(o.difficulty) ? o.difficulty : 'normal', gamemode: MODES.includes(o.mode) ? o.mode : 'survival', hardcore: false }));
           await fs.writeFile(path.join(dir, 'server.properties'), properties(await fs.readFile(path.join(dir, 'server.properties'), 'utf8').catch(() => ''), {
             'server-ip': bindIp, 'server-port': port, 'level-name': 'world', 'online-mode': m.online, 'enforce-secure-profile': false, 'max-players': 10, motd: `Nearlan: ${m.name}`, 'spawn-protection': 0, 'enable-rcon': false, 'enable-query': false, 'enable-jmx-monitoring': false, 'management-server-enabled': false,
-            'white-list': false, 'allow-flight': true, 'sync-chunk-writes': false, 'view-distance': 10, 'pause-when-empty-seconds': 60, difficulty: rules.difficulty, gamemode: rules.gamemode, hardcore: rules.hardcore, 'level-seed': m.fresh ? String(o.seed ?? '').slice(0, 40) : '',
+            'white-list': false, 'allow-flight': true, 'sync-chunk-writes': false, 'view-distance': this.pref().view, 'pause-when-empty-seconds': 60, difficulty: rules.difficulty, gamemode: rules.gamemode, hardcore: rules.hardcore, 'level-seed': m.fresh ? String(o.seed ?? '').slice(0, 40) : '',
           }));
           await fs.writeFile(path.join(dir, 'eula.txt'), 'eula=true\n'); // kişi Nearlan'da koşulları kabul etti
           await allow?.(java);
           m.dirty = true;
           m.started = Date.now();
           await this.mark(dir, m);
-          const { total, free } = this.specs(), gb = memoryFor(total, count, free);
+          const { total, free } = this.specs(), gb = now.gb = this.pref(total).ram ?? memoryFor(total, count, free);
           return { cwd: dir, args: [this.guard, '90000', java, `-Xmx${gb}G`, '-Xms512M', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-Dlog4j2.formatMsgNoLookups=true', ...run, 'nogui'] };
         },
         finish: (ok) => this.finish(now, ok),

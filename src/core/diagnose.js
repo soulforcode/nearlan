@@ -27,6 +27,7 @@ export function explain(f) {
 
   add('Oda sahibine bağlantı', R.stage === 'koptu' ? 'kotu' : 'iyi', 'Oda sahibiyle bağlantın koptu.', 'Kendiliğinden yeniden bağlanılıyor. Uzun sürerse odadan çıkıp yeniden gir.');
   if (R.net === 'hazir') add('Sanal ağın', 'iyi');
+  else if (R.net === 'kuruluyor' && R.netStep === 'izin') add('Sanal ağın', 'kotu', 'Windows yönetici izni bekleniyor.', 'Görev çubuğunda yanıp sönen kalkan simgesine bas ve “Evet” de ya da “Basit bağlantıyla devam et”e bas.');
   else if (R.net === 'kuruluyor') add('Sanal ağın', 'uyari', 'Sanal ağın hâlâ kuruluyor.', 'Birkaç saniye bekleyip yeniden dene.');
   else if (R.net === 'hata') add('Sanal ağın', 'kotu', R.netError ?? 'Sanal ağ kurulamadı.', 'Yeniden “Hazırım”a bas. Yine olmazsa odadan çıkıp bağlantı türünü “Basit” yap.');
   else add('Sanal ağın', 'kotu', 'Sanal ağa bağlı değilsin.', '“Hazırım”a bas.');

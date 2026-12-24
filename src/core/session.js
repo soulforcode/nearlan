@@ -55,10 +55,10 @@ export class Session extends EventEmitter {
     this.former = new Set(); // odada görülen kişilerin kimlikleri: oda başkasına geçtiyse onlar haber verir
   }
   makeAgent() {
-    const { name, servers, getRecipes, createNetwork, mode, scanGames, internet, watchMs, modKey, hasLooks, peerId, liveMs } = this.deps;
+    const { name, servers, getRecipes, createNetwork, mode, scanGames, internet, watchMs, modKey, getFace, hasLooks, peerId, liveMs } = this.deps;
     // Herkes hem dinler hem oda sahibine giden tüneli bilir; oda el değiştirince ağın yeniden kurulması gerekmez.
     const startNet = () => ({ room: this.room, listenPort: this.port, peerPort: this.tunnel.address().port });
-    this.agent = new Agent({ name, servers, getRecipes, network: createNetwork(mode), startNet, scanGames, internet, watchMs, modKey, hasLooks, peerId, liveMs });
+    this.agent = new Agent({ name, servers, getRecipes, network: createNetwork(mode), startNet, scanGames, internet, watchMs, modKey, getFace, hasLooks, peerId, liveMs });
     this.agent.on('state', () => this.emit('state'));
     this.agent.on('log', (l) => this.emit('log', l));
     this.agent.on('chat', (l) => this.emit('chat', l));
@@ -210,14 +210,35 @@ export class Session extends EventEmitter {
     await this.reconnect();
   }
 
-  /** Yönetici izni verilmezse basit moda geçer; oyuncu dışarıda kalmaz. */
+  /** Yönetici izni verilmezse, izin penceresi yanıtsız kalırsa ya da kişi isterse basit moda geçer; oyuncu dışarıda kalmaz. */
   async startNetworkWithFallback() {
+    const { network } = this.agent;
     try { await this.agent.startNetwork(); } catch (e) {
-      if (!this.agent.network.tun || e.message !== 'YONETICI_REDDEDILDI') throw e;
-      this.agent.replaceNetwork(this.deps.createNetwork('basit'));
-      this.fallback = true;
+      const why = { YONETICI_REDDEDILDI: 'izin', YARDIMCI_ACILMADI: 'izin', BASIT_SECILDI: 'secim' }[e.message];
+      if (this.over || !network.tun || !why) throw e;
+      if (this.agent.network === network) this.toBasic(why); // aynı ağı bekleyen başka bir iş çoktan geçmiş olabilir
       await this.agent.startNetwork();
     }
+  }
+  /** fallback: 'izin' (yönetici izni alınamadı) ya da 'secim' (kişi basit bağlantıyı seçti) */
+  toBasic(why) {
+    this.agent.replaceNetwork(this.deps.createNetwork('basit'));
+    this.fallback = why;
+  }
+  /** Sanal ağ kurulamıyorsa ya da izin penceresi bulunamıyorsa: odadan çıkmadan basit bağlantıyla hazır olur. */
+  async useBasic() {
+    const { agent } = this;
+    if (this.over || !agent?.network.tun) return;
+    if (agent.netState === 'kuruluyor') {
+      if (!agent.network.cancelWait?.('BASIT_SECILDI')) return; // izin verilmiş, kart kuruluyor
+    } else {
+      if (agent.netState !== 'hata') return;
+      const old = agent.network;
+      this.toBasic('secim');
+      await old.stop().catch(() => {});
+      if (this.over) return;
+    }
+    await this.setReady(true);
   }
   async setReady(value) {
     if (value) await this.startNetworkWithFallback();

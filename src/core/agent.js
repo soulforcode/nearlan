@@ -28,9 +28,9 @@ export class Agent extends EventEmitter {
    * network: SimpleNetwork ya da FullNetwork, startNet: ağ başlatma değerleri
    * getRecipes: () => [{ recipe, sha, approved }], servers: ServerManager
    */
-  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, hasLooks = () => false, peerId = null, liveMs = 4000 }) {
+  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, getFace = () => null, hasLooks = () => false, peerId = null, liveMs = 4000 }) {
     super();
-    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey, hasLooks, peerId });
+    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey, getFace, hasLooks, peerId });
     this.chat = [];
     this.live = null; // oda sahibinden gelen canlı tablo
     this.liveTimer = setInterval(() => this.reportLive().catch(() => {}), liveMs);
@@ -46,7 +46,7 @@ export class Agent extends EventEmitter {
     this.found = [];
     this.watching = null;
     this.watchGen = 0;
-    network.on('down', () => this.setNet('hata', 'Sanal ağ beklenmedik şekilde kapandı.'));
+    this.listenNet(network);
     servers.on('status', (s) => this.serverStatus(s));
   }
 
@@ -57,7 +57,7 @@ export class Agent extends EventEmitter {
       this.handle(m).catch((e) => this.emit('log', `${m.t}: ${e.message}`));
     });
     channel.on('close', (reason) => { if (this.channel === channel) { this.channel = null; this.emit('disconnected', reason); } });
-    channel.send({ t: 'merhaba', surum: PROTOCOL, ad: this.name, ozellikler: machineSpecs(), seviye: LEVEL, jeton: this.self?.token, kimlik: this.peerId ?? undefined });
+    channel.send({ t: 'merhaba', surum: PROTOCOL, ad: this.name, ozellikler: machineSpecs(), seviye: LEVEL, jeton: this.self?.token, kimlik: this.peerId ?? undefined, yuz: this.getFace() ?? undefined });
   }
   send(m) { this.channel?.send(m); }
 
@@ -109,6 +109,9 @@ export class Agent extends EventEmitter {
     }
   }
 
+  /** Adın yanında görünen yüz değişti. */
+  reportFace() { this.send({ t: 'yuz', yuz: this.getFace() }); }
+
   // ---- Minecraft modları ----
   reportMods() { this.send({ t: 'modDurum', anahtar: this.modKey() }); }
   shareMods(list) { this.send({ t: 'modlar', paket: list }); }
@@ -149,12 +152,18 @@ export class Agent extends EventEmitter {
   setNet(state, error = null) {
     this.netState = state;
     this.netError = error;
+    this.netStep = null;
     this.reportNet();
     this.updateWatch();
     this.emit('state');
   }
   reportNet() {
-    this.send({ t: 'ag', durum: this.netState, kip: this.network.tun ? 'tam' : 'basit', hata: this.netError ?? undefined });
+    this.send({ t: 'ag', durum: this.netState, kip: this.network.tun ? 'tam' : 'basit', hata: this.netError ?? undefined, adim: this.netStep ?? undefined });
+  }
+  /** stage 'izin': Windows'un yönetici izni penceresi yanıt bekliyor. */
+  listenNet(network) {
+    network.on('down', () => this.setNet('hata', 'Sanal ağ beklenmedik şekilde kapandı.'));
+    network.on('stage', (step) => { if (this.netState !== 'kuruluyor' || this.netStep === step) return; this.netStep = step; this.reportNet(); this.emit('state'); });
   }
   async startNetwork() {
     if (this.netState === 'hazir') return;
@@ -174,9 +183,9 @@ export class Agent extends EventEmitter {
   }
   /** Ağ türü değişince (ör. yönetici izni verilmeyince) kullanılır. */
   replaceNetwork(network) {
-    this.network.removeAllListeners('down');
+    for (const e of ['down', 'stage']) this.network.removeAllListeners(e);
     this.network = network;
-    network.on('down', () => this.setNet('hata', 'Sanal ağ beklenmedik şekilde kapandı.'));
+    this.listenNet(network);
   }
   async setReady(value) {
     if (value) await this.startNetwork();
@@ -484,7 +493,7 @@ export class Agent extends EventEmitter {
     const R = this.room, { server } = R, host = R.members.find((m) => m.id === (server.memberId ?? R.hostMemberId)), me = R.members.find((m) => m.id === this.self.id);
     const open = server.status === 'calisiyor', own = this.isHost ? this.own ?? this.managed : null, tcp = open && !this.isHost && this.netState === 'hazir' ? this.connectTcp : null;
     return {
-      net: this.netState, netError: this.netError ?? null, isHost: this.isHost, hostName: host?.name ?? null, hostNet: host?.net ?? null, status: server.status,
+      net: this.netState, netStep: this.netStep, netError: this.netError ?? null, isHost: this.isHost, hostName: host?.name ?? null, hostNet: host?.net ?? null, status: server.status,
       listening: own?.tcp.length ? await isListening([this.network.bindIp, '127.0.0.1'], own.tcp[0]) : null,
       program: this.network.tun ? own?.program ?? null : null, // basit bağlantıda Windows'un kuralları araya girmez
       waiting: R.members.filter((m) => m.online && m.net !== 'hazir').map((m) => m.name),

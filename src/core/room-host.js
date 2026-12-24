@@ -9,6 +9,7 @@ import { cleanShare, isKey, shareKey } from './mod-list.js';
 import { cleanLooks, looksKey } from './looks.js';
 import { ICONS } from '../ui/themes.js';
 import { cleanSample } from './live.js';
+import { cleanFace } from './face.js';
 import { cleanWorld, continues, isRev } from './world-info.js';
 import { cleanMcs, heirs, nextHost } from './mc-room.js';
 
@@ -70,7 +71,7 @@ export class RoomHost extends EventEmitter {
   /** Odayı sürdürebilmek için gerekenler. Üyelerin jetonları değil özetleri taşınır. */
   vault() {
     const { phase, ranking, note, game, hostMemberId, server, mods, kind, looks, icon, world, chatNo, mcs } = this;
-    const v = { members: [...this.members.values()].map((m) => ({ id: m.id, ozet: m.hash ?? hash(m.token), ip: m.ip, name: m.name, peer: m.peer, level: m.level, standby: m.standby, snap: m.snap, specs: m.specs, worldRev: m.worldRev, modKey: m.modKey, looksKey: m.looksKey })),
+    const v = { members: [...this.members.values()].map((m) => ({ id: m.id, ozet: m.hash ?? hash(m.token), ip: m.ip, name: m.name, face: m.face, peer: m.peer, level: m.level, standby: m.standby, snap: m.snap, specs: m.specs, worldRev: m.worldRev, modKey: m.modKey, looksKey: m.looksKey })),
       owner: [...this.members.values()].find((m) => m.owner)?.id ?? null, phase: phase === 'olcum' ? 'lobi' : phase, ranking, note, game, hostMemberId, server, mods, kind, looks, icon, world, chatNo, mcs, chat: this.chat.slice(-50) };
     if (Buffer.byteLength(JSON.stringify(v)) > 200 * 1024) v.chat = []; // tek mesaja sığmayan kasa alıcının bağlantısını düşürürdü (bridge.js MAX_LINE)
     return v;
@@ -79,7 +80,7 @@ export class RoomHost extends EventEmitter {
     for (const k of ['phase', 'ranking', 'game', 'hostMemberId', 'server', 'mods', 'kind', 'looks', 'icon', 'world', 'chat', 'chatNo', 'mcs']) if (v[k] !== undefined) this[k] = v[k];
     this.rankingStale = Boolean(this.ranking);
     for (const x of v.members) {
-      const m = { id: x.id, token: null, hash: x.ozet, ip: x.ip, name: x.name, owner: x.id === self, ready: false, online: false, net: 'kapali', mode: null, netError: null, waiting: new Map(), peer: x.peer, level: x.level, standby: x.standby, snap: x.snap, specs: x.specs, worldRev: x.worldRev, modKey: x.modKey, looksKey: x.looksKey };
+      const m = { id: x.id, token: null, hash: x.ozet, ip: x.ip, name: x.name, face: cleanFace(x.face), owner: x.id === self, ready: false, online: false, net: 'kapali', mode: null, netError: null, waiting: new Map(), peer: x.peer, level: x.level, standby: x.standby, snap: x.snap, specs: x.specs, worldRev: x.worldRev, modKey: x.modKey, looksKey: x.looksKey };
       this.members.set(m.id, m);
       if (x.id !== self) m.timer = setTimeout(() => this.remove(m, `${m.name} geri dönmedi, odadan çıkarıldı.`), this.graceMs);
     }
@@ -207,6 +208,7 @@ export class RoomHost extends EventEmitter {
     m.specs = cleanSpecs(msg.ozellikler);
     m.level = num(msg.seviye, 0, 1000) ?? 0;
     m.live = null;
+    m.face = cleanFace(msg.yuz);
     m.channel = channel;
     m.path = path;
     m.online = true;
@@ -238,9 +240,17 @@ export class RoomHost extends EventEmitter {
         m.net = msg.durum;
         m.mode = msg.kip === 'tam' ? 'tam' : 'basit';
         m.netError = msg.durum === 'hata' ? cleanText(msg.hata) : null;
+        m.netStep = msg.durum === 'kuruluyor' && msg.adim === 'izin' ? 'izin' : null;
         if (m.net !== 'hazir') m.ready = false;
         this.changed();
         return;
+      case 'yuz': {
+        const face = cleanFace(msg.yuz);
+        if (face === m.face) return;
+        m.face = face;
+        this.changed();
+        return;
+      }
       case 'hazir':
         m.ready = msg.deger === true && m.net === 'hazir';
         this.changed();
@@ -577,8 +587,8 @@ export class RoomHost extends EventEmitter {
   say(text) { this.note = { text, at: Date.now() }; }
   memberViews() {
     return [...this.members.values()].map((m) => ({
-        id: m.id, name: m.name, ip: m.ip, owner: m.owner, online: m.online, ready: m.ready,
-        net: m.net, mode: m.mode, netError: m.netError, path: m.owner ? null : m.path?.() ?? null,
+        id: m.id, name: m.name, face: m.face ?? null, ip: m.ip, owner: m.owner, online: m.online, ready: m.ready,
+        net: m.net, mode: m.mode, netError: m.netError, netStep: m.netStep ?? null, path: m.owner ? null : m.path?.() ?? null,
         mods: this.mods ? m.modKey === this.mods.key : null,
         looks: this.looks ? m.looksKey === this.looks.key : null,
         peer: m.peer, world: this.world ? m.worldRev === this.world.rev : null,
