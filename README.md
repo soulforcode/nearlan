@@ -2,13 +2,16 @@
 
 # Nearlan
 
-Play LAN games with friends over the internet as if you were in the same house. One person opens a room and the others join with a code. Nearlan measures the connections, suggests who should host, and puts everyone on the same encrypted virtual network. No port forwarding, no account.
+Play LAN games with friends over the internet as if you were in the same house. One person opens a room and the others join with a link or a code. Nearlan measures the connections, suggests who should host, and puts everyone on the same encrypted virtual network. No port forwarding, no account.
 
 Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LAN, only for the people in your room and only while the room is open.
 
 **[Download for Windows](https://github.com/soulforcode/nearlan/releases)** · [User guide](docs/guide/en.md)
 
 **Guide in your language:** [English](docs/guide/en.md) · [Türkçe](docs/guide/tr.md) · [Español](docs/guide/es.md) · [Português (Brasil)](docs/guide/pt.md) · [Deutsch](docs/guide/de.md) · [Français](docs/guide/fr.md) · [Italiano](docs/guide/it.md) · [Русский](docs/guide/ru.md) · [日本語](docs/guide/ja.md) · [한국어](docs/guide/ko.md) · [简体中文](docs/guide/zh.md)
+
+> [!WARNING]
+> **v0.6 is not stable.** It passed automated tests, but nobody has used it with friends yet. The safer choice is [v0.5](https://github.com/soulforcode/nearlan/releases/tag/v0.5-beta), which doesn't have everything listed below.
 
 **Beta.** The chosen person starts the server inside the game, and Nearlan finds it and opens it only to the room. It has been used to play Minecraft Java between two homes. Other games haven't been tried yet.
 
@@ -20,7 +23,9 @@ Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LA
 - Opens only the ports of the chosen game. File sharing, remote desktop and everything else stay closed.
 - Shows the live connection between everyone in the room, and whose internet is likely causing lag.
 - Has a friends list with invitations, room chat, and file sharing up to 4 GB.
-- For Minecraft Java rooms: finds, installs and syncs mods (Fabric, NeoForge, Forge), and hands the shared world over so anyone can host it next.
+- Finds out why you can't connect and tells you what to do.
+- For Minecraft Java rooms: finds, installs and syncs mods (Fabric, NeoForge, Forge), modpacks, shaders and resource packs, hands the shared world over so anyone can host it next, and takes a world back to an earlier moment.
+- Keeps running next to the clock so you don't miss invites, and has six themes.
 - Works in 11 languages and updates itself.
 
 ## How it works
@@ -31,6 +36,9 @@ Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LA
 - **Friends, files and worlds:** each installation has its own iroh identity (`src/core/peer.js`). Only friends and people in the same room can connect to it, and only items shared with the room are served.
 - **Shared world:** every version carries its history, so Nearlan can tell a newer copy from two copies that were played separately (`src/core/world-info.js`). The previous state is always backed up before a world is replaced.
 - **Mods:** the room shares only mod identifiers. Everyone downloads the files from Modrinth and checks them with SHA-512. The official Forge and NeoForge installers are checked with SHA-256 and run in a temporary folder.
+- **Modpacks:** only the settings files and mods in known folders of a pack are used, and programs and scripts are skipped (`src/core/modpack.js`). A settings file you already have is backed up before it is replaced.
+- **World time machine:** each file version is stored once, so a new backup only takes the space of what changed (`src/core/time-machine.js`).
+- **Invite links:** a static page in `docs` opens `nearlan://` links. The room code is after the `#`, so it never reaches the web server. The app asks before joining.
 - **Updates:** a new version comes from this repository's releases and is checked against the SHA-256 digest GitHub publishes for the file.
 - **Server recipes:** optional JSON files that describe how to run a dedicated server. See [Writing a server recipe](docs/recipes.md).
 
