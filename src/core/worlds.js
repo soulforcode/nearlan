@@ -19,7 +19,7 @@ export function folderName(name) {
   const n = cleanWorldName(name).replace(/[\\/:*?"<>|]/g, '_').replace(/[. ]+$/, '').replace(/^\.+/, '');
   return !n || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n) ? `Dunya ${n}`.trim() : n;
 }
-async function files(dir) {
+export async function files(dir) {
   const out = [];
   for (const e of await fs.readdir(dir, { recursive: true, withFileTypes: true })) {
     if (!e.isFile()) continue; // bağlantılar izlenmez
@@ -30,7 +30,7 @@ async function files(dir) {
   }
   return out.sort((a, b) => (a.name < b.name ? -1 : 1));
 }
-const printOf = (list) => createHash('sha256').update(list.filter((f) => !QUIET.has(f.name)).map((f) => `${f.name}|${f.size}|${f.mtime}`).join('\n')).digest('hex');
+export const printOf = (list) => createHash('sha256').update(list.filter((f) => !QUIET.has(f.name)).map((f) => `${f.name}|${f.size}|${f.mtime}`).join('\n')).digest('hex');
 
 /** Minecraft dünyayı açık tutarken session.lock kilitlidir. */
 export async function isOpen(dir) {
@@ -66,8 +66,10 @@ export class WorldManager extends EventEmitter {
   entry(id) { return this.list.find((w) => w.id === id) ?? null; }
   view() { return { saves: this.saves, known: this.list.map(({ id, name, no, dir, auto }) => ({ id, name, no, folder: path.basename(dir), auto: auto !== false })), busy: this.busy, found: this.found ?? true }; }
 
+  /** text null ise iş arka planda, ekranda gösterilmeden yapılır. */
   run(text, job) {
     const p = this.queue.then(async () => {
+      if (text === null) return job();
       this.step(text, null);
       try { return await job(); } finally { this.busy = null; this.emit('change'); }
     });
@@ -184,12 +186,7 @@ export class WorldManager extends EventEmitter {
       try {
         await unzip(zip, fresh, { maxTotal: 8 * 1024 ** 3 });
         readLevel(await fs.readFile(path.join(fresh, 'level.dat')).catch(() => { throw new Error('DUNYA_BOZUK'); }));
-        if (here) {
-          if (await isOpen(dir)) throw new Error('DUNYA_ACIK');
-          await this.save({ dir, old });
-          await fs.rename(dir, old).catch(() => { throw new Error('DUNYA_ACIK'); });
-        }
-        try { await fs.rename(fresh, dir); } catch (e) { if (here) await fs.rename(old, dir); throw e; }
+        await this.swapIn(dir, fresh, old);
       } finally { await fs.rm(fresh, { recursive: true, force: true }).catch(() => {}); }
       const next = { ...R, dir, print: printOf(await files(dir)), auto: L?.auto ?? true };
       this.put(this.pick(next));
@@ -199,6 +196,17 @@ export class WorldManager extends EventEmitter {
       await this.scan();
       return path.basename(dir);
     });
+  }
+  /** Hazırlanmış klasörü dünyanın yerine koyar. Yarıda kalırsa load() eskisini geri getirir. */
+  async swapIn(dir, fresh, old) {
+    const here = await exists(dir);
+    if (here) {
+      if (await isOpen(dir)) throw new Error('DUNYA_ACIK');
+      await fs.rm(old, { recursive: true, force: true });
+      await this.save({ dir, old });
+      await fs.rename(dir, old).catch(() => { throw new Error('DUNYA_ACIK'); });
+    }
+    try { await fs.rename(fresh, dir); } catch (e) { if (here) await fs.rename(old, dir); throw e; }
   }
   pick({ id, rev, no, hist, name, mc, size, sha256, dir, print, auto }) { return { id, rev, no, hist, name, mc, size, sha256, dir, print, auto }; }
   async setAuto(id, on) {

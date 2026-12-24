@@ -28,9 +28,9 @@ export class Agent extends EventEmitter {
    * network: SimpleNetwork ya da FullNetwork, startNet: ağ başlatma değerleri
    * getRecipes: () => [{ recipe, sha, approved }], servers: ServerManager
    */
-  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, peerId = null, liveMs = 4000 }) {
+  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, hasLooks = () => false, peerId = null, liveMs = 4000 }) {
     super();
-    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey, peerId });
+    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey, hasLooks, peerId });
     this.chat = [];
     this.live = null; // oda sahibinden gelen canlı tablo
     this.liveTimer = setInterval(() => this.reportLive().catch(() => {}), liveMs);
@@ -69,6 +69,7 @@ export class Agent extends EventEmitter {
         this.self = { id: m.id, ip: m.ip, token: m.jeton };
         this.emit('welcome', this.self, first);
         this.reportMods();
+        this.looksSent = null;
         if (!first) {
           this.reportNet();
           if (this.lastServer && this.lastServer.status !== 'kapali') this.serverStatus(this.lastServer);
@@ -82,6 +83,7 @@ export class Agent extends EventEmitter {
         this.room = m.oda;
         this.emit('state');
         this.updateWatch();
+        this.reportLooks();
         return this.followServer();
       case 'sohbet': {
         const last = this.chat.at(-1)?.no ?? 0;
@@ -107,6 +109,15 @@ export class Agent extends EventEmitter {
   // ---- Minecraft modları ----
   reportMods() { this.send({ t: 'modDurum', anahtar: this.modKey() }); }
   shareMods(list) { this.send({ t: 'modlar', paket: list }); }
+
+  shareLooks(items) { this.send({ t: 'gorunum', paket: items }); }
+  /** Odadaki shader ve doku listesinin hepsi bizde var mı? Yalnızca değişince bildirilir. */
+  reportLooks() {
+    const L = this.room?.looks, key = L && this.hasLooks(L.items) ? L.key : null;
+    if (key === this.looksSent) return;
+    this.looksSent = key;
+    this.send({ t: 'gorunumDurum', anahtar: key });
+  }
 
   // ---- sohbet, dünya, canlı ölçüm ----
   say(text) { this.send({ t: 'sohbet', metin: text }); }
@@ -410,6 +421,7 @@ export class Agent extends EventEmitter {
     this.connect = { address: fillTemplate(recipe.baglanti, { recipe, options, bindIp: address, address, version: server.game?.version ?? '' }), reachable: null, udp: recipe.portlar.every((p) => p.protokol === 'udp') };
     this.emit('state');
     const tcp = recipe.portlar.find((p) => p.protokol !== 'udp');
+    this.connectTcp = tcp ? { host: address, port: tcp.port } : null;
     if (tcp) {
       const ok = await this.probe(address, tcp.port);
       if (this.connectKey === key && this.connect) { this.connect.reachable = ok; this.emit('state'); }
@@ -440,6 +452,20 @@ export class Agent extends EventEmitter {
       await sleep(1000);
     }
     return false;
+  }
+
+  /** "Neden bağlanamıyorum?" için bu bilgisayardan görünenler. */
+  async inspect() {
+    const R = this.room, { server } = R, host = R.members.find((m) => m.id === (server.memberId ?? R.hostMemberId)), me = R.members.find((m) => m.id === this.self.id);
+    const open = server.status === 'calisiyor', own = this.isHost ? this.own : null, tcp = open && !this.isHost && this.netState === 'hazir' ? this.connectTcp : null;
+    return {
+      net: this.netState, netError: this.netError ?? null, isHost: this.isHost, hostName: host?.name ?? null, hostNet: host?.net ?? null, status: server.status,
+      listening: own?.tcp.length ? await isListening([this.network.bindIp, '127.0.0.1'], own.tcp[0]) : null,
+      program: this.network.tun ? own?.program ?? null : null, // basit bağlantıda Windows'un kuralları araya girmez
+      waiting: R.members.filter((m) => m.online && m.net !== 'hazir').map((m) => m.name),
+      reachable: tcp ? await this.probe(tcp.host, tcp.port, 2) : false, udp: open && Boolean(this.connect?.udp),
+      relayed: !me?.owner && me?.path?.kind === 'aktarici', line: null,
+    };
   }
 
   /** Her şeyi düzgünce kapatır; sunucu açıksa önce dünyayı kaydeder. */

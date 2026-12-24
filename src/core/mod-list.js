@@ -2,7 +2,9 @@
 // Listeyi alan kişi dosya adını, adresini ve özetini Modrinth'ten kendisi öğrenir.
 import { createHash } from 'node:crypto';
 
-export const MAX_MODS = 200;
+export const MAX_MODS = 400;
+/** v0.5 ve öncesindeki oda sahipleri daha uzun listeyi kabul etmez. */
+export const OLD_MAX_MODS = 200;
 /** Modları çalıştıran yükleyiciler. Bir mod yalnızca kendi yükleyicisiyle çalışır. */
 export const LOADERS = { fabric: 'Fabric', neoforge: 'NeoForge', forge: 'Forge' };
 const VERSION = { fabric: /^\d{1,3}\.\d{1,3}\.\d{1,3}$/, neoforge: /^\d{2}(\.\d{1,4}){2,3}(-beta)?$/, forge: /^\d{2,3}(\.\d{1,4}){2}$/ };
@@ -26,7 +28,9 @@ export function cleanShare(p) {
   if (new Set(p.mods.map((m) => m.project)).size !== p.mods.length) return null;
   // Modrinth'te olmayanların yalnız adı gösterilir; kendiliğinden indirilmez.
   const other = (Array.isArray(p.other) ? p.other : []).slice(0, 50).map((n) => String(n).replace(/[\p{C}<>]/gu, '').trim().slice(0, 100)).filter(Boolean);
-  return { mc: p.mc, loader: p.loader, mods: p.mods.map(({ project, version }) => ({ project, version })), other };
+  // Liste bir mod paketinden geldiyse paketin ayar dosyaları da alınabilsin diye kimliği taşınır.
+  const pack = ID.test(p.pack?.project) && ID.test(p.pack?.version) ? { pack: { project: p.pack.project, version: p.pack.version } } : {};
+  return { mc: p.mc, loader: p.loader, mods: p.mods.map(({ project, version }) => ({ project, version })), other, ...pack };
 }
 
 /** İki kişinin modları aynı mı? Aynı liste her bilgisayarda aynı anahtarı verir. */

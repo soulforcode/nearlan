@@ -6,13 +6,15 @@ import { rank } from './ranking.js';
 import { newBlastId, toMbps } from './measure.js';
 import { OWN_GAME, OWN_ID, cleanOwn } from './own-server.js';
 import { cleanShare, isKey, shareKey } from './mod-list.js';
+import { cleanLooks, looksKey } from './looks.js';
+import { ICONS } from '../ui/themes.js';
 import { cleanSample } from './live.js';
 import { cleanWorld, continues, isRev } from './world-info.js';
 
 export const PROTOCOL = 2;
 export const MAX_MEMBERS = 10;
-/** Bu uygulamanın odada anladığı ek özellikler (sohbet, dosya, dünya, canlı ölçüm). Eski sürümlerde yoktur. */
-export const LEVEL = 5;
+/** Bu uygulamanın odada anladığı ek özellikler (5: sohbet, dosya, dünya, canlı ölçüm; 6: shader ve doku paketi, oda simgesi, mod paketi). Eski sürümlerde yoktur. */
+export const LEVEL = 6;
 export const KINDS = ['minecraft', 'diger'];
 const CHAT_KEEP = 200, CHAT_LENGTH = 500, MAX_FILE = 4 * 1024 ** 3;
 
@@ -34,7 +36,7 @@ const SERVER_STATES = ['kapali', 'hazirlaniyor', 'basliyor', 'calisiyor', 'duruy
 const NET_STATES = ['kapali', 'kuruluyor', 'hazir', 'hata'];
 
 export class RoomHost extends EventEmitter {
-  constructor({ subnetByte, graceMs = 90000, measure = {}, kind = 'minecraft', liveMs = 4000 }) {
+  constructor({ subnetByte, graceMs = 90000, measure = {}, kind = 'minecraft', icon = null, liveMs = 4000 }) {
     super();
     this.subnetByte = subnetByte;
     this.graceMs = graceMs;
@@ -50,6 +52,8 @@ export class RoomHost extends EventEmitter {
     this.server = { status: 'kapali', memberId: null, message: null, progress: null, game: null };
     this.mods = null; // odada paylaşılan Minecraft mod listesi
     this.kind = KINDS.includes(kind) ? kind : 'minecraft';
+    this.looks = null; // odada paylaşılan shader ve doku paketleri
+    this.icon = ICONS.includes(icon) ? icon : ICONS[0];
     this.world = null; // odada paylaşılan Minecraft dünyasının tanımı
     this.chat = [];
     this.chatNo = 0;
@@ -175,6 +179,23 @@ export class RoomHost extends EventEmitter {
         if (this.mods) this.changed();
         return;
       }
+      case 'gorunum': {
+        const items = msg.paket === null ? null : cleanLooks(msg.paket);
+        if (items) {
+          this.looks = { items, key: looksKey(items), by: m.id, byName: m.name };
+          this.say(`${m.name} shader ve doku paketlerini paylaştı.`);
+        } else if (msg.paket === null && this.looks && (m.owner || this.looks.by === m.id)) this.looks = null;
+        else return;
+        this.changed();
+        return;
+      }
+      case 'gorunumDurum': {
+        const key = isKey(msg.anahtar) ? msg.anahtar : null;
+        if (m.looksKey === key) return;
+        m.looksKey = key;
+        if (this.looks) this.changed();
+        return;
+      }
       case 'sohbet': {
         const text = cleanChat(msg.metin);
         if (text && this.mayTalk(m)) this.addChat({ by: m.id, name: m.name, text });
@@ -221,6 +242,11 @@ export class RoomHost extends EventEmitter {
   setKind(kind) {
     if (!KINDS.includes(kind) || kind === this.kind) return;
     this.kind = kind;
+    this.changed();
+  }
+  setIcon(icon) {
+    if (!ICONS.includes(icon) || icon === this.icon) return;
+    this.icon = icon;
     this.changed();
   }
   setWorld(m, msg) {
@@ -419,9 +445,10 @@ export class RoomHost extends EventEmitter {
         id: m.id, name: m.name, ip: m.ip, owner: m.owner, online: m.online, ready: m.ready,
         net: m.net, mode: m.mode, netError: m.netError, path: m.owner ? null : m.path?.() ?? null,
         mods: this.mods ? m.modKey === this.mods.key : null,
+        looks: this.looks ? m.looksKey === this.looks.key : null,
         peer: m.peer, world: this.world ? m.worldRev === this.world.rev : null,
       })),
-      level: LEVEL, kind: this.kind, world: this.world,
+      level: LEVEL, kind: this.kind, icon: this.icon, world: this.world, looks: this.looks,
       phase: this.phase, progress: this.progress, ranking: this.ranking, rankingStale: this.rankingStale,
       note: this.note, game: this.game, hostMemberId: this.hostMemberId, server: this.server, mods: this.mods, modLoaders: true, // Forge ve NeoForge listesi de paylaşılabilir
     };

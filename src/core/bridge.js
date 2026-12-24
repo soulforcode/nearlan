@@ -27,6 +27,16 @@ export async function bindEndpoint(secretKey, alpns, relayUrls) {
   return Endpoint.bind({ secretKey: bytes(secretKey), alpns }, mode);
 }
 
+/** Odaların buluştuğu sunucuya ulaşılıyor mu? Geçici bir kimlikle denenir, hiçbir odaya bağlanmaz. */
+export async function canMeet(relayUrls, ms = 12000) {
+  let ep;
+  try {
+    ep = await bindEndpoint(SecretKey.generate().toBytes(), [], relayUrls);
+    await withTimeout(ep.online(), ms, 'AKTARICI_YOK');
+    return true;
+  } catch { return false; } finally { if (ep) await withTimeout(ep.close(), 3000, 'x').catch(() => {}); }
+}
+
 /** Satır başına bir JSON mesajı taşıyan akış. */
 export class RoomChannel extends EventEmitter {
   constructor(bi, conn) {
