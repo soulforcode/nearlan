@@ -15,6 +15,7 @@ import { ModManager } from '../core/mods.js';
 import { OLD_MAX_MODS, shareKey } from '../core/mod-list.js';
 import { LookManager, SHADER_MODS, isLook, looksKey } from '../core/looks.js';
 import { TimeMachine } from '../core/time-machine.js';
+import { CrashDoctor } from '../core/crash.js';
 import { SCHEME, codeFrom, codeInArgs, inviteLink } from '../core/invite.js';
 import { Discord } from '../core/discord.js';
 import { Stats } from '../core/stats.js';
@@ -26,6 +27,8 @@ import { PeerNode } from '../core/peer.js';
 import { Friends } from '../core/friends.js';
 import { FileShare } from '../core/file-share.js';
 import { WorldManager } from '../core/worlds.js';
+import { EULA, McServer, freePort } from '../core/mc-server.js';
+import { McHandover } from '../core/mc-handover.js';
 import { WorldSync } from '../core/world-sync.js';
 import { MAX_WORLD } from '../core/world-info.js';
 import { REPO, Updater, runSwap } from '../core/updater.js';
@@ -71,6 +74,10 @@ function start() {
   const worlds = new WorldManager({ dataDir, savesDir: () => path.join(mods.dir, 'saves') });
   const looks = new LookManager({ dataDir, mods });
   const time = new TimeMachine({ dataDir, worlds });
+  const mc = new McServer({ dataDir, mods, worlds, servers, guard: path.join(APP_DIR, 'src', 'core', 'server-guard.cjs'), javaRoots: mods.installer.javaRoots, note: (l) => note(l),
+    onWorld: (w) => { const a = session?.agent; if (a?.room?.level >= 5 && a.room.kind === 'minecraft') a.shareWorld(w); } });
+  if (!app.isPackaged && process.env.NEARLAN_SAHTE_MC) import('../../test/fake-mojang.mjs').then((m) => Object.assign(mc, m.fake)); // uçtan uca deneme
+  const crash = new CrashDoctor({ dataDir, mods });
   const stats = new Stats({ dataDir });
   // Gizli denemeler kullanıcının gerçek Discord profiline yazmasın.
   const discord = new Discord(process.env.NEARLAN_DISCORD ? { appId: process.env.NEARLAN_DISCORD } : process.env.NEARLAN_GIZLI ? { appId: '' } : {});
@@ -83,9 +90,12 @@ function start() {
     try { appendFileSync(logFile, `${new Date().toISOString()} ${String(l).slice(0, 1000)}\n`); } catch { /* günlük yazılamasa da çalış */ }
   };
 
-  let tray = null, leaving = false, link = firstCode, started = 0;
+  // Yakalanmamış bir hatada Electron'un hata penceresi bütün uygulamayı, dolayısıyla odayı ve sunucuyu dondurur. Günlüğe yazılıp sürdürülür.
+  for (const kind of ['uncaughtException', 'unhandledRejection']) process.on(kind, (e) => note(`beklenmeyen hata: ${e?.stack ?? e}`));
+
+  let leavingRoom = null, tray = null, leaving = false, link = firstCode, started = 0;
   let win = null, session = null, recipes = [], recipeErrors = [], quitting = false, joining = false;
-  let settings = { name: '', mode: 'tam', lang: null, kind: 'minecraft', approved: [], relayUrls: [], theme: 'grafit', icon: ICONS[0], tray: true, trayTold: false, autostart: false, links: true, presence: true };
+  let settings = { name: '', mode: 'tam', lang: null, kind: 'minecraft', approved: [], relayUrls: [], theme: 'grafit', icon: ICONS[0], tray: true, trayTold: false, autostart: false, links: true, presence: true, standby: false };
   // Seçilmediyse Windows'un dili kullanılır.
   const langNow = () => [settings.lang, process.env.NEARLAN_DIL].find(isLang) ?? pickLang(app.getPreferredSystemLanguages());
   let engine = { ready: false, progress: null, error: null };
@@ -97,13 +107,25 @@ function start() {
   async function serve(peer, req) {
     if (!roomPeers().includes(peer)) throw new Error('YOK');
     if (req.t === 'dosya') return files.serve(String(req.id));
-    if (req.t === 'dunya' && session.agent.room.world?.id === req.id) return worlds.offer(req.id, req.rev);
+    if (req.t === 'dunya' && (session.agent.room.world?.id === req.id || session.agent.room.mcs?.id === req.id)) return worlds.offer(req.id, req.rev);
+    if (req.t === 'mcsYama' || req.t === 'mcsTam') {
+      const R = session.agent.room, up = R.ranking?.find((r) => r.id === session.agent.self?.id)?.upload;
+      if (!R.members.some((m) => m.peer === peer && m.standby)) throw new Error('YOK'); // dünya yalnız gönüllülere gider
+      const f = await mc.offer(String(req.oturum), req.t === 'mcsTam' ? null : Number(req.no));
+      return { ...f, rate: handover.passing ? 0 : up ? Math.max(300e3, (up * 1e6) / 8 / 4) : 1e6 }; // oyun sürerken hattın en çok dörtte biri
+    }
     throw new Error('YOK');
   }
-  const friends = new Friends({ dataDir, roomPeers, myName: () => settings.name || 'Oyuncu', createNode: (o) => new PeerNode({ ...o, relayUrls: settings.relayUrls, serve }) });
+  const friends = new Friends({ dataDir, roomPeers, myName: () => settings.name || 'Oyuncu',
+    // Oda biz kopukken başkasına geçtiyse onu haber verecek kişi artık "aynı odada" görünmeyebilir.
+    createNode: (o) => new PeerNode({ ...o, allow: (id) => o.allow(id) || Boolean(session?.former?.has(id)), relayUrls: settings.relayUrls, serve }) });
   const files = new FileShare({ saveDir: () => process.env.NEARLAN_INDIRILEN || app.getPath('downloads'), fetch: (...a) => friends.node.fetch(...a) });
-  const worldSync = new WorldSync({ worlds, note: (l) => note(l), getAgent: () => session?.agent ?? null,
+  const worldSync = new WorldSync({ worlds, note: (l) => note(l), getAgent: () => session?.agent ?? null, busyHere: () => mc.active,
     fetchFrom: (peer, R, dest, onProgress) => friends.node.fetch(peer, { t: 'dunya', id: R.id, rev: R.rev }, { dest, maxSize: Math.min(R.size, MAX_WORLD), onProgress }) });
+  const handover = new McHandover({ dataDir, mc, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), consent: () => settings.standby === true && settings.eula === true,
+    everyMs: Number(process.env.NEARLAN_YEDEK_MS) || undefined, fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o) });
+  handover.on('took', () => attention(t`Sunucu artık sende`, t`Minecraft sunucusu bilgisayarında sürüyor. Nearlan ve bilgisayarın açık kalsın.`));
+  handover.on('taken', () => attention(t`Sunucun kapatıldı`, t`Sen yokken sunucuyu başka biri devraldı. Senin bilgisayarındaki hâli yedeklendi.`));
   const opened = Math.floor(Date.now() / 1000);
   function setSession(s) {
     session = s;
@@ -133,12 +155,12 @@ function start() {
     return {
       app: { version: app.getVersion(), dataDir },
       settings: { name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, discordReady: discord.available },
-      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
+      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), mc: { ...mc.view(), eula: settings.eula === true }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
       update, friends: friends.node ? friends.view() : null, worlds: worlds.view(),
       engine, notice, joining,
       recipes: [describeOwn(), ...recipes.map(describeRecipe)], recipeErrors,
       session: session && {
-        stage: session.stage, code: session.code, link: inviteLink(session.code), owner: session.owner, fallback: Boolean(session.fallback),
+        stage: leavingRoom ? 'kapaniyor' : session.stage, code: session.code, link: inviteLink(session.code), owner: session.owner, fallback: Boolean(session.fallback),
         self: a?.self?.id ?? null, net: a?.netState ?? 'kapali', netError: a?.netError ?? null, mode: a?.network.tun ? 'tam' : 'basit',
         room: a?.room ?? null, connect: a?.connect ?? null, isHost: Boolean(a?.isHost),
         found: a?.found ?? [], watching: a?.watching ?? null,
@@ -152,7 +174,8 @@ function start() {
   const push = () => { pushTimer ??= setTimeout(() => { pushTimer = null; if (win && !win.isDestroyed()) win.webContents.send('durum', view()); }, 40); };
   servers.on('log', push);
   servers.on('status', push);
-  for (const x of [friends, files, worlds, worldSync, looks, time, stats]) x.on('change', push);
+  for (const x of [friends, files, worlds, worldSync, looks, time, stats, crash, mc, handover]) x.on('change', push);
+  crash.on('crash', (c) => { note(`çökme: ${c.kind} ${c.suspects.map((x) => x.file).join(', ')}`); attention(t`Minecraft çöktü`, c.suspects.length ? t`Nedeni büyük olasılıkla ${c.suspects[0].title}. Kapatmak için Nearlan'ı aç.` : t`Nedenini görmek için Nearlan'ı aç.`); });
   looks.on('change', () => session?.agent?.reportLooks());
   friends.on('alert', (name) => attention('Nearlan', name && t`${name} seni odasına çağırıyor.`));
   let modKey = null;
@@ -213,7 +236,10 @@ function start() {
         name: settings.name, mode: settings.mode, servers, createNetwork, describePath, relayUrls: settings.relayUrls,
         getRecipes: () => recipes, modKey: () => mods.key(), hasLooks: (items) => looks.covers(items), peerId: friends.node?.id, hostOptions: { kind: settings.kind, icon: settings.icon },
         createBridge: (kind, o) => (kind === 'host' ? new HostBridge(o) : new ClientBridge(o)),
+        tell: (peer, m) => friends.node.connect(peer).then(() => friends.node.send(peer, m)),
       });
+      s.on('inherited', () => { push(); attention(t`Oda artık sende`, t`Oda sahibi ayrıldı; oda senin bilgisayarında sürüyor.`); });
+      s.on('moved', (info) => handover.moved(info).catch((e) => note(`devir: ${e.message}`)));
       s.on('state', () => { push(); if (session === s) follow(); });
       s.on('log', note);
       s.on('chat', (l) => { if (l.length) attention(); });
@@ -227,12 +253,17 @@ function start() {
       if (s.stage === 'odada' || s.stage === 'koptu') setSession(s);
     } finally { joining = false; push(); }
   }
-  async function leave() {
+  /** close: oda herkes için kapanır. Yoksa sunucu ve oda sıradaki kişiye devredilir. */
+  async function leave({ close = false } = {}) {
     const s = session;
-    if (!s) return;
-    await s.leave();
-    if (session === s) setSession(null);
+    if (!s || leavingRoom) return leavingRoom;
+    leavingRoom = (async () => {
+      if (!close) await handover.pass().catch((e) => note(`devir: ${e.message}`));
+      await s.leave({ close });
+      if (session === s) setSession(null);
+    })().finally(() => { leavingRoom = null; push(); });
     push();
+    return leavingRoom;
   }
 
   const need = () => { if (!session?.agent) throw new Error('Bir odada değilsin.'); return session; };
@@ -256,13 +287,18 @@ function start() {
     YOK: 'Bu artık paylaşılmıyor.', DOSYA_YOK: 'Dosya artık yok ya da değişmiş. Gönderen yeniden paylaşmalı.', DOSYA_BUYUK: 'En fazla 4 GB dosya gönderebilirsin.', BOYUT_UYUSMADI: 'Gelen dosya beklenenden farklı, alınmadı.',
     AKTARIM_KOPTU: 'Aktarım yarıda kaldı. Yeniden dene.', AKTARICI_BUYUK: 'Aranızda doğrudan bağlantı kurulamadı. Aktarıcı üzerinden en fazla 100 MB gönderilebilir.',
     DUNYA_YOK: 'Bu dünya bulunamadı.', DUNYA_ACIK: 'Dünya şu an oyunda açık. Oyunda dünyadan çıkıp yeniden dene.', DUNYA_BUYUK: 'Bu dünya aktarmak için çok büyük (en fazla 3 GB).', DUNYA_BOZUK: 'Dünya dosyası okunamadı, hiçbir şey değiştirilmedi.',
+    DUNYA_ESKI: 'Odada bu dünyanın daha yeni bir hâli var. Listeden “Odanın dünyası”nı seç.', DUNYA_YENI: 'Bu dünya daha yeni bir Minecraft sürümüyle oynanmış. Eski sürümde açılırsa bozulur.', DUNYA_YUKSELT: 'Bu dünya eski bir sürümden. Yükseltmeyi onaylayıp yeniden dene.', DUNYA_SURUM: 'Bu dünyanın Minecraft sürümü okunamadı. Dünyayı oyunda bir kez açıp kapat.',
+    DUNYA_CATAL: 'Bu dünya iki bilgisayarda ayrı ayrı oynanmış. Önce Ortak dünya bölümünden hangisinin kalacağını seç.', SUNUCU_SURUM: 'Bu Minecraft sürümünün resmî sunucusu bulunamadı.', OYUN_FARKLI: 'Oda sahibi başka bir sunucu tarifi seçmiş.',
     DUNYA_KAYNAK_YOK: 'Dünyanın bu hâli şu an odadaki kimseden alınamıyor.',
     PAKET_BOZUK: 'Bu mod paketi okunamadı ya da güvenli görünmüyor, hiçbir şey kurulmadı.', PAKET_YUKLEYICI: 'Bu mod paketinin Fabric, Forge ya da NeoForge için uygun bir sürümü yok.', PAKET_VAR: 'Önce kurulu mod paketini kaldır.',
+    DEVIR_YOK: 'Sunucuyu devralmaya hazır kimse yok.',
+    COKME_ESKI: 'Bu mod artık yerinde değil. Modlar bölümüne bak.',
     GORUNUM_BOZUK: 'Bu paketin dosya bilgisi güvenli görünmüyor, kurulmadı.', DISK_DOLU: 'Diskte yeterli boş yer yok, dünya yedeklenmedi.',
     GUNCELLEME_YOK: 'Zaten son sürümü kullanıyorsun.', GUNCELLEME_BAKILAMADI: 'Yeni sürüme bakılamadı. İnternet bağlantını kontrol et.', GUNCELLEME_YAZILAMIYOR: 'Nearlan kendi klasörüne yazamıyor. Yeni sürümü elle indir.', GUNCELLEME_BOZUK: 'İndirilen sürüm doğrulanamadı, kurulmadı.',
   };
   /** Mod paketinin içindeki shader ve doku paketleri de kurulur; Modrinth'ten kaldırılmış olanlar atlanır. */
   const withLooks = async (r) => { for (let i = 0; i < (r?.looks.length ?? 0); i += 40) await looks.sync(r.looks.slice(i, i + 40), { skipMissing: true }); };
+  servers.friendly = FRIENDLY; // sunucu hatalarının açıklaması odaya da gider
   const actions = {
     durum: () => view(),
     dil: async (code) => {
@@ -314,7 +350,17 @@ function start() {
       }
       return explain({ internet: Number.isFinite(net?.ms), meeting, engine: engine.ready ? 'hazir' : engine.error ? 'hata' : 'yok', room });
     },
-    ayril: leave,
+    ayril: (o) => leave({ close: o?.close === true }),
+    /** Gönüllü: sunucuyu açan giderse sunucu bu bilgisayarda sürer. */
+    mcGonullu: async ({ on, eula }) => {
+      if (on === true && eula !== true && settings.eula !== true) throw new Error('ONAY_GEREKLI');
+      settings.standby = on === true;
+      if (on === true) settings.eula = true;
+      push();
+      handover.tick();
+      await saveSettings();
+    },
+    mcDevret: async () => { need(); const to = await handover.pass(); if (!to) throw new Error('DEVIR_YOK'); return to; },
     odaTuru: async (kind) => {
       if (!KINDS.includes(kind)) throw new Error('Geçersiz istek.');
       if (session) needOwner().setKind(kind);
@@ -393,6 +439,18 @@ function start() {
     sunucuSec: (id) => needOwner().selectHost(id),
     cikar: (id) => needOwner().kick(id),
     sunucuAc: (o) => need().agent.startServer({ consent: o?.consent === true, own: o?.own ?? null, program: typeof o?.program === 'string' ? o.program : null }),
+    mcSurumler: async () => { await mc.versions(); push(); },
+    mcPlan: (o) => { const R = need().agent.room; return mc.plan({ kind: o?.kind, folder: o?.folder, world: R?.world, roomMods: R?.mods }); },
+    mcAc: async (o) => {
+      const { agent } = need();
+      if (o?.eula !== true) throw new Error('ONAY_GEREKLI');
+      if (settings.eula !== true) { settings.eula = true; await saveSettings(); }
+      const pick = { kind: ['yeni', 'kayit', 'oda'].includes(o.kind) ? o.kind : 'oda', folder: o.folder, name: o.name, mode: o.mode, difficulty: o.difficulty, mc: o.mc, online: o.online !== false, upgrade: o.upgrade === true, eula: true };
+      await agent.startManaged(freePort, (n) => mc.start(pick, { ...n, room: agent.room, take: (R) => worldSync.take(R) }));
+    },
+    mcKomut: (line) => mc.command(line),
+    mcModKapat: (file) => mc.skipMod(String(file)),
+    mcKosul: () => shell.openExternal(EULA),
     sunucuDur: () => { const s = need(); return s.agent.isHost ? s.agent.stopServer() : needOwner().requestStop(); },
     yedekler: (id) => servers.listBackups(recipeOf(id).recipe.id),
     yedekAl: (id) => servers.backup(recipeOf(id).recipe),
@@ -470,6 +528,11 @@ function start() {
       const r = await dialog.showOpenDialog(win, { title: t`Minecraft klasörünü seç`, defaultPath: mods.dir, properties: ['openDirectory', 'showHiddenFiles'] });
       if (!r.canceled && r.filePaths[0]) { await mods.setDir(r.filePaths[0]); await mods.open(); }
     },
+    cokmeModKapat: (file) => crash.turnOff(String(file)),
+    cokmeModAc: (id) => crash.turnOn(String(id)),
+    cokmeUnut: (id) => crash.forget(String(id)),
+    cokmeGizle: () => crash.dismiss(),
+    cokmeRapor: () => { if (crash.last) shell.showItemInFolder(crash.last.file); },
     modSite: (o) => shell.openExternal(o?.site === 'curseforge'
       ? `https://www.curseforge.com/minecraft/search?${new URLSearchParams({ class: 'mc-mods', search: String(o.query ?? '').slice(0, 80) })}`
       : `https://modrinth.com/${o?.site === 'proje' ? 'project' : 'mod'}/${encodeURIComponent(String(o?.id).slice(0, 40))}`),
@@ -498,7 +561,7 @@ function start() {
     try { return { value: await actions[name](arg) }; } catch (err) {
       note(`${name}: ${err.message}${err.tail ? `\n${err.tail}` : ''}`);
       if (err.message in FRIENDLY) return { error: FRIENDLY[err.message] };
-      if (name === 'sunucuAc') return { error: null }; // ayrıntı zaten sunucu durumunda görünür
+      if (name === 'sunucuAc' || name === 'mcAc') return { error: null }; // ayrıntı zaten sunucu durumunda görünür
       if (name === 'hazir') return { error: null };
       return { error: /[ğüşıöçĞÜŞİÖÇ ]/.test(err.message) && err.message.length < 200 ? err.message : 'Bir şeyler ters gitti. Yeniden dene.' };
     }
@@ -541,7 +604,7 @@ function start() {
     win = new BrowserWindow({
       width: 1180, height: 800, minWidth: 820, minHeight: 600, show: false, backgroundColor: THEMES[settings.theme][0], titleBarStyle: 'hidden', titleBarOverlay: { color: THEMES[settings.theme][0], symbolColor: THEMES[settings.theme][1], height: 48 }, title: 'Nearlan', autoHideMenuBar: true,
       icon: iconFile,
-      webPreferences: { preload: path.join(APP_DIR, 'src', 'main', 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+      webPreferences: { preload: path.join(APP_DIR, 'src', 'main', 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, offscreen: Boolean(process.env.NEARLAN_GIZLI) },
     });
     win.removeMenu();
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -572,17 +635,18 @@ function start() {
       e.preventDefault();
       const running = servers.status === 'calisiyor';
       const others = (session.agent?.room?.members.length ?? 1) > 1;
+      const stays = (session.agent?.room?.heirs?.length ?? 0) > 0;
       if (running || (session.owner && others)) {
         const { response } = await dialog.showMessageBox(win, {
           type: 'question', buttons: [t`Kapat`, t`Vazgeç`], defaultId: 1, cancelId: 1, noLink: true, title: 'Nearlan',
-          message: session.owner && others ? t`Oda herkes için kapanacak.` : t`Sunucu kapanacak.`,
-          detail: running ? t`Dünya kaydedilip yedeklenecek, sonra uygulama kapanacak.` : t`Sanal ağ kapatılıp temizlenecek.`,
+          message: handover.canPass() ? t`Sunucu ve oda arkadaşlarında sürecek.` : running ? t`Sunucu kapanacak.` : stays ? t`Oda arkadaşlarında sürecek.` : t`Oda herkes için kapanacak.`,
+          detail: handover.canPass() ? t`Dünya kaydedilip sıradaki kişiye gönderilecek, sonra uygulama kapanacak.` : running ? t`Dünya kaydedilip yedeklenecek, sonra uygulama kapanacak.` : t`Sanal ağ kapatılıp temizlenecek.`,
         });
         if (response !== 0) { leaving = false; return; }
       }
       quitting = true;
       push();
-      await Promise.race([leave(), new Promise((r) => setTimeout(r, 45000))]).catch(() => {});
+      await Promise.race([leave(), new Promise((r) => setTimeout(r, mc.active ? 240000 : 45000))]).catch(() => {});
       app.quit();
     });
     // Windows kapanırken de dünyayı kaydetmeye çalış.
@@ -596,7 +660,7 @@ function start() {
     showWindow();
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => { mods.installer.stop(); discord.stop(); time.stop(); }); // yarım kalan kurulum arkada çalışmasın
+  app.on('will-quit', () => { mods.installer.stop(); discord.stop(); time.stop(); crash.stop(); handover.stop(); mc.stopTimers(); }); // yarım kalan kurulum arkada çalışmasın
 
   app.setAppUserModelId('Nearlan');
   app.whenReady().then(async () => {
@@ -616,8 +680,11 @@ function start() {
     await worlds.load().catch((e) => note(`dünyalar: ${e.message}`));
     await looks.load().catch((e) => note(`görünüm: ${e.message}`));
     await time.load().catch((e) => note(`zaman: ${e.message}`));
+    await crash.load().catch((e) => note(`çökme: ${e.message}`));
     await stats.load().catch((e) => note(`istatistik: ${e.message}`));
     await friends.load().catch((e) => note(`arkadaşlar: ${e.message}`));
+    friends.node?.on('message', (id, m) => { session?.peerMessage(id, m)?.catch?.((e) => note(`oda: ${e.message}`)); });
+    mc.recover().then((n) => { if (n) note(`kurtarılan dünya: ${n}`); }, (e) => note(`kurtarma: ${e.message}`));
     if (process.argv.includes('--guncellendi')) notice = 'Nearlan güncellendi.';
     if (process.argv.includes('--guncelleme-olmadi')) notice = 'Güncelleme tamamlanamadı, eski sürüm duruyor. Yeniden deneyebilir ya da yeni sürümü elle indirebilirsin.';
     makeTray();
