@@ -17,7 +17,7 @@ L'application s'ouvre dans la langue de ton Windows, modifiable en haut à droit
 
 1. Choisis **Minecraft** ou **Un autre jeu**. Les mods et le monde commun n'apparaissent que pour Minecraft. Le reste est identique pour tous les jeux.
 2. Une personne clique sur **Ouvrir un salon** et envoie le code. Les autres le saisissent et cliquent sur **Rejoindre le salon**.
-3. Tout le monde clique sur **Prêt**. Si Windows demande l'autorisation d'administrateur, choisis **Oui**.
+3. Tout le monde clique sur **Prêt**. Si Windows demande l'autorisation d'administrateur, choisis **Oui**. Si tu ne vois pas cette fenêtre, clique sur l'icône de bouclier qui clignote dans la barre des tâches. Tu peux aussi choisir **Continuer avec la connexion simple**.
 4. L'application mesure les connexions et classe qui devrait ouvrir le serveur. L'hôte du salon décide avec **Choisir**.
 5. La personne choisie ouvre le jeu et crée un serveur LAN depuis le jeu. Dans Minecraft Java : entre dans un monde, **Échap**, puis **Ouvrir au LAN**. Nearlan trouve le serveur en quelques secondes et l'ouvre au salon.
 6. Les autres regardent la liste LAN du jeu. Si le serveur n'y est pas, saisissez l'adresse affichée par Nearlan. Dans Minecraft : **Multijoueur → Connexion rapide**.
@@ -34,8 +34,9 @@ Clique sur **Ajouter en ami** à côté de quelqu'un dans ton salon. Une fois la
 
 - **Copier le lien d'invitation**, dans le salon, copie un lien à envoyer sur Discord ou WhatsApp. Quand un ami clique dessus, Nearlan s'ouvre et demande avant d'entrer. S'il n'a pas Nearlan, la page affiche le code et le téléchargement.
 - Fermer la fenêtre ne ferme pas Nearlan. Il reste près de l'horloge, ton salon continue et les invitations arrivent. Pour le fermer complètement, fais un clic droit sur son icône et choisis **Quitter**.
-- Clique sur **⚙** pour changer cela, démarrer Nearlan avec Windows, choisir un thème ou voir les statistiques du groupe. L'hôte peut aussi choisir une icône pour le salon.
-- Si Discord est ouvert sur ton ordinateur, ton profil affiche Nearlan, le jeu et le nombre de personnes dans le salon. Le code et tes amis ne sont pas affichés. Pour désactiver, décoche **Afficher sur mon profil Discord** dans **⚙**.
+- Clique sur **Paramètres** pour changer cela, démarrer Nearlan avec Windows, choisir un thème ou voir les statistiques du groupe. L'hôte peut aussi choisir une icône pour le salon.
+- Si Discord est ouvert sur ton ordinateur, ton profil affiche Nearlan, le jeu et le nombre de personnes dans le salon. Le code et tes amis ne sont pas affichés. Pour désactiver, décoche **Afficher sur mon profil Discord** dans **Paramètres**.
+- Clique sur le carré à côté de ton nom pour choisir ton visage Minecraft. Écris ton nom Minecraft et clique sur **Chercher**, choisis un visage tout prêt ou utilise **Choisir un fichier de skin…**. Le visage s'affiche dans le salon et dans le chat. Il ne change pas ton skin en jeu.
 
 ## Discussion et fichiers
 
@@ -47,15 +48,16 @@ Chaque personne a un point de couleur : vert pour bon, jaune pour moyen, rouge p
 
 ## Mods pour Minecraft (Java)
 
-1. Ouvre **Mods pour Minecraft** sur l'écran d'accueil, choisis le chargeur et la version, cherche et ajoute. Le chargeur et les mods nécessaires sont installés aussi.
+1. Ouvre **Mods et mondes** sur l'écran d'accueil, choisis le chargeur et la version, cherche et ajoute. Le chargeur et les mods nécessaires sont installés aussi. Clique sur un mod pour voir ses images, sa description et ce qui est installé avec lui. S'il a besoin d'autres mods, Nearlan les montre et demande d'abord.
 2. Dans le salon, clique sur **Partager ma liste avec le salon**. Tes amis voient les différences avec **Voir et synchroniser** et installent les mêmes mods. Rien n'est installé sans leur accord.
-3. Redémarre le Minecraft Launcher s'il est ouvert et choisis le profil **Nearlan**.
+3. Redémarre le Minecraft Launcher s'il est ouvert et choisis le profil **Nearlan**. **Lancer Minecraft** ouvre ton launcher.
 
 - Les mods viennent de [Modrinth](https://modrinth.com). CurseForge n'autorise pas les téléchargements sans clé. Place un mod téléchargé là-bas dans le dossier des mods et clique sur **Ajouter les mods reconnus à la liste**. S'il est aussi sur Modrinth, il peut être synchronisé.
 - En cas de doute sur le chargeur, garde Fabric. Forge et NeoForge peuvent prendre 1 à 2 minutes à installer.
 - Avec un autre launcher, indique son dossier Minecraft avec **Changer de dossier**.
 - Tes propres fichiers ne sont pas supprimés. Les mods s'exécutent comme des programmes : synchronise seulement avec des gens de confiance.
 - **Modpacks :** choisis un pack sur Modrinth et Nearlan installe ses mods, son chargeur et ses fichiers de réglages. Si tu as un fichier du même nom, il est d'abord sauvegardé. Quand tu partages ta liste, tes amis reçoivent le même pack.
+- **Mes modpacks :** crée ton propre pack avec **Créer un modpack** et passe d'un pack à l'autre en un clic.
 - **Shaders** et **Packs de ressources :** la recherche, l'ajout et le partage se font de la même façon. Les shaders ont besoin du mod Iris (Oculus sur Forge), que Nearlan peut ajouter. Choisis ensuite le pack dans les options graphiques du jeu.
 
 ## Monde commun pour Minecraft (Java)
@@ -81,6 +83,7 @@ Pas besoin d'ouvrir le monde dans le jeu. Nearlan peut faire tourner le serveur 
 
 - Le serveur utilise une copie du monde : ne l'ouvre pas en solo pendant ce temps. Tu gardes tes objets.
 - Si quelqu'un joue sans compte Minecraft, décoche **Tout le monde a un compte Minecraft officiel**.
+- Avant de lancer le serveur, tu peux régler **RAM pour le serveur** et **Distance d'affichage**. Si tu n'es pas sûr, ne change rien.
 - **Garder le serveur ouvert :** coche **Continuer sur mon PC si besoin**. Si la personne qui ouvre le serveur part, le monde est enregistré et le serveur passe chez quelqu'un qui a coché la case. Si son internet ou son PC lâche, il reprend une ou deux minutes plus tard depuis la dernière sauvegarde. Une sauvegarde est faite toutes les 5 minutes, les dernières minutes peuvent donc être perdues.
 - Si l'hôte du salon part, le salon continue chez quelqu'un d'autre avec le même code. Pour y mettre fin, choisis **Fermer pour tout le monde**.
 
@@ -90,7 +93,7 @@ Quand Nearlan est ouvert, il lit le rapport de plantage et montre le mod probabl
 
 ## Machine à remonter le temps
 
-Dans **Mods pour Minecraft → Sauvegardes des mondes**, coche **Protéger** à côté d'un monde. Nearlan le sauvegarde chaque fois que tu quittes le jeu, et toutes les 20 minutes pendant les longues parties. Pour revenir en arrière, quitte le monde dans le jeu et clique sur **Revenir à ce moment** à côté d'une date. L'état actuel est d'abord sauvegardé.
+Dans **Mods et mondes → Sauvegardes des mondes**, coche **Protéger** à côté d'un monde. Nearlan le sauvegarde chaque fois que tu quittes le jeu, et toutes les 20 minutes pendant les longues parties. Pour revenir en arrière, quitte le monde dans le jeu et clique sur **Revenir à ce moment** à côté d'une date. L'état actuel est d'abord sauvegardé.
 
 - Nearlan doit être ouvert pour les sauvegardes automatiques.
 - Les 8 dernières sauvegardes sont gardées, plus une pour chacun des 14 derniers jours, jusqu'à 10 Go au total.
@@ -137,5 +140,6 @@ Les sauvegardes des mondes sont dans `Nearlan-Verileri\zaman` et peuvent occuper
 - Windows garde les autorisations de pare-feu qu'il t'a demandées. Tu peux les retirer dans Sécurité Windows.
 - Les recettes de jeux ajoutées ne s'exécutent pas sans ton accord. N'accepte que celles de gens de confiance.
 - La page d'invitation est sur GitHub. Le code du salon est dans la partie du lien après `#`, que les navigateurs n'envoient pas à GitHub. Toute personne qui a le lien peut entrer dans le salon.
-- Pour que les liens ouvrent Nearlan, l'adresse `nearlan://` est enregistrée pour ton utilisateur Windows. Tu peux le désactiver dans **⚙**.
+- Pour que les liens ouvrent Nearlan, l'adresse `nearlan://` est enregistrée pour ton utilisateur Windows. Tu peux le désactiver dans **Paramètres**.
+- Quand tu cliques sur **Chercher** pour obtenir ton visage, ton nom Minecraft est envoyé à Mojang. Nearlan ne demande jamais ton compte ni ton mot de passe Minecraft. Les personnes du salon reçoivent le visage.
 - Les statistiques du groupe restent sur ton ordinateur et ne sont envoyées à personne.

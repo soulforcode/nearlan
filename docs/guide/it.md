@@ -17,7 +17,7 @@ L'app si apre nella lingua del tuo Windows e puoi cambiarla in alto a destra. Ne
 
 1. Scegli **Minecraft** o **Un altro gioco**. Mod e mondo condiviso compaiono solo per Minecraft. Il resto è uguale per tutti i giochi.
 2. Una persona fa clic su **Apri stanza** e invia il codice. Gli altri lo scrivono e fanno clic su **Entra nella stanza**.
-3. Tutti fanno clic su **Pronto**. Se Windows chiede il permesso di amministratore, scegli **Sì**.
+3. Tutti fanno clic su **Pronto**. Se Windows chiede il permesso di amministratore, scegli **Sì**. Se non vedi quella finestra, fai clic sull'icona dello scudo che lampeggia nella barra delle applicazioni. Puoi anche scegliere **Continua con la connessione semplice**.
 4. L'app misura le connessioni e ordina chi dovrebbe aprire il server. Il proprietario della stanza decide con **Scegli**.
 5. La persona scelta apre il gioco e crea un server LAN dal gioco. In Minecraft Java: entra in un mondo, premi **Esc**, poi **Rete locale**. Nearlan trova il server in pochi secondi e lo apre alla stanza.
 6. Gli altri guardano l'elenco LAN del gioco. Se il server non c'è, scrivono l'indirizzo mostrato da Nearlan. In Minecraft: **Multigiocatore → Accesso diretto**.
@@ -34,8 +34,9 @@ Fai clic su **Aggiungi amico** accanto a qualcuno nella stanza. Quando accetta, 
 
 - **Copia link d'invito**, nella stanza, copia un link da mandare su Discord o WhatsApp. Quando un amico fa clic, Nearlan si apre e chiede prima di entrare. Se non ha Nearlan, la pagina mostra il codice e il download.
 - Chiudere la finestra non chiude Nearlan. Resta accanto all'orologio, la stanza continua e gli inviti arrivano. Per chiuderlo del tutto, fai clic destro sull'icona e scegli **Esci**.
-- Premi **⚙** per cambiare questa scelta, avviare Nearlan con Windows, scegliere un tema o vedere le statistiche del gruppo. Il proprietario può anche scegliere un'icona per la stanza.
-- Se Discord è aperto sul tuo computer, il tuo profilo mostra Nearlan, il gioco e quante persone ci sono nella stanza. Il codice e i tuoi amici non vengono mostrati. Per disattivarlo, togli la spunta da **Mostra nel mio profilo Discord** in **⚙**.
+- Premi **Impostazioni** per cambiare questa scelta, avviare Nearlan con Windows, scegliere un tema o vedere le statistiche del gruppo. Il proprietario può anche scegliere un'icona per la stanza.
+- Se Discord è aperto sul tuo computer, il tuo profilo mostra Nearlan, il gioco e quante persone ci sono nella stanza. Il codice e i tuoi amici non vengono mostrati. Per disattivarlo, togli la spunta da **Mostra nel mio profilo Discord** in **Impostazioni**.
+- Premi il quadrato accanto al tuo nome per scegliere il tuo volto Minecraft. Scrivi il tuo nome Minecraft e premi **Cerca**, scegli un volto pronto o usa **Scegli il file skin…**. Il volto appare nella stanza e nella chat. Non cambia la tua skin nel gioco.
 
 ## Chat e file
 
@@ -47,15 +48,16 @@ Ogni persona ha un punto colorato: verde è buono, giallo è medio, rosso è sca
 
 ## Mod per Minecraft (Java)
 
-1. Apri **Mod per Minecraft** nella schermata iniziale, scegli loader e versione, cerca e aggiungi. Vengono installati anche il loader e le mod ausiliarie necessarie.
+1. Apri **Mod e mondi** nella schermata iniziale, scegli loader e versione, cerca e aggiungi. Vengono installati anche il loader e le mod ausiliarie necessarie. Fai clic su una mod per vederne le immagini, la descrizione e cosa viene installato insieme. Se servono altre mod, Nearlan le mostra e chiede prima.
 2. Nella stanza fai clic su **Condividi il mio elenco con la stanza**. Gli amici usano **Guarda e sincronizza** per vedere le differenze e installare le stesse mod. Nulla viene installato senza la loro approvazione.
-3. Riavvia il Minecraft Launcher se è aperto e scegli il profilo **Nearlan**.
+3. Riavvia il Minecraft Launcher se è aperto e scegli il profilo **Nearlan**. **Avvia Minecraft** apre il tuo launcher.
 
 - Le mod arrivano da [Modrinth](https://modrinth.com). CurseForge non permette download senza chiave. Metti la mod scaricata da lì nella cartella delle mod e fai clic su **Aggiungi all'elenco le mod riconosciute**. Se c'è anche su Modrinth, si può sincronizzare.
 - Se hai dubbi sul loader, resta con Fabric. Forge e NeoForge possono richiedere 1–2 minuti.
 - Se usi un altro launcher, indica la sua cartella di Minecraft con **Cambia cartella**.
 - I file che hai messo tu non vengono eliminati. Le mod funzionano come programmi: sincronizza solo con persone fidate.
 - **Modpack:** scegli un modpack da Modrinth e Nearlan installa mod, loader e file di impostazioni. Se hai un file con lo stesso nome, prima ne viene salvata una copia. Quando condividi l'elenco, i tuoi amici ricevono lo stesso modpack.
+- **I miei modpack:** crea il tuo modpack con **Crea un modpack** e passa da uno all'altro con un clic.
 - **Shader** e **Pacchetti di risorse:** si cercano, aggiungono e condividono allo stesso modo. Gli shader richiedono la mod Iris (Oculus su Forge), che Nearlan può aggiungere. Poi seleziona il pacchetto nelle impostazioni video del gioco.
 
 ## Mondo condiviso per Minecraft (Java)
@@ -81,6 +83,7 @@ Non serve aprire il mondo nel gioco. Nearlan può far girare il server ufficiale
 
 - Il server usa una copia del mondo, quindi nel frattempo non aprirlo in giocatore singolo. I tuoi oggetti restano con te.
 - Se qualcuno gioca senza account Minecraft, disattiva **Tutti hanno un account Minecraft originale**.
+- Prima dell'avvio puoi regolare **RAM per il server** e **Distanza visiva**. Se non sei sicuro, lasciali come sono.
 - **Tieni aperto il server:** spunta **Se serve, continua sul mio PC**. Se chi ospita esce, il mondo viene salvato e il server passa a qualcuno che ha spuntato la casella. Se il suo internet o il suo PC si blocca, continua dopo uno o due minuti dall'ultima copia. Si fa una copia ogni 5 minuti, quindi gli ultimi minuti possono andare persi.
 - Se il proprietario esce, la stanza continua con qualcun altro e lo stesso codice. Per chiuderla scegli **Chiudi per tutti**.
 
@@ -90,7 +93,7 @@ Con Nearlan aperto, il rapporto viene letto e compare la mod che probabilmente h
 
 ## Macchina del tempo dei mondi
 
-In **Mod per Minecraft → Copie dei mondi**, spunta **Proteggi** accanto a un mondo. Nearlan lo salva ogni volta che esci dal gioco e ogni 20 minuti nelle partite lunghe. Per tornare indietro, esci dal mondo nel gioco e premi **Torna a questo momento** accanto a una data. Prima viene salvato lo stato attuale.
+In **Mod e mondi → Copie dei mondi**, spunta **Proteggi** accanto a un mondo. Nearlan lo salva ogni volta che esci dal gioco e ogni 20 minuti nelle partite lunghe. Per tornare indietro, esci dal mondo nel gioco e premi **Torna a questo momento** accanto a una data. Prima viene salvato lo stato attuale.
 
 - Per le copie automatiche Nearlan deve essere aperto.
 - Restano le ultime 8 copie e una per ciascuno degli ultimi 14 giorni, fino a 10 GB in totale.
@@ -137,5 +140,6 @@ Le copie dei mondi sono in `Nearlan-Verileri\zaman` e possono occupare fino a 10
 - Windows conserva i permessi del firewall che ti ha chiesto. Puoi toglierli in Sicurezza di Windows.
 - Le ricette di gioco aggiunte non partono senza la tua approvazione. Accettale solo da persone fidate.
 - La pagina d'invito è su GitHub. Il codice della stanza è nella parte del link dopo `#`, che i browser non inviano a GitHub. Chi ha il link può entrare nella stanza.
-- Perché i link aprano Nearlan, l'indirizzo `nearlan://` viene registrato per il tuo utente Windows. Puoi disattivarlo in **⚙**.
+- Perché i link aprano Nearlan, l'indirizzo `nearlan://` viene registrato per il tuo utente Windows. Puoi disattivarlo in **Impostazioni**.
+- Quando premi **Cerca** per ottenere il tuo volto, il tuo nome Minecraft viene inviato a Mojang. Nearlan non chiede mai il tuo account o la tua password di Minecraft. Le persone nella stanza ricevono il volto.
 - Le statistiche del gruppo restano sul tuo computer e non vengono inviate a nessuno.

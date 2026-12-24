@@ -17,7 +17,7 @@ O aplicativo abre no idioma do seu Windows e você pode mudar no canto superior 
 
 1. Escolha **Minecraft** ou **Outro jogo**. Mods e mundo compartilhado só aparecem no Minecraft. O resto é igual em qualquer jogo.
 2. Uma pessoa clica em **Abrir sala** e envia o código. Os outros digitam o código e clicam em **Entrar na sala**.
-3. Todos clicam em **Pronto**. Se o Windows pedir permissão de administrador, escolha **Sim**.
+3. Todos clicam em **Pronto**. Se o Windows pedir permissão de administrador, escolha **Sim**. Se essa janela não aparecer, clique no ícone de escudo piscando na barra de tarefas. Você também pode escolher **Continuar com a conexão simples**.
 4. O aplicativo mede as conexões e ordena quem deveria abrir o servidor. O dono da sala decide com **Escolher**.
 5. A pessoa escolhida abre o jogo e cria um servidor LAN dentro dele. No Minecraft Java: entre em um mundo, aperte **Esc** e depois **Abrir em LAN**. O Nearlan encontra o servidor em poucos segundos e abre para a sala.
 6. Os outros olham a lista LAN do jogo. Se o servidor não estiver lá, digitam o endereço que o Nearlan mostra. No Minecraft: **Multijogador → Conexão direta**.
@@ -34,8 +34,9 @@ Clique em **Adicionar amigo** ao lado de alguém da sua sala. Quando a pessoa ac
 
 - **Copiar link de convite**, na sala, copia um link que você pode enviar pelo Discord ou WhatsApp. Quando um amigo clica, o Nearlan abre e pergunta antes de entrar. Se ele não tiver o Nearlan, a página mostra o código e o download.
 - Fechar a janela não fecha o Nearlan. Ele fica ao lado do relógio, sua sala continua e os convites chegam. Para fechar de vez, clique com o botão direito no ícone e escolha **Sair**.
-- Clique em **⚙** para mudar isso, iniciar o Nearlan com o Windows, escolher um tema ou ver as estatísticas do grupo. O dono da sala também pode escolher um ícone.
-- Se o Discord estiver aberto no seu computador, seu perfil mostra o Nearlan, o jogo e quantas pessoas estão na sala. O código e seus amigos não aparecem. Para desativar, desmarque **Mostrar no meu perfil do Discord** em **⚙**.
+- Clique em **Configurações** para mudar isso, iniciar o Nearlan com o Windows, escolher um tema ou ver as estatísticas do grupo. O dono da sala também pode escolher um ícone.
+- Se o Discord estiver aberto no seu computador, seu perfil mostra o Nearlan, o jogo e quantas pessoas estão na sala. O código e seus amigos não aparecem. Para desativar, desmarque **Mostrar no meu perfil do Discord** em **Configurações**.
+- Clique no quadrado ao lado do seu nome para escolher seu rosto do Minecraft. Digite seu nome do Minecraft e clique em **Buscar**, escolha um rosto pronto ou use **Escolher arquivo de skin…**. O rosto aparece na sala e no chat. Ele não muda sua skin no jogo.
 
 ## Chat e arquivos
 
@@ -47,15 +48,16 @@ Cada pessoa tem um ponto colorido: verde é bom, amarelo é regular e vermelho �
 
 ## Mods para Minecraft (Java)
 
-1. Entre em **Mods para Minecraft** na tela inicial, escolha o carregador e a versão, busque e adicione. O carregador e os mods auxiliares necessários também são instalados.
+1. Entre em **Mods e mundos** na tela inicial, escolha o carregador e a versão, busque e adicione. O carregador e os mods auxiliares necessários também são instalados. Clique em um mod para ver as imagens, a descrição e o que é instalado junto. Se ele precisar de outros mods, o Nearlan mostra quais são e pergunta antes.
 2. Na sala, clique em **Compartilhar minha lista com a sala**. Os amigos usam **Ver e sincronizar** para ver as diferenças e instalar os mesmos mods. Nada é instalado sem a aprovação deles.
-3. Reinicie o Minecraft Launcher se estiver aberto e escolha o perfil **Nearlan**.
+3. Reinicie o Minecraft Launcher se estiver aberto e escolha o perfil **Nearlan**. **Iniciar o Minecraft** abre o seu launcher.
 
 - Os mods vêm do [Modrinth](https://modrinth.com). O CurseForge não permite downloads sem chave. Coloque o mod baixado de lá na pasta de mods e clique em **Adicionar os reconhecidos à lista**. Se ele também estiver no Modrinth, pode ser sincronizado.
 - Se tiver dúvida sobre o carregador, fique com o Fabric. Forge e NeoForge podem levar 1 a 2 minutos para instalar.
 - Se usa outro launcher, indique a pasta do Minecraft dele em **Mudar pasta**.
 - Os arquivos que você colocou não são apagados. Mods funcionam como programas: sincronize só com quem você confia.
 - **Modpacks:** escolha um modpack do Modrinth e o Nearlan instala os mods, o carregador e os arquivos de configuração. Se você tiver um arquivo com o mesmo nome, ele é guardado antes. Ao compartilhar sua lista, seus amigos recebem o mesmo modpack.
+- **Meus modpacks:** crie seu próprio modpack com **Criar um modpack** e troque de modpack com um clique.
 - **Shaders** e **Pacotes de recursos:** são procurados, adicionados e compartilhados do mesmo jeito. Shaders precisam do mod Iris (Oculus no Forge), que o Nearlan pode adicionar. Depois selecione o pacote nas configurações de vídeo do jogo.
 
 ## Mundo compartilhado para Minecraft (Java)
@@ -81,6 +83,7 @@ Não é preciso abrir o mundo no jogo. O Nearlan pode rodar o servidor oficial d
 
 - O servidor usa uma cópia do mundo, então não abra esse mundo no modo um jogador enquanto isso. Seus itens vão com você.
 - Se alguém joga sem conta do Minecraft, desmarque **Todos têm conta original do Minecraft**.
+- Antes de iniciar, você pode ajustar **RAM para o servidor** e **Distância de visão**. Se não tiver certeza, deixe como está.
 - **Manter o servidor aberto:** marque **Continuar no meu PC se precisar**. Se quem abriu o servidor sair, o mundo é salvo e o servidor passa para alguém que marcou. Se a internet ou o PC dessa pessoa falhar, ele continua um ou dois minutos depois do último backup. O backup é feito a cada 5 minutos, então os últimos minutos podem se perder.
 - Se o dono da sala sair, a sala continua com outra pessoa e o mesmo código. Para encerrar, escolha **Fechar para todos**.
 
@@ -90,7 +93,7 @@ Com o Nearlan aberto, ele lê o relatório e mostra o mod que provavelmente caus
 
 ## Máquina do tempo dos mundos
 
-Em **Mods para Minecraft → Backups dos mundos**, marque **Proteger** ao lado de um mundo. O Nearlan faz backup sempre que você sai do jogo e a cada 20 minutos em partidas longas. Para voltar, saia do mundo no jogo e clique em **Voltar a este momento** ao lado de uma data. O estado atual é guardado antes.
+Em **Mods e mundos → Backups dos mundos**, marque **Proteger** ao lado de um mundo. O Nearlan faz backup sempre que você sai do jogo e a cada 20 minutos em partidas longas. Para voltar, saia do mundo no jogo e clique em **Voltar a este momento** ao lado de uma data. O estado atual é guardado antes.
 
 - O Nearlan precisa estar aberto para os backups automáticos.
 - Ficam os 8 últimos backups e um de cada um dos últimos 14 dias, até 10 GB no total.
@@ -137,5 +140,6 @@ Os backups dos mundos ficam em `Nearlan-Verileri\zaman` e podem ocupar até 10 G
 - O Windows guarda as permissões de firewall que pediu. Você pode removê-las na Segurança do Windows.
 - Receitas de jogos adicionadas não rodam sem sua aprovação. Aceite só de quem você confia.
 - A página de convite fica no GitHub. O código vai na parte do link depois de `#`, que os navegadores não enviam ao GitHub. Quem tiver o link pode entrar na sala.
-- Para os links abrirem o Nearlan, o endereço `nearlan://` é registrado para o seu usuário do Windows. Você pode desativar em **⚙**.
+- Para os links abrirem o Nearlan, o endereço `nearlan://` é registrado para o seu usuário do Windows. Você pode desativar em **Configurações**.
+- Quando você clica em **Buscar** para obter seu rosto, seu nome do Minecraft é enviado à Mojang. O Nearlan nunca pede sua conta nem sua senha do Minecraft. As pessoas da sala recebem o rosto.
 - As estatísticas do grupo ficam no seu computador e não são enviadas a ninguém.

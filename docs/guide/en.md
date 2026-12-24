@@ -17,7 +17,7 @@ The app opens in your Windows language. You can change it at the top right. Ever
 
 1. Choose **Minecraft** or **Another game**. Mods and world sharing appear only for Minecraft. The rest is the same for every game.
 2. One person clicks **Open a room** and sends the code. The others type it and click **Join room**.
-3. Everyone clicks **I'm ready**. If Windows asks for administrator permission, choose **Yes**.
+3. Everyone clicks **I'm ready**. If Windows asks for administrator permission, choose **Yes**. If you don't see that window, click the flashing shield icon on the taskbar. You can also choose **Continue with the simple connection**.
 4. The app measures the connections and ranks who should host. The room owner decides with **Pick**.
 5. The chosen person opens the game and starts a LAN server inside it. In Minecraft Java: enter a world, press **Esc**, then **Open to LAN**. Nearlan finds the server in a few seconds and opens it to the room.
 6. The others look at the LAN list in the game. If the server isn't there, type the address Nearlan shows. In Minecraft: **Multiplayer → Direct Connection**.
@@ -34,8 +34,9 @@ Click **Add friend** next to someone in your room. Once they accept, you see eac
 
 - **Copy invite link** in the room copies a link you can send on Discord or WhatsApp. When a friend clicks it, Nearlan opens and asks before joining. If they don't have Nearlan, the page shows the code and the download.
 - Closing the window doesn't close Nearlan. It moves next to the clock, your room stays open and invites still arrive. To close it completely, right-click its icon and choose **Quit**.
-- Press **⚙** to change this, start Nearlan with Windows, choose a theme or see your group's statistics. The room owner can also choose an icon for the room.
-- If Discord is open on your computer, your profile shows Nearlan, the game and the number of people in the room. The room code and your friends are not shown. To turn this off, clear **Show on my Discord profile** in **⚙**.
+- Press **Settings** to change this, start Nearlan with Windows, choose a theme or see your group's statistics. The room owner can also choose an icon for the room.
+- If Discord is open on your computer, your profile shows Nearlan, the game and the number of people in the room. The room code and your friends are not shown. To turn this off, clear **Show on my Discord profile** in **Settings**.
+- Click the square next to your name to choose your Minecraft face. Type your Minecraft name and press **Find**, pick a ready-made face, or use **Choose skin file…**. The face is shown in the room and in chat. It doesn't change your skin in the game.
 
 ## Chat and files
 
@@ -47,15 +48,16 @@ Each person has a coloured dot: green is good, yellow is fair, red is poor. The 
 
 ## Mods for Minecraft (Java)
 
-1. Open **Mods for Minecraft** on the home screen, choose the loader and version, search and add. The loader and required helper mods are installed too.
+1. Open **Mods and worlds** on the home screen, choose the loader and version, search and add. The loader and required helper mods are installed too. Click a mod to see its pictures, its description and what is installed with it. If it needs other mods, Nearlan shows them and asks first.
 2. In the room, click **Share my list with the room**. Friends use **View and sync** to see the differences and install the same mods. Nothing is installed without their approval.
-3. Restart the Minecraft Launcher if it is open, and choose the **Nearlan** profile.
+3. Restart the Minecraft Launcher if it is open, and choose the **Nearlan** profile. **Start Minecraft** opens your launcher.
 
 - Mods come from [Modrinth](https://modrinth.com). CurseForge does not allow downloads without a key. Put a mod you downloaded there into the mods folder and click **Add recognized mods to the list**. If it is also on Modrinth, it can be synced.
 - If you aren't sure about the loader, stay with Fabric. Forge and NeoForge can take 1–2 minutes to install.
 - If you use another launcher, choose its Minecraft folder with **Change folder**.
 - Files you added yourself are not deleted. Mods run like programs, so sync only with people you trust.
 - **Modpacks:** choose a ready-made pack from Modrinth and Nearlan installs its mods, loader and settings files. If you have a settings file with the same name, it's backed up first. When you share your list, your friends get the same pack.
+- **My modpacks:** make your own pack with **Create a modpack** and switch between packs with one click.
 - **Shaders** and **Resource packs:** search, add and share them the same way. Shaders need the Iris mod (Oculus on Forge), which Nearlan can add for you. Then select the pack in the game's video settings.
 
 ## Shared world for Minecraft (Java)
@@ -81,6 +83,7 @@ You don't have to open the world in the game. Nearlan can run the official Minec
 
 - The server uses a copy of the world, so don't open that world in singleplayer meanwhile. Your items come with you.
 - If someone plays without a Minecraft account, turn off **Everyone has an official Minecraft account**.
+- You can set **RAM for the server** and **View distance** before the start. If you aren't sure, leave them as they are.
 - **Keep the server running:** tick **Continue on my PC if needed**. If the host leaves, the world is saved and the server moves to one of the people who ticked it. If the host's internet or PC fails, it continues after one or two minutes from the last backup. Backups are made every 5 minutes, so the last few minutes can be lost.
 - If the room owner leaves, the room continues with someone else under the same code. To end it, choose **Close for everyone**.
 
@@ -90,7 +93,7 @@ Nearlan reads the crash report while it's open and shows the mod that most likel
 
 ## World time machine
 
-In **Mods for Minecraft → World backups**, tick **Protect** next to a world. Nearlan backs it up each time you leave the game, and every 20 minutes during long sessions. To go back, leave the world in the game and press **Go back to this** next to a date. The current state is saved first.
+In **Mods and worlds → World backups**, tick **Protect** next to a world. Nearlan backs it up each time you leave the game, and every 20 minutes during long sessions. To go back, leave the world in the game and press **Go back to this** next to a date. The current state is saved first.
 
 - Nearlan must be open for automatic backups.
 - The last 8 backups are kept, plus one for each of the last 14 days, up to 10 GB in total.
@@ -137,5 +140,6 @@ World backups are in `Nearlan-Verileri\zaman` and can use up to 10 GB.
 - Windows keeps the firewall permissions it asked you about. You can remove them in Windows Security.
 - Added game recipes don't run without your approval. Accept them only from people you trust.
 - The invite page is on GitHub. The room code is in the part of the link after `#`, which browsers don't send to GitHub. Anyone who has the link can enter the room.
-- So that links can open Nearlan, the `nearlan://` address is registered for your Windows user. You can turn it off in **⚙**.
+- So that links can open Nearlan, the `nearlan://` address is registered for your Windows user. You can turn it off in **Settings**.
+- When you press **Find** to get your face, your Minecraft name is sent to Mojang. Nearlan never asks for your Minecraft account or password. People in your room receive the face.
 - Group statistics stay on your computer and aren't sent to anyone.

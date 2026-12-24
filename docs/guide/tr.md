@@ -17,7 +17,7 @@ Uygulama Windows'unun dilinde açılır, sağ üstten değiştirebilirsin. Odada
 
 1. **Minecraft** ya da **Başka bir oyun** seç. Mod ve dünya bölümleri yalnızca Minecraft'ta görünür, gerisi her oyunda aynıdır.
 2. Bir kişi **Oda aç** der ve kodu yollar. Diğerleri kodu yazıp **Odaya katıl** der.
-3. Herkes **Hazırım** der. Windows yönetici izni sorarsa **Evet** de.
+3. Herkes **Hazırım** der. Windows yönetici izni sorarsa **Evet** de. Bu pencereyi görmüyorsan görev çubuğunda yanıp sönen kalkan simgesine bas. İstersen **Basit bağlantıyla devam et** de diyebilirsin.
 4. Uygulama bağlantıları ölçüp sunucuyu kimin açmasının iyi olacağını sıralar. Kararı oda sahibi **Bunu seç** ile verir.
 5. Seçilen kişi oyununu açar ve oyunun içinden LAN sunucusu kurar. Minecraft Java'da: dünyaya gir, **Esc → Yerel Ağda Paylaş**. Nearlan sunucuyu birkaç saniyede bulup odaya açar.
 6. Diğerleri oyunun LAN listesine bakar. Sunucu orada yoksa Nearlan'daki adresi oyuna yazar. Minecraft'ta: **Çok Oyunculu → Doğrudan Bağlantı**.
@@ -34,8 +34,9 @@ Odadaki birinin yanındaki **Arkadaş ekle** düğmesine bas. Kabul edince birbi
 
 - Odadaki **Davet linkini kopyala** düğmesi, Discord ya da WhatsApp'tan yollayabileceğin bir link kopyalar. Arkadaşın tıklayınca Nearlan açılır ve girmeden önce sorar. Onda Nearlan yoksa sayfada kod ve indirme bağlantısı görünür.
 - Pencereyi kapatınca Nearlan kapanmaz. Saatin yanına küçülür, odan sürer ve davetler gelir. Tamamen kapatmak için simgesine sağ tıklayıp **Çık** de.
-- Bunu değiştirmek, Nearlan'ı Windows ile açtırmak, tema seçmek ve grup istatistiklerine bakmak için **⚙** düğmesine bas. Oda sahibi odaya bir simge de seçebilir.
-- Bilgisayarında Discord açıksa profilinde Nearlan, oynadığın oyun ve odadaki kişi sayısı görünür. Oda kodu ve arkadaşların görünmez. Kapatmak için **⚙** içindeki **Discord profilimde göster** kutusunu kaldır.
+- Bunu değiştirmek, Nearlan'ı Windows ile açtırmak, tema seçmek ve grup istatistiklerine bakmak için **Ayarlar** düğmesine bas. Oda sahibi odaya bir simge de seçebilir.
+- Bilgisayarında Discord açıksa profilinde Nearlan, oynadığın oyun ve odadaki kişi sayısı görünür. Oda kodu ve arkadaşların görünmez. Kapatmak için **Ayarlar** içindeki **Discord profilimde göster** kutusunu kaldır.
+- Minecraft yüzünü seçmek için adının yanındaki kareye bas. Minecraft adını yazıp **Bul** de, hazır bir yüz seç ya da **Skin dosyası seç…** ile kendi dosyanı göster. Yüzün odada ve sohbette görünür. Oyundaki skinin değişmez.
 
 ## Sohbet ve dosya
 
@@ -47,15 +48,16 @@ Herkesin yanında renkli bir nokta vardır: yeşil iyi, sarı orta, kırmızı k
 
 ## Minecraft için modlar (Java)
 
-1. Ana ekranda **Minecraft için Modlar** bölümüne gir, yükleyiciyi ve sürümü seç, mod ara ve ekle. Yükleyici ve gerekli yardımcı modlar da kurulur.
+1. Ana ekranda **Modlar ve dünyalar** bölümüne gir, yükleyiciyi ve sürümü seç, mod ara ve ekle. Yükleyici ve gerekli yardımcı modlar da kurulur. Bir moda tıklayınca resimleri, açıklaması ve onunla birlikte kurulacaklar görünür. Başka modlar gerekiyorsa Nearlan önce onları gösterip sorar.
 2. Odada **Listemi odayla paylaş** de. Arkadaşların **Bak ve eşitle** ile farkları görüp aynı modları kurar. Onaylamadan kimseye bir şey kurulmaz.
-3. Minecraft Launcher açıksa kapatıp aç, **Nearlan** profilini seç.
+3. Minecraft Launcher açıksa kapatıp aç, **Nearlan** profilini seç. **Minecraft'ı başlat** düğmesi launcher'ını açar.
 
 - Modlar [Modrinth](https://modrinth.com)'ten gelir. CurseForge anahtarsız indirmeye izin vermez. Oradan indirdiğin modu mod klasörüne koyup **Tanınanları listeye al** de; Modrinth'te de varsa eşitlenir.
 - Yükleyiciden emin değilsen Fabric'te kal. Forge ve NeoForge'un kurulumu 1-2 dakika sürebilir.
 - Başka bir launcher kullanıyorsan **Klasörü değiştir** ile onun Minecraft klasörünü göster.
 - Kendi koyduğun dosyalar silinmez. Modlar program gibi çalışır, yalnızca güvendiğin kişilerle eşitle.
 - **Mod paketleri:** Modrinth'ten hazır bir paket seç; Nearlan modlarını, yükleyicisini ve ayar dosyalarını kurar. Sende aynı adlı ayar dosyası varsa önce yedeklenir. Listeni paylaşınca arkadaşların da aynı paketi alır.
+- **Mod paketlerim:** **Mod paketi oluştur** ile kendi paketini yap, paketler arasında tek tıkla geç.
 - **Shader** ve **Doku paketleri:** aynı şekilde aranır, eklenir ve paylaşılır. Shader için Iris modu gerekir (Forge'da Oculus), Nearlan onu da ekler. Sonra oyunun görüntü ayarlarından paketi seç.
 
 ## Ortak Minecraft dünyası (Java)
@@ -81,6 +83,7 @@ Dünyayı oyunda açman gerekmez. Nearlan, resmî Minecraft sunucusunu arka plan
 
 - Sunucu dünyanın bir kopyasını kullanır; bu sırada o dünyayı tek oyunculuda açma. Eşyaların seninle gelir.
 - Minecraft hesabı olmadan oynayan varsa **Herkesin Minecraft hesabı orijinal** seçeneğini kapat.
+- Başlatmadan önce **Sunucuya verilecek RAM** ve **Görüş mesafesi** ayarlarını değiştirebilirsin. Emin değilsen olduğu gibi bırak.
 - **Sunucu kapanmasın:** **Gerekirse benim bilgisayarımda sürsün** seçeneğini işaretle. Sunucuyu açan kişi ayrılırsa dünya kaydedilir ve sunucu, işaretleyenlerden birine geçer. İnterneti ya da bilgisayarı giderse sunucu bir iki dakika sonra son yedekten sürer. Yedek 5 dakikada bir alınır, yani son birkaç dakika kaybolabilir.
 - Oda sahibi ayrılırsa oda aynı kodla başka birinde sürer. Odayı bitirmek için **Herkes için kapat** de.
 
@@ -90,7 +93,7 @@ Nearlan açıkken çökme raporunu okur ve büyük olasılıkla neden olan modu 
 
 ## Dünya zaman makinesi
 
-**Minecraft için Modlar → Dünya yedekleri** bölümünde dünyanın yanındaki **Koru** kutusunu işaretle. Nearlan dünyayı her oyundan çıkışında ve uzun oyunlarda 20 dakikada bir yedekler. Geri dönmek için oyunda dünyadan çık ve istediğin tarihin yanındaki **Bu ana dön** düğmesine bas. Şimdiki hâli önce saklanır.
+**Modlar ve dünyalar → Dünya yedekleri** bölümünde dünyanın yanındaki **Koru** kutusunu işaretle. Nearlan dünyayı her oyundan çıkışında ve uzun oyunlarda 20 dakikada bir yedekler. Geri dönmek için oyunda dünyadan çık ve istediğin tarihin yanındaki **Bu ana dön** düğmesine bas. Şimdiki hâli önce saklanır.
 
 - Kendiliğinden yedek için Nearlan açık olmalı.
 - Son 8 yedek ve son 14 günün her birinden bir tane tutulur, toplamı 10 GB'ı geçmez.
@@ -137,5 +140,6 @@ Dünya yedekleri `Nearlan-Verileri\zaman` klasöründedir ve en fazla 10 GB yer 
 - Windows'un sorduğu güvenlik duvarı izinlerini Windows tutar. Windows Güvenliği'nden kaldırabilirsin.
 - Sonradan eklenen oyun tarifleri onayın olmadan çalışmaz. Yalnızca güvendiğin kişiden al.
 - Davet sayfası GitHub'dadır. Oda kodu linkin `#` işaretinden sonraki kısmındadır, tarayıcılar bu kısmı GitHub'a göndermez. Linki elinde olan herkes odaya girebilir.
-- Linkler Nearlan'ı açabilsin diye `nearlan://` adresi Windows kullanıcın için kaydedilir. **⚙** bölümünden kapatabilirsin.
+- Linkler Nearlan'ı açabilsin diye `nearlan://` adresi Windows kullanıcın için kaydedilir. **Ayarlar** bölümünden kapatabilirsin.
+- Yüzünü almak için **Bul** dediğinde Minecraft adın Mojang'a sorulur. Nearlan, Minecraft hesabını ya da şifreni hiçbir zaman istemez. Yüzün odadakilere gider.
 - Grup istatistikleri bilgisayarında kalır, kimseye gönderilmez.
