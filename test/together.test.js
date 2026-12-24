@@ -18,7 +18,7 @@ import { cleanSample, diagnose, fromPeers, grade } from '../src/core/live.js';
 import { Friends } from '../src/core/friends.js';
 import { FileShare, isRisky } from '../src/core/file-share.js';
 import { cleanChat, cleanFileName } from '../src/core/room-host.js';
-import { fakeHub, makePlayer, makeZip, sleep, tmp, until } from './helpers.js';
+import { comp, fakeHub, level, makePlayer, makeZip, sleep, tag, tmp, until } from './helpers.js';
 
 // ---- güncelleme ----
 const SHA = 'a'.repeat(64), DL = 'https://github.com/soulforcode/nearlan/releases/download/';
@@ -74,15 +74,6 @@ test('güncelleme: indirir, doğrular, değiştirir; olmazsa eskisi durur', asyn
 });
 
 // ---- level.dat ----
-const str = (s) => { const b = Buffer.from(s), l = Buffer.alloc(2); l.writeUInt16BE(b.length); return Buffer.concat([l, b]); };
-const tag = (type, name, body) => Buffer.concat([Buffer.from([type]), str(name), body]);
-const comp = (...k) => Buffer.concat([...k, Buffer.from([0])]);
-const int = (n) => { const b = Buffer.alloc(4); b.writeInt32BE(n); return b; };
-function level(name, { player = 'yeni', extra = 0 } = {}) {
-  const who = player === 'yeni' ? [tag(11, 'singleplayer_uuid', Buffer.concat([int(4), int(1), int(2), int(3), int(4)]))]
-    : player === 'eski' ? [tag(10, 'Player', comp(tag(9, 'Inventory', Buffer.concat([Buffer.from([10]), int(2), comp(tag(8, 'id', str('minecraft:elmas'))), comp(tag(1, 'Count', Buffer.from([3])))])), tag(6, 'x', Buffer.alloc(8))))] : [];
-  return gzipSync(tag(10, '', comp(tag(10, 'Data', comp(tag(3, 'DataVersion', int(4000 + extra)), ...who, tag(9, 'ServerBrands', Buffer.concat([Buffer.from([8]), int(1), str('vanilla')])), tag(10, 'Version', comp(tag(8, 'Name', str('26.4.1')))), tag(8, 'LevelName', str(name)))))));
-}
 test('level.dat: ad ve sürüm okunur, son oyuncunun kaydı çıkar, gerisi aynı kalır', () => {
   for (const player of ['yeni', 'eski']) {
     const f = level('Bizim Dünya', { player }), clean = withoutPlayer(f);
@@ -262,7 +253,8 @@ test('dünya eşitleme: oynayan bırakınca diğerleri kendiliğinden alır', as
   // Bora sunucu açıkken oynuyor: kapanana kadar Ada'nınki paylaşılmaz, sonra kendiliğinden geçer.
   await sleep(20);
   await world(B.saves, folder, 'bora');
-  await until(async () => (await region(path.join(A.saves, 'W'))) === 'bora', 'Ada aldı');
+  // Klasör değiştirilirken bir an için yoktur.
+  await until(async () => (await region(path.join(A.saves, 'W')).catch(() => null)) === 'bora', 'Ada aldı');
   await until(() => sa.status?.state === 'guncel' && sb.status?.state === 'guncel', 'güncel');
   assert.equal(a.state.world.no, 2);
   // Kendiliğinden güncelleme kapatılabilir.

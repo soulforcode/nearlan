@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { deflateRawSync, crc32 } from 'node:zlib';
+import { deflateRawSync, crc32, gzipSync } from 'node:zlib';
 import { Session, localPair } from '../src/core/session.js';
 import { ServerManager } from '../src/core/server-manager.js';
 import { loadRecipes } from '../src/core/recipes.js';
@@ -97,4 +97,15 @@ export function makeZip(entries) {
   e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(entries.length, 8); e.writeUInt16LE(entries.length, 10);
   e.writeUInt32LE(dir.length, 12); e.writeUInt32LE(off, 16);
   return Buffer.concat([...parts, dir, e]);
+}
+
+// ---- küçük level.dat dosyası ----
+const str = (s) => { const b = Buffer.from(s), l = Buffer.alloc(2); l.writeUInt16BE(b.length); return Buffer.concat([l, b]); };
+export const tag = (type, name, body) => Buffer.concat([Buffer.from([type]), str(name), body]);
+export const comp = (...k) => Buffer.concat([...k, Buffer.from([0])]);
+const int = (n) => { const b = Buffer.alloc(4); b.writeInt32BE(n); return b; };
+export function level(name, { player = 'yeni', extra = 0 } = {}) {
+  const who = player === 'yeni' ? [tag(11, 'singleplayer_uuid', Buffer.concat([int(4), int(1), int(2), int(3), int(4)]))]
+    : player === 'eski' ? [tag(10, 'Player', comp(tag(9, 'Inventory', Buffer.concat([Buffer.from([10]), int(2), comp(tag(8, 'id', str('minecraft:elmas'))), comp(tag(1, 'Count', Buffer.from([3])))])), tag(6, 'x', Buffer.alloc(8))))] : [];
+  return gzipSync(tag(10, '', comp(tag(10, 'Data', comp(tag(3, 'DataVersion', int(4000 + extra)), ...who, tag(9, 'ServerBrands', Buffer.concat([Buffer.from([8]), int(1), str('vanilla')])), tag(10, 'Version', comp(tag(8, 'Name', str('26.4.1')))), tag(8, 'LevelName', str(name)))))));
 }
