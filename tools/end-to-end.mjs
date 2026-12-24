@@ -1,17 +1,20 @@
 // Uçtan uca deneme: gerçek uygulamanın ayrı örneklerini açar ve arayüz düğmelerine basar.
-// Kullanım: node tools/end-to-end.mjs [--exe=paket\Nearlan.exe] [--kipler=basit,basit] [--resim=klasor] [--modlar[=forge|neoforge]: yalnız mod eşitleme] [--birlikte: yalnız sohbet, dosya, arkadaş, davet, dünya devri] [--yeni: yalnız davet linki, denetim, tema, yedek, mod paketi, shader] [--gizli: pencereler görünmez] [--taban=9410: aynı anda ikinci deneme için başka port]
+// Kullanım: node tools/end-to-end.mjs [--exe=paket\Nearlan.exe] [--kipler=basit,basit] [--resim=klasor] [--modlar[=forge|neoforge]: yalnız mod eşitleme] [--birlikte: yalnız sohbet, dosya, arkadaş, davet, dünya devri] [--yeni: yalnız davet linki, denetim, tema, yedek, mod paketi, shader] [--sunucu: yalnız çökme doktoru, tek tık sunucu ve devir; sahte Minecraft sunucusuyla, kipler=basit,basit,basit] [--donma: oda sahibinin bağlantısı gider, sonra geri gelir; kipler=basit,basit,basit] [--oyun --eula: gerçek Minecraft ile oynar; oyun pencereleri açılır, bilgisayarda resmî Minecraft gerekir] [--gizli: pencereler görünmez] [--taban=9410: aynı anda ikinci deneme için başka port]
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import net from 'node:net';
 import { gzipSync } from 'node:zlib';
+import { Client } from './mc-client.mjs';
+import { readZipEntries } from '../src/core/download.js';
+import { level, makeZip } from '../test/helpers.js';
 
 const arg = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
 const ROOT = path.resolve(import.meta.dirname, '..');
 const exe = path.resolve(ROOT, arg('exe', 'node_modules/electron/dist/electron.exe'));
 const modes = arg('kipler', 'basit,basit').split(',');
 const shots = arg('resim', null);
-const onlyMods = process.argv.some((x) => x.startsWith('--modlar')), modType = process.argv.find((x) => x.startsWith('--modlar='))?.slice(9) ?? 'fabric', together = process.argv.includes('--birlikte'), fresh = process.argv.includes('--yeni'), hidden = onlyMods || together || fresh || process.argv.includes('--gizli');
+const onlyMods = process.argv.some((x) => x.startsWith('--modlar')), modType = process.argv.find((x) => x.startsWith('--modlar='))?.slice(9) ?? 'fabric', together = process.argv.includes('--birlikte'), fresh = process.argv.includes('--yeni'), freeze = process.argv.includes('--donma'), chaos = Number(arg('rastgele', 0)), mcServer = freeze || chaos > 0 || process.argv.includes('--sunucu'), play = process.argv.includes('--oyun'), hidden = onlyMods || together || fresh || mcServer || play || process.argv.includes('--gizli');
 const names = ['Defne', 'Deniz', 'Ece', 'Kaan'];
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
@@ -77,12 +80,12 @@ const ps = (c) => execFileSync('powershell.exe', ['-NoProfile', '-Command', c], 
 
 class App {
   constructor(name, mode, i) { Object.assign(this, { name, mode, port: Number(arg('taban', 9410)) + i, out: '' }); }
-  async open() {
+  async open(keep = false) {
     this.data = path.join(ROOT, '.deneme', 'e2e-' + this.port);
-    await fs.rm(this.data, { recursive: true, force: true });
+    if (!keep) await fs.rm(this.data, { recursive: true, force: true });
     await fs.mkdir(this.data, { recursive: true });
     // Hep aynı kopya: her yeni yol için Windows yeniden izin sorar ve kalıcı kural bırakır.
-    const args = [...(exe.endsWith('electron.exe') ? [ROOT] : []), `--remote-debugging-port=${this.port}`];
+    const args = [...(chaos ? ['-r', path.join(ROOT, 'tools', 'chaos-stub.cjs')] : []), ...(exe.endsWith('electron.exe') ? [ROOT] : []), `--remote-debugging-port=${this.port}`];
     const env = { ...process.env, NEARLAN_VERI: this.data, NEARLAN_DIL: 'tr', NEARLAN_DISCORD: 'kapali', NEARLAN_AG: path.join(ROOT, 'vendor', 'easytier') };
     delete env.ELECTRON_RUN_AS_NODE;
     if (hidden) env.NEARLAN_GIZLI = '1';
@@ -90,7 +93,9 @@ class App {
     env.NEARLAN_GONDER = path.join(this.data, 'gönderilen dosya.bin');
     await fs.mkdir(env.NEARLAN_INDIRILEN, { recursive: true });
     await fs.writeFile(env.NEARLAN_GONDER, Buffer.alloc(5e6, this.name));
-    if (onlyMods || together || fresh) {
+    if (mcServer) Object.assign(env, { NEARLAN_SAHTE_MC: '1', NEARLAN_YEDEK_MS: '6000' });
+    if (play) env.NEARLAN_YEDEK_MS = '20000';
+    if (onlyMods || together || fresh || mcServer || play) {
       // Gerçek Minecraft klasörüne dokunulmaz.
       this.mc = env.NEARLAN_MC = path.join(this.data, 'mc');
       await fs.mkdir(this.mc, { recursive: true });
@@ -116,6 +121,7 @@ class App {
       if (m.id) { this.wait.get(m.id)?.(m); this.wait.delete(m.id); } else if (m.method === 'Runtime.exceptionThrown') this.errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') this.errors.push(JSON.stringify(m.params.args));
     };
+    this.ws.onclose = () => { for (const f of this.wait.values()) f({ closed: true }); this.wait.clear(); }; // ölen uygulamadan yanıt beklenmesin
     await this.cdp('Runtime.enable');
     // Dar ya da dikey ekranda pencere küçülür ve kısa yazılar görünür; deneme monitöre bağlı olmasın.
     await this.size();
@@ -128,6 +134,7 @@ class App {
   }
   async js(expression) {
     const r = await this.cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.closed) throw new Error(`${this.name}: pencere kapandı`);
     if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description);
     return r.result?.result?.value;
   }
@@ -151,7 +158,7 @@ class App {
   has(t, what = t, ms) { return this.until(`document.body.innerText.includes(${JSON.stringify(t)})`, what, ms); }
   state() { return this.js("window.nearlan.yap('durum').then(r=>r.value)"); }
   async shot(n, size) {
-    if (!shots || hidden) return; // görünmez pencerenin görüntüsü alınamaz
+    if (!shots) return;
     if (size) { await this.size(...size); await sleep(900); }
     const r = await this.cdp('Page.captureScreenshot', { format: 'png' });
     await fs.mkdir(shots, { recursive: true });
@@ -199,7 +206,7 @@ async function modScenario() {
   check('eşitleyende de yükleyici var', JSON.parse(await fs.readFile(path.join(b.mc, 'versions', id, `${id}.json`), 'utf8')).id === id);
   await a.click('modgeri');
   await a.click('ayril');
-  await a.click('onay-evet');
+  await a.click('onay-kapat');
   await b.has('Oda sahibi odayı kapattı', 'haber mod ekranında da görünür');
   await b.has('Kaldır', 'modlar oda kapanınca da duruyor');
 }
@@ -266,7 +273,7 @@ async function togetherScenario() {
   await b.has('Hazır mısın?', 'davetle odaya giriş');
   check('davetle kod yazmadan girdi', (await a.state()).session.room.members.length === 2);
   await a.click('ayril');
-  await a.click('onay-evet');
+  await a.click('onay-kapat');
   await b.has('Oda sahibi odayı kapattı', 'oda kapandı');
 }
 
@@ -367,8 +374,401 @@ async function freshScenario(code) {
   await a.click('geri');
   await a.click('geri');
   await a.click('ayril');
-  await a.click('onay-evet');
+  await a.click('onay-kapat');
   await b.has('Oda sahibi odayı kapattı', 'oda kapandı');
+}
+
+const str = (s) => { const x = Buffer.from(s), l = Buffer.alloc(2); l.writeUInt16BE(x.length); return Buffer.concat([l, x]); };
+const tag = (type, name, ...body) => Buffer.concat([Buffer.from([type]), str(name), ...body]), end = Buffer.from([0]);
+async function putWorld(x) {
+  const dir = path.join(x.mc, 'saves', 'Köy');
+  await fs.mkdir(path.join(dir, 'region'), { recursive: true });
+  await fs.writeFile(path.join(dir, 'level.dat'), gzipSync(tag(10, '', tag(10, 'Data', tag(10, 'Version', tag(8, 'Name', str('26.4.1')), end), tag(8, 'LevelName', str('Köy')), end), end)));
+}
+/** Denemenin açtığı uygulamayı ve alt süreçlerini dondurur ya da çözer: karşıdakiler için internetin gitmesiyle aynıdır. */
+function suspend(x, on) {
+  const out = ps(`$all=Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId; $ids=@(${x.proc.pid}); for($i=0;$i -lt $ids.Count;$i++){ $p=$ids[$i]; $ids+=@($all | Where-Object { $_.ParentProcessId -eq $p } | ForEach-Object { $_.ProcessId }) }
+Add-Type -Namespace D -Name N -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h); [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr h);'
+foreach($i in $ids){ $h=(Get-Process -Id $i -ErrorAction SilentlyContinue).Handle; if($h){ [void][D.N]::${on ? 'NtSuspendProcess' : 'NtResumeProcess'}($h) } }; $ids.Count`);
+  log(on ? 'donduruldu' : 'çözüldü', x.name, out, 'süreç');
+}
+/** Oda sahibinin interneti gider, oda başkasında sürer; sahibi geri gelince odaya sıradan üye olarak döner, iki oda oluşmaz. */
+async function freezeScenario() {
+  const [, , c] = apps, up = (x) => x.until("window.nearlan.yap('durum').then(r=>r.value.session.connect?.reachable===true)", 'sunucuya ulaşma', 90000);
+  await putWorld(b);
+  for (const x of apps) await x.click('hazir');
+  await a.has('Sunucuyu kim açsın?', 'sıralama', 90000);
+  await a.click('sec-' + (await b.state()).session.self);
+  await b.click('mceula');
+  await b.until("document.querySelector('[data-k=mcac]')?.disabled===false", 'dünyaya bakıldı');
+  await b.click('mcac');
+  await up(a); await up(c);
+  check('arkadaşın sunucusuna ulaşılıyor', true);
+  suspend(a, true);
+  try {
+    const t = Date.now();
+    await c.until("window.nearlan.yap('durum').then(r=>{const S=r.value.session;return S?.stage==='odada'&&S.room.members.some(m=>m.owner&&m.online&&m.name!=='Defne')})", 'oda devralındı', 150000);
+    check('oda devralındı', true, `${Math.round((Date.now() - t) / 1000)} sn`);
+    await b.until("window.nearlan.yap('durum').then(r=>r.value.session?.stage==='odada'&&r.value.localServer.status==='calisiyor')", 'sunucu açık', 60000);
+    await up(c);
+    check('sunucu açık kaldı, arkadaş oynamayı sürdürüyor', true);
+  } finally { suspend(a, false); }
+  const t = Date.now();
+  await a.until("window.nearlan.yap('durum').then(r=>{const S=r.value.session;return S?.stage==='odada'&&!S.owner&&S.room.members.filter(m=>m.online).length===3})", 'eski sahip üye olarak döndü', 150000);
+  check('eski oda sahibi üye olarak döndü', true, `${Math.round((Date.now() - t) / 1000)} sn`);
+  await up(a);
+  check('eski oda sahibi sunucuya yine ulaşıyor', true);
+  const owners = await Promise.all(apps.map(async (x) => (await x.state()).session));
+  check('tek oda, tek sahip', owners.filter((s) => s.owner).length === 1 && new Set(owners.map((s) => s.room.members.find((m) => m.owner)?.id)).size === 1);
+  await b.click('dur');
+  await b.click('onay-evet');
+  await b.until("window.nearlan.yap('durum').then(r=>r.value.session.room.server.status==='kapali')", 'sunucu kapandı', 60000);
+  for (const x of apps) { await x.click('ayril'); await x.click('onay-evet'); await x.until("document.querySelector('[data-k=odaac]')", 'ayrıldı', 60000); }
+}
+
+/** Herkes aynı anda her yere basar. Uygulama donmamalı, beklenmeyen hata vermemeli, sonunda düzgün çıkabilmeli. */
+async function chaosScenario() {
+  let seed = Number(arg('tohum', Date.now() % 1e6));
+  log('   tohum', seed);
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  await putWorld(a); await putWorld(b);
+  for (const x of apps) { const d = path.join(x.data, 'sunucular', 'minecraft'); await fs.mkdir(d, { recursive: true }); await fs.writeFile(path.join(d, 'yeni-level.dat'), level('world')); }
+  // --sunuculu: sunucu açıkken başlar, sunucu ve oda düğmelerine daha çok basılır; kişi düşerse yeniden hazır olur.
+  const heavy = process.argv.includes('--sunuculu');
+  if (heavy) {
+    for (const x of apps) await x.click('hazir');
+    await a.has('Sunucuyu kim açsın?', 'sıralama', 90000);
+    await a.click('sec-' + (await a.state()).session.self);
+    for (const x of apps.slice(1)) { await x.click('mceula2'); await x.click('mcgonullu'); }
+    await a.click('mceula');
+    await a.until("document.querySelector('[data-k=mcac]')?.disabled===false", 'dünyaya bakıldı');
+    await a.click('mcac');
+    await a.until("window.nearlan.yap('durum').then(r=>r.value.session.room.server.status==='calisiyor')", 'sunucu açıldı', 60000);
+  }
+  const act = (r1, r2) => `(()=>{
+    const w=(k)=>/^(kip-tam|paketkur|paketguncel|guncelleb|modklasorsec)$/.test(k)?0:/^(ayril|onay-kapat|cikar-)/.test(k)?0.15:/^(dil|kip-)/.test(k)?0.3:/^(hazir|sec-|mceula|mceula2|mcgonullu|mcac|mcdevret|onay-evet|odaac)/.test(k)?4:${heavy}?(/^(dur|geri|modgeri|mc|dunya)/.test(k)?3:/^(ayarlar|sohbet|modlar|istatistik|arkadaslar|tema|ayar|tur-)/.test(k)?0.1:0.3):1;
+    const l=[...document.querySelectorAll('[data-k]')].filter(e=>!e.disabled&&e.getClientRects().length&&w(e.dataset.k)>0);
+    let s=l.reduce((n,e)=>n+w(e.dataset.k),0)*${r1},e=l[0];for(const x of l){s-=w(x.dataset.k);if(s<=0){e=x;break}}
+    if(!e)return '-';
+    if(e.tagName==='SELECT'){e.selectedIndex=Math.floor(${r2}*e.options.length);e.dispatchEvent(new Event('change',{bubbles:true}))}
+    else if(e.tagName==='TEXTAREA'||(e.tagName==='INPUT'&&!/checkbox|radio|button/.test(e.type))){if(e.dataset.k==='kod')return 'kod';e.focus();e.value=['','a','<b>x</b>','Çok uzun '.repeat(40),'🎮🎮','25565','-1','sodium'][Math.floor(${r2}*8)];e.dispatchEvent(new Event('input',{bubbles:true}));if(${r2}>0.5)e.form?.requestSubmit?.()}
+    else e.click();
+    return e.dataset.k})()`;
+  const ask = async (x) => Promise.race([x.state(), sleep(15000).then(() => { throw new Error(`${x.name} dondu; son tıklamalar: ${x.trail.slice(-15).join(' ')}`); })]);
+  const count = new Map(), end = Date.now() + chaos * 1000;
+  let reopened = false, servers = 0;
+  for (const x of apps) x.trail = [];
+  const drive = async (x) => {
+    let i = 0;
+    while (Date.now() < end) {
+      if (x.away) { await sleep(300); continue; }
+      const k = await x.js(act(rnd(), rnd())).catch((e) => { if (!x.away) throw e; return '-'; });
+      x.trail.push(k); count.set(k, (count.get(k) ?? 0) + 1);
+      await sleep(40 + rnd() * 260);
+      if (++i % 12 || x.away) continue;
+      const s = await ask(x).catch((e) => { if (!x.away) throw e; return null; });
+      if (heavy && s?.session?.stage === 'odada') {
+        const R = s.session.room, me = R.members.find((m) => m.id === s.session.self);
+        if (me && !me.ready) await x.js("window.nearlan.yap('hazir',true)");
+        if (s.session.owner && R.ranking?.length && !R.server.memberId) await x.js(`window.nearlan.yap('sunucuSec',${JSON.stringify(R.ranking[Math.floor(rnd() * R.ranking.length)].id)})`);
+        if (R.server.memberId === s.session.self && s.localServer.status === 'kapali') await x.js("window.nearlan.yap('mcAc',{kind:'yeni',name:'Kaos',eula:true,online:true})");
+      }
+      if (s?.localServer.status === 'calisiyor') servers++;
+      if (s && !s.session && !s.joining) {
+        const host = (await Promise.all(apps.filter((y) => y !== x && !y.away).map((y) => ask(y).catch(() => null)))).find((y) => y?.session?.stage === 'odada');
+        if (host) { await x.type('kod', host.session.code).catch(() => {}); await x.js("document.querySelector('[data-k=katil]')?.click()"); } else await x.js("document.querySelector('[data-k=odaac]')?.click()");
+        await sleep(2500);
+      }
+    }
+  };
+  const crashOne = async () => {
+    await sleep(chaos * 500);
+    const x = apps.at(-1);
+    x.away = true; x.proc.kill(); await x.exited; await sleep(1500);
+    await x.open(true); x.away = false; reopened = true;
+  };
+  await Promise.all([...apps.map(drive), crashOne()]);
+  log(`   ${[...count.values()].reduce((n, y) => n + y, 0)} tıklama, ${count.size} ayrı düğme, sunucu açıkken bakılan an: ${servers}`);
+  log('   düğmeler', [...count].sort((p, q) => q[1] - p[1]).map(([k, n]) => `${k}:${n}`).join(' ').slice(0, 1500));
+  check('ölen uygulama yeniden açıldı', reopened);
+  // Ortalık durulunca takılı kalan iş olmamalı ve herkes çıkabilmeli.
+  for (const x of apps) {
+    await x.until("window.nearlan.yap('durum').then(r=>{const v=r.value;return !v.mods.busy&&!v.joining&&!v.handover.passing&&v.session?.stage!=='kapaniyor'&&!['hazirlaniyor','duruyor'].includes(v.localServer.status)})", 'takılı iş kalmadı', 45000).catch(async (e) => { const v = await x.state(); log('   takılan', JSON.stringify({ busy: v.mods.busy, joining: v.joining, ho: v.handover, stage: v.session?.stage, mc: { ...v.mc, versions: 0 }, ls: v.localServer.status, log: v.localServer.log.slice(-12) }), 'son tıklamalar:', x.trail.slice(-60).join(' ')); throw e; });
+    await x.js("window.nearlan.yap('ayril',{close:true})");
+    await x.until("window.nearlan.yap('durum').then(r=>!r.value.session&&['kapali','hata'].includes(r.value.localServer.status)&&!r.value.mc.active)", 'odadan çıktı, sunucu kapandı', 120000);
+  }
+  check('herkes düzgün çıktı, takılı iş kalmadı', true);
+  for (const x of apps) {
+    const seen = new Map();
+    for (const l of (await fs.readFile(path.join(x.data, 'uygulama.log'), 'utf8').catch(() => '')).split('\n')) { const y = l.replace(/^\S+Z /, '').slice(0, 220); if (y) seen.set(y, (seen.get(y) ?? 0) + 1); }
+    log(`   ${x.name} günlüğü:\n${[...seen].sort((p, q) => q[1] - p[1]).slice(0, 45).map(([l, n]) => `      ${n}x ${l}`).join('\n')}`);
+    const bad = [...seen.keys()].filter((l) => /Cannot (read|set|destructure)|is not (a function|iterable|defined)|undefined|TypeError|ReferenceError|RangeError|Invalid (array|time)/.test(l));
+    check(`${x.name}: günlükte kod hatası yok`, !bad.length, bad.join(' // '));
+  }
+}
+
+/** Gerçek Minecraft: rastgele bir mod kurulur ve eşitlenir, iki oyuncu sanal ağdan girer, oynar; sunucu el değiştirir; sonunda bozuk bir mod oyunu çökertir. */
+async function playScenario() {
+  if (!process.argv.includes('--eula')) throw new Error('Gerçek sunucu için Minecraft kullanım koşullarını (EULA) kabul etmelisin: --eula');
+  const shared = path.join(ROOT, '.deneme', 'e2e-oyun-ortak'), games = apps.map((x) => new Client({ dir: x.mc, name: x.name, shared, log })), [ga, gb] = games;
+  await fs.mkdir(shared, { recursive: true });
+  const jars = async (x) => (await fs.readdir(path.join(x.mc, 'mods')).catch(() => [])).filter((f) => f.endsWith('.jar')).sort();
+  const lines = async (x) => (await x.state()).localServer.log;
+  const run = async (x, cmd, re, what = cmd) => {
+    const echo = (l) => l.filter((s) => s === `> ${cmd}`).length, n = echo(await lines(x));
+    await x.js(`window.nearlan.yap('mcKomut', ${JSON.stringify(cmd)})`);
+    // Yalnız bu komuttan sonra yazılan satıra bakılır; öncekinin yanıtı sanılmasın.
+    for (let i = 0; i < 100; i++) { const l = await lines(x), r = echo(l) > n && l.slice(l.lastIndexOf(`> ${cmd}`) + 1).find((s) => re.test(s)); if (r) return r; await sleep(150); }
+    throw new Error(`sunucu yanıt vermedi: ${what}\n${(await lines(x)).slice(-15).join('\n')}`);
+  };
+  const joined = async (x, name, times = 1) => { const g = games.find((y) => y.name === name); for (let i = 0; i < 350; i++) { if ((await lines(x)).filter((l) => l.includes(`${name} joined the game`)).length >= times) return; if (g.code !== undefined) break; await sleep(200); } if (shots && g.code === undefined) log('   görüntü', await g.capture(path.join(shots, `takildi-${name}.png`))); throw new Error(`${name} oyuna giremedi\n${games.find((g) => g.name === name).out.slice(-3500)}\n${(await lines(x)).slice(-15).join('\n')}`); };
+  const pos = async (x, name) => (await run(x, `data get entity ${name} Pos`, new RegExp(`${name} has the following entity data`))).match(/-?[\d.]+(?=d)/g).map(Number);
+  const up = (x) => x.until("window.nearlan.yap('durum').then(r=>r.value.session.connect?.reachable===true&&r.value.session.connect.address)", 'sunucuya ulaşma', 90000);
+  const shot = async (g, n) => { if (!shots) return; const d = path.join(g.dir, 'screenshots'), old = await fs.readdir(d).catch(() => []); g.keys([['f2']]); await sleep(1500); const f = (await fs.readdir(d).catch(() => [])).find((y) => !old.includes(y)); if (f) { await fs.mkdir(shots, { recursive: true }); await fs.copyFile(path.join(d, f), path.join(shots, n + '.png')); } else log('   görüntü alınamadı', n); };
+
+  try {
+    // Rastgele mod: hem sunucuda hem oyuncuda gereken, içinde eşya olan bir Fabric modu.
+    await a.click('modlar');
+    await a.until("document.querySelectorAll('.modsonuc li').length > 5", 'mod listesi');
+    const mc = (await a.state()).mods.mc, seed = arg('mod', null);
+    const facets = JSON.stringify([['categories:fabric'], [`versions:${mc}`], ['client_side:required'], ['server_side:required'], ['project_type:mod']]);
+    const found = seed ? [{ title: seed }] : (await (await fetch(`https://api.modrinth.com/v2/search?limit=60&facets=${encodeURIComponent(facets)}`)).json()).hits.filter((h) => !/library|api|lib$|^better(nether|end)$/i.test(h.title.replace(/\s/g, ''))).sort(() => Math.random() - 0.5);
+    let item = null, mod = null;
+    for (const h of found.slice(0, 5)) {
+      await a.type('modara', h.title);
+      await sleep(2500);
+      const id = await a.until(`[...document.querySelectorAll('.modsonuc:not(.bekliyor) li')].find(l=>l.innerText.includes(${JSON.stringify(h.title)}))?.querySelector('[data-k^=ekle-]')?.dataset.k`, h.title, 15000).catch(() => null);
+      if (!id) { log('   aramada çıkmadı:', h.title); continue; }
+      await a.click(id);
+      await a.has('Kurulu', h.title + ' kuruldu', 150000);
+      await a.until("window.nearlan.yap('durum').then(r=>!r.value.mods.busy)", 'kurulum bitti', 150000);
+      for (const f of await jars(a)) {
+        const fh = await fs.open(path.join(a.mc, 'mods', f), 'r');
+        try {
+          const all = await readZipEntries(fh), en = all.find((e) => /^data\/(?!minecraft\/|c\/|fabric)[^/]+\/loot_tables?\/blocks\/[a-z0-9_]+\.json$/.test(e.name));
+          if (en) { const p = en.name.split('/'); item = `${p[1]}:${p.at(-1).slice(0, -5)}`; }
+        } finally { await fh.close(); }
+        if (item) break;
+      }
+      mod = h.title;
+      log('   rastgele mod:', h.title, item ?? '(blok yok, bir tane daha)');
+      if (item) break;
+    }
+    check('rastgele mod kuruldu', Boolean(mod), `${mod} · ${(await jars(a)).join(', ')}`);
+    await a.click('modpaylas');
+    await b.has('Minecraft modlarını paylaştı', 'paylaşım haberi');
+    await b.click('modhaber');
+    await b.click('modonizle');
+    await b.click('modesitle');
+    await b.has('Odadaki herkesin modları aynı', 'eşitlendi', 150000);
+    check('arkadaş aynı modları kurdu', (await jars(a)).join() === (await jars(b)).join());
+    for (const x of apps) { await x.click('modgeri'); await x.click('hazir'); }
+    const ready = ga.prepare().then(() => gb.prepare()); // oyun dosyaları ölçümle aynı anda kopyalanır
+    await a.has('Sunucuyu kim açsın?', 'sıralama', 90000);
+    await ready;
+    await a.click('sec-' + (await a.state()).session.self);
+    await b.click('mceula2'); await b.click('mcgonullu');
+    await a.click('mceula');
+    await a.click('mchesap');
+    await a.type('mcad', 'Oyun');
+    await a.until("document.querySelector('[data-k=mcac]')?.disabled===false", 'form hazır');
+    await a.click('mcac');
+    await a.until("window.nearlan.yap('durum').then(r=>r.value.session.room.server.status==='calisiyor')", 'gerçek sunucu açıldı', 300000);
+    const at = await up(b);
+    check('modlu gerçek sunucu açıldı, arkadaş ulaşıyor', true, at);
+
+    // Arkadaş sanal ağdan girer ve oynar.
+    await gb.start(at);
+    await joined(a, 'Deniz');
+    check('oyuncu gerçek oyunla sanal ağdan girdi', true);
+    await sleep(4000);
+    await run(a, 'gamemode creative Deniz', /game mode/i);
+    await run(a, 'fill -5 150 -5 5 150 20 stone', /filled/i);
+    await run(a, 'tp Deniz 0.5 151 0.5 0 0', /Teleported/i);
+    await run(a, 'time set day', /time/i);
+    await sleep(1500);
+    const p0 = await pos(a, 'Deniz');
+    log('   pencere', gb.keys([['w', 1500]]));
+    const p1 = await pos(a, 'Deniz');
+    check('oyuncu yürüdü', Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) > 2, `${p0.map((n) => n.toFixed(1))} -> ${p1.map((n) => n.toFixed(1))}`);
+    gb.keys([['t', 40]]); await sleep(600);
+    gb.keys([['yaz', 'merhaba nearlan'], ['enter']]);
+    await sleep(800);
+    check('sohbet yazdı', (await lines(a)).some((l) => l.includes('<Deniz> ') && l.includes('merhaba nearlan')), (await lines(a)).findLast((l) => l.includes('<Deniz>')) ?? '');
+    const thing = item ?? 'minecraft:diamond_block';
+    await run(a, `item replace entity Deniz weapon.mainhand with ${thing} 7`, /Replaced .*slot/i);
+    await run(a, 'tp Deniz 0.5 151 0.5 0 60', /Teleported/i);
+    await run(a, 'fill -5 151 -5 5 153 20 air', /filled|No blocks/i);
+    await sleep(800);
+    gb.keys([['h', 60]]); await sleep(800);
+    const scan = `execute if blocks -5 151 -5 5 153 20 -5 171 -5 all`;
+    const placed = await run(a, scan, /Test passed|Test failed/i);
+    check(`${thing} elle yerleştirildi`, /failed/i.test(placed), placed.slice(-60));
+    await shot(gb, '9a-oyunda');
+    gb.keys([['g', 60]]); await sleep(800);
+    check('blok elle kırıldı', /passed/i.test(await run(a, scan, /Test passed|Test failed/i)));
+    await run(a, 'give Deniz diamond 5', /Gave 5/i);
+    await run(a, `give Deniz ${thing} 3`, /Gave 3/i);
+    const inv0 = await run(a, 'data get entity Deniz Inventory', /entity data/);
+    check('eşyalar üstünde', inv0.includes(thing) && inv0.includes('diamond'), inv0.slice(-220));
+
+    if (process.argv.includes('--ani')) {
+      // Sunucuyu ve odayı tutan uygulama oyun sırasında birden ölür.
+      const n0 = (await a.state()).session.room.mcs.anlik.no;
+      await b.until(`window.nearlan.yap('durum').then(r=>{const S=r.value.session,R=S.room;return R.mcs.anlik.no>=${n0 + 2}&&R.members.find(m=>m.id===S.self).snapNo===R.mcs.anlik.no})`, 'son yedek arkadaşta', 120000);
+      const was = await pos(a, 'Deniz'), t = Date.now(), code = (await b.state()).session.code;
+      a.proc.kill();
+      await a.exited;
+      await b.until("window.nearlan.yap('durum').then(r=>r.value.session?.isHost!==undefined&&r.value.session.owner&&r.value.localServer.status==='calisiyor'&&r.value.session.room.server.status==='calisiyor')", 'oda ve sunucu devralındı', 240000);
+      check('sunucuyu açan birden gidince oda ve gerçek sunucu arkadaşta sürdü', true, `${Math.round((Date.now() - t) / 1000)} sn`);
+      check('oyuncunun oyunu kapanmadı', gb.code === undefined);
+      await gb.stop();
+      await gb.start(await up(b));
+      await joined(b, 'Deniz');
+      const inv = await run(b, 'data get entity Deniz Inventory', /entity data/), at2 = await pos(b, 'Deniz');
+      check('ani kopmadan sonra eşyalar yerinde', inv.split('data: ')[1] === inv0.split('data: ')[1], inv.slice(-160));
+      check('ani kopmadan sonra oyuncu yerinde', Math.hypot(at2[0] - was[0], at2[2] - was[2]) < 1, at2.join(' '));
+      // Giden geri gelir: sunucu ikilenmemeli, kendi yarım dünyası odadakini ezmemeli.
+      await a.open(true);
+      await a.type('kod', code);
+      await a.click('katil');
+      await a.click('hazir');
+      log('   geri gelen ulaşıyor', await up(a));
+      const S = (await a.state()).session;
+      check('geri gelen aynı sunucuya ulaşıyor, tek sunucu var', !S.owner && S.room.mcs?.hostId === (await b.state()).session.self && (await a.state()).localServer.status === 'kapali');
+      check('geri gelen kendi adıyla döndü', S.room.members.find((m) => m.id === S.self).name === 'Defne');
+      await ga.start(await up(a));
+      await joined(b, 'Defne');
+      check('geri gelen de oyuna girdi', /2 of/.test(await run(b, 'list', /players online/)));
+      check('sunucuda hata yok', !(await lines(b)).some((l) => /\/(ERROR|FATAL)\]/.test(l)), (await lines(b)).filter((l) => /\/(ERROR|FATAL)\]/.test(l)).slice(0, 4).join(' / '));
+      await Promise.all([ga.stop(), gb.stop()]);
+      await b.click('dur');
+      await b.click('onay-evet');
+      await a.until("window.nearlan.yap('durum').then(r=>r.value.session.room.server.status==='kapali'&&r.value.session.room.world)", 'dünya odaya döndü', 90000);
+      check('durdurunca dünya odaya döndü', true, JSON.stringify((await a.state()).session.room.world).slice(0, 200));
+      for (const x of apps) log(`   ${x.name} günlüğü:`, (await fs.readFile(path.join(x.data, 'uygulama.log'), 'utf8').catch(() => '')).split('\n').slice(-14).join('\n      '));
+      return;
+    }
+
+    // İki oyuncu aynı anda, sonra sunucu el değiştirir.
+    await ga.start(await up(a));
+    await joined(a, 'Defne');
+    check('ikinci oyuncu da girdi, ikisi aynı dünyada', /2 of/.test(await run(a, 'list', /players online/)));
+    await a.until("window.nearlan.yap('durum').then(r=>r.value.handover.can)", 'devredilebilir', 90000);
+    const before = await pos(a, 'Deniz');
+    await a.click('mcdevret');
+    await b.until("window.nearlan.yap('durum').then(r=>r.value.localServer.status==='calisiyor'&&r.value.session.room.server.status==='calisiyor')", 'sunucu devralındı', 240000);
+    const a2 = await up(a), b2 = await up(b);
+    check('sunucu arkadaşa geçti', true, `${a2} / ${b2}`);
+    check('oyundakiler oyun kapanmadan düştü', gb.code === undefined && ga.code === undefined);
+    await Promise.all([ga.stop(), gb.stop()]);
+    await gb.start(b2);
+    await joined(b, 'Deniz');
+    await ga.start(a2);
+    await joined(b, 'Defne');
+    const inv1 = await run(b, 'data get entity Deniz Inventory', /entity data/), now = await pos(b, 'Deniz');
+    check('devirden sonra eşyaları yerinde', inv1.split('data: ')[1] === inv0.split('data: ')[1], inv1.slice(-160));
+    check('devirden sonra bıraktığı yerde', Math.hypot(now[0] - before[0], now[2] - before[2]) < 1, now.join(' '));
+    await sleep(3000);
+    await shot(gb, '9b-devirden-sonra');
+    check('sunucuda hata yok', !(await lines(b)).some((l) => /\/(ERROR|FATAL)\]/.test(l)), (await lines(b)).filter((l) => /\/(ERROR|FATAL)\]/.test(l)).slice(0, 4).join(' / '));
+    await Promise.all([ga.stop(), gb.stop()]);
+    await b.click('dur');
+    await b.click('onay-evet');
+    await a.until("window.nearlan.yap('durum').then(r=>r.value.session.room.server.status==='kapali'&&r.value.session.room.world)", 'dünya odaya döndü', 90000);
+    check('durdurunca dünya odaya döndü', true, (await a.state()).session.room.world.name);
+
+    // Oyunu gerçekten çökerten bir mod: Nearlan bulur, kapatır, oyun yeniden açılır.
+    await fs.writeFile(path.join(b.mc, 'mods', 'bozuk-mod.jar'), makeZip([['fabric.mod.json', JSON.stringify({ schemaVersion: 1, id: 'bozukmod', version: '1.0.0', name: 'Bozuk Mod', environment: '*', entrypoints: { main: ['com.bozuk.Yok'] } })]]));
+    await gb.start();
+    log('   çıkış kodu', await Promise.race([gb.exited, sleep(90000).then(() => 'kapanmadı')]));
+    await gb.stop();
+    await b.until("window.nearlan.yap('durum').then(r=>r.value.crash.last?.suspects?.[0]?.file==='bozuk-mod.jar')&&document.querySelector('[data-k=cokmekapat]')", 'çökmenin nedeni bulundu', 40000);
+    check('gerçek çökmede suçlu mod bulundu', true, (await b.state()).crash.last.kind);
+    await b.shot('9c-cokme');
+    await b.click('cokmekapat');
+    await b.until("window.nearlan.yap('durum').then(r=>r.value.crash.last?.suspects?.[0]?.off)", 'mod kapatıldı');
+    await gb.start();
+    await gb.until(/Sound engine started|OpenAL initialized|Created: \d+x\d+/, 'ana menü');
+    await sleep(3000);
+    check('mod kapatılınca oyun açıldı', gb.code === undefined);
+  } finally { await Promise.all(games.map((g) => g.stop())); await fs.rm(shared, { recursive: true, force: true, maxRetries: 5 }).catch(() => {}); }
+  for (const x of apps) { await x.click('ayril'); await x.click('onay-evet'); await x.until("document.querySelector('[data-k=odaac]')", 'ayrıldı', 60000); }
+}
+
+/** v0.7: çökme doktoru, tek tık sunucu, isteyerek devir, oda sahibinin birden gitmesi. Gerçek iroh ve EasyTier, sahte Minecraft sunucusu. */
+async function serverScenario() {
+  const [, , c] = apps, up = (x) => x.until("window.nearlan.yap('durum').then(r=>r.value.session.connect?.reachable===true)", 'sunucuya ulaşma', 90000);
+  await putWorld(a);
+
+  // Çökme doktoru: rapor çıkınca kart görünür.
+  await fs.mkdir(path.join(b.mc, 'crash-reports'), { recursive: true });
+  await fs.writeFile(path.join(b.mc, 'crash-reports', 'crash-2026-12-24_10.00.00-client.txt'), '---- Minecraft Crash Report ----\nDescription: x\n\njava.lang.OutOfMemoryError: Java heap space\n\tat net.minecraft.client.Main.main(Main.java:1)\n');
+  await b.until("window.nearlan.yap('durum').then(r=>r.value.crash.last?.kind==='bellek')&&document.querySelector('.cokme')", 'çökme kartı', 30000);
+  check('çökme raporu okundu, kart göründü', true);
+  await b.shot('7a-cokme');
+
+  for (const x of [b, c]) { await x.click('hazir'); }
+  await a.click('hazir');
+  await a.has('Sunucuyu kim açsın?', 'sıralama', 90000);
+  await a.click('sec-' + (await a.state()).session.self);
+  for (const x of [b, c]) { await x.click('mceula2'); await x.click('mcgonullu'); }
+  await a.until("window.nearlan.yap('durum').then(r=>r.value.session.room.members.filter(m=>m.standby).length===2)", 'gönüllüler');
+  check('koşullar kabul edilmeden sunucu açılamıyor', await a.until("document.querySelector('[data-k=mcac]')", 'sunucu formu') && await a.js("document.querySelector('[data-k=mcac]').disabled"));
+  check('var olan dünya kendiliğinden seçili', (await a.js("document.querySelector('[data-k=mcdunya]').selectedOptions[0].textContent")).includes('Köy'));
+  await a.shot('7b-sunucu-formu');
+  await c.shot('7c-bekleyen');
+  await a.click('mceula');
+  await a.until("!document.querySelector('[data-k=mcac]').disabled", 'dünyaya bakıldı');
+  await a.click('mcac');
+  await a.until("window.nearlan.yap('durum').then(r=>r.value.session.room.server.status==='calisiyor')", 'sunucu açıldı', 60000);
+  await up(b); await up(c);
+  check('tek tık sunucu açıldı, iki arkadaş ulaşıyor', true, (await b.state()).session.connect.address);
+  await a.js("document.querySelector('[data-k=mcgunluk]').click()");
+  await a.type('mckomut', '/oyna');
+  await a.click('mckomutg');
+  await a.has('oynandi 1', 'komut günlükte');
+  await a.until("window.nearlan.yap('durum').then(r=>{const R=r.value.session.room,n=R.mcs?.anlik.no;return n>=1&&R.members.filter(m=>m.snapNo===n).length===2})", 'yedekler iki kişide', 90000);
+  check('oyun sürerken yedek iki kişiye gitti', true);
+  await a.has('Devralmaya hazır', 'hazır olanlar yazıyor');
+  await a.shot('7d-calisiyor');
+  await a.shot('7e-calisiyor-dar', [804, 560]);
+  await b.shot('7f-gonullu');
+  await a.click('ayril');
+  await a.shot('7g-ayrilma');
+  await a.click('onay-hayir');
+
+  // İsteyerek devir: sunucu sıradakine geçer.
+  await a.click('mcdevret');
+  const hostOf = async (x) => { const R = (await x.state()).session.room; return R.server.status === 'calisiyor' && R.mcs?.active ? R.members.find((m) => m.id === R.server.memberId)?.name : null; };
+  const running = async (x, not) => { for (let i = 0; i < 700; i++) { const n = await hostOf(x).catch(() => null); if (n && n !== not) return n; await sleep(200); } throw new Error(`sunucu devralınmadı\n${await x.text()}`); };
+  const first = await running(a, a.name);
+  await up(a);
+  check('sunucu isteyerek devredildi', true, `${a.name} -> ${first}`);
+  const h1 = apps.find((x) => x.name === first), other = apps.find((x) => x !== a && x !== h1);
+  await h1.js("document.querySelector('[data-k=mcgunluk]').click()");
+  await h1.type('mckomut', 'oyna');
+  await h1.click('mckomutg');
+  await h1.has('oynandi 2', 'dünya kaldığı yerden');
+  check('dünya kaldığı yerden sürdü', true);
+
+  // Oda sahibi birden gider: oda başkasına geçer, sunucu açık kalır.
+  a.proc.kill();
+  await a.exited;
+  const t = Date.now();
+  await h1.until("window.nearlan.yap('durum').then(r=>r.value.session?.stage==='odada'&&r.value.session.room.members.filter(m=>m.online).length===2&&r.value.session.room.members.some(m=>m.owner&&m.online))", 'oda devralındı', 150000);
+  await other.until("window.nearlan.yap('durum').then(r=>r.value.session?.stage==='odada')", 'diğeri de odada', 60000);
+  check('oda sahibi birden gidince oda sürdü', (await h1.state()).session.owner !== (await other.state()).session.owner, `${Math.round((Date.now() - t) / 1000)} sn`);
+  await other.until("window.nearlan.yap('durum').then(r=>r.value.session.room.server.status==='calisiyor')", 'sunucu hâlâ açık', 30000);
+  await up(other);
+  check('sunucu bu sırada kapanmadı', (await h1.state()).localServer.status === 'calisiyor');
+  // Sunucuyu durdurunca dünya odaya döner.
+  await h1.until("window.nearlan.yap('durum').then(r=>r.value.session.isHost)", 'durum');
+  await h1.click('dur');
+  await h1.click('onay-evet');
+  await other.until("window.nearlan.yap('durum').then(r=>r.value.session.room.world?.no===2&&r.value.session.room.server.status==='kapali')", 'dünya odaya döndü', 60000);
+  check('kapanınca dünyanın son hâli odaya geldi', true);
+  for (const x of [h1, other]) { await x.click('ayril'); await x.click('onay-evet'); await x.until("document.querySelector('[data-k=odaac]')", 'ayrıldı', 60000); }
 }
 
 /** Tam moddaki bilgisayarın diğer servislerine sanal ağdan ulaşmayı dener. */
@@ -464,13 +864,17 @@ try {
   const pick = (c) => b.js(`(()=>{const e=document.querySelector('[data-k=dil]');e.value='${c}';e.dispatchEvent(new Event('change'))})()`);
   await pick('ja');
   await b.until("document.documentElement.lang==='ja-JP'&&document.querySelector('[data-k=ayril]').innerText==='部屋を出る'", 'Japonca ekran');
-  check('dil saklandı, diğer üyeninki değişmedi', JSON.parse(await fs.readFile(path.join(b.data, 'ayarlar.json'), 'utf8')).lang === 'ja' && await a.js("document.querySelector('[data-k=ayril]').innerText") === 'Odayı kapat');
+  check('dil saklandı, diğer üyeninki değişmedi', JSON.parse(await fs.readFile(path.join(b.data, 'ayarlar.json'), 'utf8')).lang === 'ja' && await a.js("document.querySelector('[data-k=ayril]').innerText") === 'Odadan ayrıl');
   check('odadan gelen yazı çevrildi', await b.js("document.body.innerText.includes('さんが参加しました')"));
   await pick('tr');
   await b.until("document.documentElement.lang==='tr-TR'", 'Türkçe ekran');
   if (onlyMods) { await modScenario(); break senaryo; }
   if (together) { await togetherScenario(); break senaryo; }
   if (fresh) { await freshScenario(code); break senaryo; }
+  if (play) { await playScenario(); break senaryo; }
+  if (chaos) { await chaosScenario(); break senaryo; }
+  if (freeze) { await freezeScenario(); break senaryo; }
+  if (mcServer) { await serverScenario(); break senaryo; }
   for (const x of apps.slice(1)) await x.click('hazir');
   await a.click('hazir');
   await a.has('Bağlantılar ölçülüyor', 'ölçüm başladı', modes.includes('tam') ? 150000 : 45000);
@@ -485,6 +889,7 @@ try {
 
   await a.click('sec-' + st.session.self);
   await b.has('Sunucuyu sen açacaksın', 'seçim');
+  await b.click('yol-oyun');
   await a.has('Sunucunun açılması bekleniyor', 'sıradaki iş görünür');
   if (!process.argv.some((x) => x.startsWith('--cokme'))) await ownServer();
 
@@ -530,11 +935,11 @@ try {
   } else {
     await a.click('dur');
     await a.click('onay-evet');
-    await b.has('Sunucuyu aç', 'sunucu durdu');
+    await b.until("window.nearlan.yap('durum').then(r=>r.value.localServer.status==='kapali')", 'sunucu durdu');
     check('sunucu uzaktan durduruldu', (await b.state()).localServer.status === 'kapali');
     check('kapanış yedeği', (await fs.readdir(path.join(b.data, 'yedekler/test-sunucusu'))).some((n) => n.includes('_kapanis')));
     await a.click('ayril');
-    await a.click('onay-evet');
+    await a.click('onay-kapat');
     await a.until("document.querySelector('[data-k=odaac]')", 'oda kapandı');
     for (const x of apps.slice(1)) await x.has('Oda sahibi odayı kapattı', 'haber');
     check('oda herkeste kapandı', true);
@@ -552,12 +957,12 @@ try {
     check('yönetici klasörü silindi', !(await fs.stat(path.join(process.env.ProgramData, 'Nearlan')).catch(() => null)));
   }
   const base = apps.map((x) => x.data).filter(Boolean);
-  const left = ps(`(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.Name -ne 'powershell.exe' -and (${base.map((d) => `$_.ExecutablePath.StartsWith('${d}')`).join(' -or ') || '$false'} -or $_.ExecutablePath -like '*ProgramData\\Nearlan*' -or ($_.ExecutablePath -like '*vendor\\easytier*' -and (${apps.map((x) => `$_.CommandLine -like '*e2e-${x.port}*'`).join(' -or ')})) -or $_.CommandLine -like '*test-server.cjs*') } | Measure-Object).Count`);
+  const left = ps(`(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.Name -ne 'powershell.exe' -and (${base.map((d) => `$_.ExecutablePath.StartsWith('${d}')`).join(' -or ') || '$false'} -or $_.ExecutablePath -like '*ProgramData\\Nearlan*' -or ($_.ExecutablePath -like '*vendor\\easytier*' -and (${apps.map((x) => `$_.CommandLine -like '*e2e-${x.port}*'`).join(' -or ')})) -or $_.CommandLine -like '*test-server.cjs*'${mcServer ? " -or ($_.Name -eq 'electron.exe' -and $_.CommandLine -like '*fake-mc.cjs*')" : ''}) } | Measure-Object).Count`);
   check('süreç kalmadı', left === '0', left);
   check('kart kalmadı', leftovers()[0] === before[0]);
   check('güvenlik duvarı kuralı kalmadı', leftovers()[1] === before[1]);
   const secrets = async () => (await Promise.all(base.map((d) => fs.readdir(path.join(d, 'gecici')).catch(() => [])))).flat().length;
-  if (process.argv.some((x) => x.startsWith('--cokme')) && await secrets()) {
+  if ((mcServer || process.argv.includes('--ani') || process.argv.some((x) => x.startsWith('--cokme'))) && await secrets()) {
     const env = { ...process.env, NEARLAN_AG: path.join(ROOT, 'vendor', 'easytier') };
     const again = base.map((d) => spawn(exe, exe.endsWith('electron.exe') ? [ROOT] : [], { env: { ...env, NEARLAN_VERI: d }, stdio: 'ignore' }));
     await sleep(3000);
@@ -565,7 +970,8 @@ try {
     await sleep(700);
     check('çökmeden kalan parola dosyası yeniden açılınca silindi', (await secrets()) === 0);
   } else check('parola dosyası kalmadı', (await secrets()) === 0);
-  for (const d of base) await fs.rm(d, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  for (const d of base) { const l = await fs.readFile(path.join(d, 'uygulama.log'), 'utf8').catch(() => ''); check('uygulamada beklenmeyen hata yok', !l.includes('beklenmeyen hata'), l.split('\n').filter((y) => y.includes('beklenmeyen hata'))[0] ?? ''); }
+    for (const d of base) await fs.rm(d, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
   log(failed ? `${failed} sorun` : 'hepsi geçti');
   process.exit(failed ? 1 : 0);
 }
