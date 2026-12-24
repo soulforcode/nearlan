@@ -1,5 +1,5 @@
 // Uçtan uca deneme: gerçek uygulamanın ayrı örneklerini açar ve arayüz düğmelerine basar.
-// Kullanım: node tools/end-to-end.mjs [--exe=paket\Nearlan.exe] [--kipler=basit,basit] [--resim=klasor] [--modlar[=forge|neoforge]: yalnız mod eşitleme] [--birlikte: yalnız sohbet, dosya, arkadaş, davet, dünya devri] [--gizli: pencereler görünmez]
+// Kullanım: node tools/end-to-end.mjs [--exe=paket\Nearlan.exe] [--kipler=basit,basit] [--resim=klasor] [--modlar[=forge|neoforge]: yalnız mod eşitleme] [--birlikte: yalnız sohbet, dosya, arkadaş, davet, dünya devri] [--yeni: yalnız davet linki, denetim, tema, yedek, mod paketi, shader] [--gizli: pencereler görünmez] [--taban=9410: aynı anda ikinci deneme için başka port]
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -11,7 +11,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const exe = path.resolve(ROOT, arg('exe', 'node_modules/electron/dist/electron.exe'));
 const modes = arg('kipler', 'basit,basit').split(',');
 const shots = arg('resim', null);
-const onlyMods = process.argv.some((x) => x.startsWith('--modlar')), modType = process.argv.find((x) => x.startsWith('--modlar='))?.slice(9) ?? 'fabric', together = process.argv.includes('--birlikte'), hidden = onlyMods || together || process.argv.includes('--gizli');
+const onlyMods = process.argv.some((x) => x.startsWith('--modlar')), modType = process.argv.find((x) => x.startsWith('--modlar='))?.slice(9) ?? 'fabric', together = process.argv.includes('--birlikte'), fresh = process.argv.includes('--yeni'), hidden = onlyMods || together || fresh || process.argv.includes('--gizli');
 const names = ['Defne', 'Deniz', 'Ece', 'Kaan'];
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
@@ -76,26 +76,27 @@ const check = (n, ok, extra = '') => { log(ok ? 'GECTI ' : 'KALDI ', n, extra); 
 const ps = (c) => execFileSync('powershell.exe', ['-NoProfile', '-Command', c], { encoding: 'utf8' }).trim();
 
 class App {
-  constructor(name, mode, i) { Object.assign(this, { name, mode, port: 9410 + i, out: '' }); }
+  constructor(name, mode, i) { Object.assign(this, { name, mode, port: Number(arg('taban', 9410)) + i, out: '' }); }
   async open() {
     this.data = path.join(ROOT, '.deneme', 'e2e-' + this.port);
     await fs.rm(this.data, { recursive: true, force: true });
     await fs.mkdir(this.data, { recursive: true });
     // Hep aynı kopya: her yeni yol için Windows yeniden izin sorar ve kalıcı kural bırakır.
     const args = [...(exe.endsWith('electron.exe') ? [ROOT] : []), `--remote-debugging-port=${this.port}`];
-    const env = { ...process.env, NEARLAN_VERI: this.data, NEARLAN_DIL: 'tr', NEARLAN_AG: path.join(ROOT, 'vendor', 'easytier') };
+    const env = { ...process.env, NEARLAN_VERI: this.data, NEARLAN_DIL: 'tr', NEARLAN_DISCORD: 'kapali', NEARLAN_AG: path.join(ROOT, 'vendor', 'easytier') };
     delete env.ELECTRON_RUN_AS_NODE;
     if (hidden) env.NEARLAN_GIZLI = '1';
     env.NEARLAN_INDIRILEN = path.join(this.data, 'inen');
     env.NEARLAN_GONDER = path.join(this.data, 'gönderilen dosya.bin');
     await fs.mkdir(env.NEARLAN_INDIRILEN, { recursive: true });
     await fs.writeFile(env.NEARLAN_GONDER, Buffer.alloc(5e6, this.name));
-    if (onlyMods || together) {
+    if (onlyMods || together || fresh) {
       // Gerçek Minecraft klasörüne dokunulmaz.
       this.mc = env.NEARLAN_MC = path.join(this.data, 'mc');
       await fs.mkdir(this.mc, { recursive: true });
       await fs.writeFile(path.join(this.mc, 'launcher_profiles.json'), '{"profiles":{"benim":{"name":"Benim"}},"settings":{},"version":6}');
     }
+    this.env = env;
     this.proc = spawn(exe, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     for (const s of [this.proc.stdout, this.proc.stderr]) s.on('data', (d) => { this.out += d; });
     this.exited = new Promise((r) => this.proc.once('exit', r));
@@ -116,8 +117,11 @@ class App {
       else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') this.errors.push(JSON.stringify(m.params.args));
     };
     await this.cdp('Runtime.enable');
+    // Dar ya da dikey ekranda pencere küçülür ve kısa yazılar görünür; deneme monitöre bağlı olmasın.
+    await this.size();
     await this.until("document.querySelector('[data-k=ad]')", 'karşılama');
   }
+  size(width = 1180, height = 800) { return this.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); }
   cdp(method, params = {}) {
     const id = ++this.n;
     return new Promise((r) => { this.wait.set(id, r); this.ws.send(JSON.stringify({ id, method, params })); });
@@ -136,6 +140,11 @@ class App {
       await sleep(150);
     }
   }
+  /** Windows'un davet linkine tıklanınca yaptığı gibi uygulamayı ikinci kez açar; o da linki açık olana verip kapanır. */
+  async link(url) {
+    const p = spawn(exe, [...(exe.endsWith('electron.exe') ? [ROOT] : []), '--davet', '--', url], { env: this.env, stdio: 'ignore' });
+    await Promise.race([new Promise((r) => p.once('exit', r)), sleep(15000).then(() => { p.kill(); throw new Error('ikinci kopya kapanmadı'); })]);
+  }
   click(k) { return this.until(`(()=>{const e=document.querySelector('[data-k="${k}"]');if(!e||e.disabled)return false;e.click();return true})()`, `"${k}" düğmesi`); }
   type(k, v) { return this.js(`(()=>{const e=document.querySelector('[data-k="${k}"]');e.focus();e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}))})()`); }
   text() { return this.js('document.body.innerText'); }
@@ -143,11 +152,11 @@ class App {
   state() { return this.js("window.nearlan.yap('durum').then(r=>r.value)"); }
   async shot(n, size) {
     if (!shots || hidden) return; // görünmez pencerenin görüntüsü alınamaz
-    if (size) { await this.cdp('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false }); await sleep(900); }
+    if (size) { await this.size(...size); await sleep(900); }
     const r = await this.cdp('Page.captureScreenshot', { format: 'png' });
     await fs.mkdir(shots, { recursive: true });
     await fs.writeFile(path.join(shots, n + '.png'), Buffer.from(r.result.data, 'base64'));
-    if (size) await this.cdp('Emulation.clearDeviceMetricsOverride');
+    if (size) await this.size();
   }
 }
 
@@ -261,6 +270,107 @@ async function togetherScenario() {
   await b.has('Oda sahibi odayı kapattı', 'oda kapandı');
 }
 
+/** v0.6: davet linki, oda simgesi, bağlantı denetimi, tema, istatistik, zaman makinesi; gerçek Modrinth ile mod paketi ve shader. */
+async function freshScenario(code) {
+  const ls = async (x, d) => (await fs.readdir(path.join(x.mc, d), { recursive: true }).catch(() => [])).sort();
+  const settings = async (x) => JSON.parse(await fs.readFile(path.join(x.data, 'ayarlar.json'), 'utf8'));
+  // Davet linki: açık uygulamaya geçer, sormadan girmez.
+  await b.click('ayril');
+  await b.click('onay-evet');
+  await b.until("document.querySelector('[data-k=odaac]')", 'odadan çıktı');
+  await b.link('nearlan://katil/AAAA-AAAA-AAAA-AAAA');
+  await b.link('nearlan://sil/' + code);
+  await sleep(500);
+  check('bozuk link yok sayıldı', !(await b.state()).link);
+  await b.link('nearlan://katil/' + code);
+  await b.has('Bir davet linki açtın', 'link haberi');
+  check('link sormadan odaya sokmadı', !(await b.state()).session);
+  check('kod günlüğe yazılmadı', !(await fs.readFile(path.join(b.data, 'uygulama.log'), 'utf8').catch(() => '')).includes(code));
+  await b.click('ayarlar');
+  await b.click('tema-kar');
+  await b.until("document.documentElement.dataset.tema==='kar'&&getComputedStyle(document.body).backgroundColor==='rgb(243, 246, 248)'", 'açık tema');
+  await b.click('link-katil');
+  await b.has('Hazır mısın?', 'linkle odaya giriş');
+  check('davet linkiyle girdi, ayarlardayken oda ekranı geldi', !(await b.state()).link && (await settings(b)).theme === 'kar');
+  check('oda linki doğru', (await a.state()).session.link.endsWith('#' + code));
+
+  await a.js("(()=>{const e=document.querySelector('[data-k=odasimge]');e.value='🐉';e.dispatchEvent(new Event('change'))})()");
+  await b.until("document.querySelector('.odasimge')?.textContent==='🐉'", 'simge');
+  check('oda simgesi herkeste', (await settings(a)).icon === '🐉');
+
+  // Bağlantı denetimi gerçek ağda.
+  await b.click('teshis');
+  await b.has('Sanal ağa bağlı değilsin', 'denetim: ağa bağlı değil', 30000);
+  await b.click('hazir');
+  await b.until("window.nearlan.yap('durum').then(r=>r.value.session.net==='hazir')", 'ağ');
+  await b.click('teshis');
+  await b.has('Sunucuyu açacak kişi seçilmemiş', 'denetim: kişi seçilmedi', 30000);
+  check('denetim sıradaki engeli buldu', true);
+
+  // Zaman makinesi: korunan dünya eski hâline döner.
+  const str = (s) => { const x = Buffer.from(s), l = Buffer.alloc(2); l.writeUInt16BE(x.length); return Buffer.concat([l, x]); };
+  const tag = (type, name, ...body) => Buffer.concat([Buffer.from([type]), str(name), ...body]), end = Buffer.from([0]);
+  const dir = path.join(a.mc, 'saves', 'Köy'), region = path.join(dir, 'region', 'r.0.0.mca');
+  const play = async (text) => { await fs.mkdir(path.dirname(region), { recursive: true }); await fs.writeFile(path.join(dir, 'level.dat'), gzipSync(tag(10, '', tag(10, 'Data', tag(8, 'LevelName', str('Köy')), tag(8, 'x', str(text)), end), end))); await fs.writeFile(region, text.repeat(1000)); };
+  await play('ilk');
+  await a.click('modlar');
+  await a.click('sekme-dunya');
+  await a.until("window.nearlan.yap('dunyaListe').then(()=>document.querySelector('[data-k=\"koru-Köy\"]'))", 'dünya listede');
+  await a.click('koru-Köy');
+  await a.until("document.querySelectorAll('[data-k=don]').length===1", 'ilk yedek');
+  await play('sonra');
+  await a.click('zal-Köy');
+  await a.until("document.querySelectorAll('[data-k=don]').length===2", 'ikinci yedek');
+  await a.js("[...document.querySelectorAll('[data-k=don]')].at(-1).click()");
+  await a.click('onay-evet');
+  await a.has('Dünya o ana döndü', 'geri dönüldü');
+  check('dünya eski hâline döndü, şimdiki de saklandı', (await fs.readFile(region, 'utf8')) === 'ilk'.repeat(1000) && (await a.state()).time.worlds[0].snaps.length >= 2 && (await fs.readdir(path.join(a.mc, 'saves'))).join() === 'Köy');
+
+  // Mod paketi ve shader: biri kurar, diğeri eşitler.
+  await fs.mkdir(path.join(b.mc, 'config'), { recursive: true });
+  const search = async (x, tab, q, first) => { await x.click('sekme-' + tab); await sleep(1500); await x.type('modara', q); await sleep(2500); const k = await x.until(`document.querySelector('.modsonuc:not(.bekliyor) [data-k^=${first}-]')?.dataset.k`, q); await x.click(k); };
+  await search(a, 'paket', 'fabulously optimized', 'bak');
+  await a.until("document.querySelector('[data-k=paketkur]')", 'paket özeti', 60000);
+  check('pakete bakmak hiçbir şey kurmadı', !(await ls(a, 'mods')).length);
+  await a.click('paketkur');
+  await a.until("window.nearlan.yap('durum').then(r=>r.value.mods.pack&&!r.value.mods.busy&&!r.value.looks.busy)", 'paket kuruldu', 180000);
+  const mods = await ls(a, 'mods'), conf = await ls(a, 'config');
+  check('mod paketi kuruldu', mods.length > 20 && conf.length > 5, `${mods.length} mod, ${conf.length} ayar`);
+  await search(a, 'shader', 'complementary reimagined', 'gekle');
+  await a.until("window.nearlan.yap('durum').then(r=>r.value.looks.list.some(x=>x.kind==='shader')&&!r.value.looks.busy)", 'shader kuruldu', 60000);
+  await fs.writeFile(path.join(b.mc, 'config', conf.find((f) => /^[^\\/]+\.\w+$/.test(f))), 'benim ayarım');
+  await a.click('gorunumpaylas');
+  await a.click('sekme-mod');
+  await a.click('modpaylas');
+  await b.click('modhaber');
+  await b.click('modonizle');
+  await b.click('modesitle');
+  await b.has('Odadaki herkesin modları aynı', 'mod paketi eşitlendi', 180000);
+  await b.until("window.nearlan.yap('durum').then(r=>!r.value.mods.busy&&!r.value.looks.busy)", 'ayar dosyaları yerleşti', 60000);
+  check('eşitleyende aynı modlar ve ayarlar var', (await ls(b, 'mods')).join() === mods.join() && (await ls(b, 'config')).join() === conf.join(), `${(await ls(b, 'mods')).length} mod, ${(await ls(b, 'config')).length} ayar`);
+  check('eşitleyenin kendi ayarı yedeklendi', (await fs.readdir(path.join(b.data, 'yedekler', 'minecraft-ayar'), { recursive: true })).some((f) => /\.\w+$/.test(f)));
+  await b.click('sekme-shader');
+  if (await b.js("Boolean(document.querySelector('[data-k=gorunumonizle]'))")) { await b.click('gorunumonizle'); await b.click('gorunumesitle'); }
+  await b.has('Odadaki herkeste aynı paketler var', 'shader eşitlendi', 60000);
+  check('shader iki tarafta aynı', (await ls(b, 'shaderpacks')).join() === (await ls(a, 'shaderpacks')).join() && (await ls(b, 'shaderpacks')).length > 0, (await ls(b, 'shaderpacks')).join());
+  await b.click('sekme-paket');
+  await b.click('paketkaldir');
+  await b.click('onay-evet');
+  await b.until("window.nearlan.yap('durum').then(r=>!r.value.mods.pack&&!r.value.mods.busy)", 'paket kalktı', 60000);
+  check('paket kaldırılınca modlar gitti, kendi ayarı döndü', !(await ls(b, 'mods')).length && (await Promise.all((await ls(b, 'config')).map((f) => fs.readFile(path.join(b.mc, 'config', f), 'utf8').catch(() => '')))).includes('benim ayarım'));
+
+  await a.click('modgeri');
+  await b.click('modgeri');
+  await a.click('ayarlar');
+  await a.click('istatistik');
+  await a.has('Henüz birlikte oynamadınız', 'sunucu açılmadan süre işlemez');
+  await a.click('geri');
+  await a.click('geri');
+  await a.click('ayril');
+  await a.click('onay-evet');
+  await b.has('Oda sahibi odayı kapattı', 'oda kapandı');
+}
+
 /** Tam moddaki bilgisayarın diğer servislerine sanal ağdan ulaşmayı dener. */
 async function securityCheck(target) {
   const cliExe = path.join(ROOT, 'vendor', 'easytier', 'easytier-cli.exe');
@@ -360,6 +470,7 @@ try {
   await b.until("document.documentElement.lang==='tr-TR'", 'Türkçe ekran');
   if (onlyMods) { await modScenario(); break senaryo; }
   if (together) { await togetherScenario(); break senaryo; }
+  if (fresh) { await freshScenario(code); break senaryo; }
   for (const x of apps.slice(1)) await x.click('hazir');
   await a.click('hazir');
   await a.has('Bağlantılar ölçülüyor', 'ölçüm başladı', modes.includes('tam') ? 150000 : 45000);
@@ -385,6 +496,11 @@ try {
   await a.has('Bu bilgisayardan sunucuya ulaşılıyor', 'oda sahibi ulaşıyor');
   await a.shot('5-baglan');
   const sa = await a.state(), sb = await b.state();
+  await a.click('teshis');
+  await a.until("document.querySelector('.sonuc.tamam')", 'denetim: her şey yolunda', 40000);
+  check('denetim: çalışan odada sorun bulmadı', true);
+  await a.until("window.nearlan.yap('durum').then(r=>r.value.stats.people.length===" + apps.length + "&&r.value.stats.people.every(p=>p.ms>0))", 'istatistik', 40000);
+  check('istatistik: birlikte süre ve sunucuyu açan', (await a.state()).stats.people.find((p) => p.name === b.name).opened >= 1, JSON.stringify((await a.state()).stats.people.map((p) => [p.name, p.ms, p.opened, p.ping])));
   const html = await fetch(sa.session.connect.address, { signal: AbortSignal.timeout(8000) }).then((r) => r.text());
   check('sanal ağ üzerinden sunucuya bağlandı', html.includes('Bağlandın'), sa.session.connect.address);
   await b.js("document.querySelector('[data-k=gunluk]').click()");
@@ -436,7 +552,7 @@ try {
     check('yönetici klasörü silindi', !(await fs.stat(path.join(process.env.ProgramData, 'Nearlan')).catch(() => null)));
   }
   const base = apps.map((x) => x.data).filter(Boolean);
-  const left = ps(`(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.Name -ne 'powershell.exe' -and (${base.map((d) => `$_.ExecutablePath.StartsWith('${d}')`).join(' -or ') || '$false'} -or $_.ExecutablePath -like '*ProgramData\\Nearlan*' -or $_.ExecutablePath -like '*vendor\\easytier*' -or $_.CommandLine -like '*test-server.cjs*') } | Measure-Object).Count`);
+  const left = ps(`(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.Name -ne 'powershell.exe' -and (${base.map((d) => `$_.ExecutablePath.StartsWith('${d}')`).join(' -or ') || '$false'} -or $_.ExecutablePath -like '*ProgramData\\Nearlan*' -or ($_.ExecutablePath -like '*vendor\\easytier*' -and (${apps.map((x) => `$_.CommandLine -like '*e2e-${x.port}*'`).join(' -or ')})) -or $_.CommandLine -like '*test-server.cjs*') } | Measure-Object).Count`);
   check('süreç kalmadı', left === '0', left);
   check('kart kalmadı', leftovers()[0] === before[0]);
   check('güvenlik duvarı kuralı kalmadı', leftovers()[1] === before[1]);
