@@ -1,0 +1,43 @@
+# Nearlan privacy policy
+
+Last updated: 25 December 2026. It covers the Microsoft Store version and the version on GitHub.
+
+Nearlan has no accounts, no ads and no analytics. The developer doesn't run a server for it and receives no data from the app.
+
+## What stays on your PC
+
+Your settings, friends list, statistics, world backups and logs are stored in a folder in your user folder: `Nearlan-Store` (Microsoft Store version) or `Nearlan-Verileri` (GitHub version). Uninstalling the app doesn't delete this folder, so your world backups aren't lost. You can delete it yourself at any time.
+
+## What the people in your room see
+
+- The name you type and, if you choose one, your Minecraft face.
+- Your IP address, because the app connects your computers directly when it can.
+- The delay and speed of your connection, and basic information about your PC such as its memory, used to suggest who should host.
+- Chat messages, and the files, worlds and mod lists you choose to share.
+- Your position on the world map, if you play on a server that shows it. You can hide it.
+
+Traffic between room members is encrypted. Your friends can keep what you send them.
+
+## Services the app contacts
+
+These services see your IP address, as with any internet connection. Their own privacy policies apply.
+
+| Service | When | What it is for |
+|---|---|---|
+| [n0 (iroh)](https://www.iroh.computer) | While the app is open | Finding your friends' computers and, if a direct connection isn't possible, relaying encrypted traffic. n0 can't read it |
+| Google and Cloudflare STUN servers | In a room, or when you check your connection | Finding out how your connection is reachable and how fast it answers |
+| GitHub | On first use, and for updates in the GitHub version | Downloading the network component EasyTier and new versions |
+| Modrinth | When you use mods, modpacks, shaders or resource packs | Searching and downloading. Your search text is sent |
+| Mojang (Microsoft) | When you start a one-click server, install a mod loader or look up a Minecraft name | Downloading the server and Java, and finding the face of the name you typed |
+| Adoptium | Only in GitHub version 0.8 and earlier, when you start a one-click server | Downloading Java |
+| Fabric, Forge and NeoForge | When you install that mod loader | Downloading it |
+
+If Discord is open and the option is on, Nearlan tells the Discord app on your PC that you are using Nearlan and how many people are in the room. The room code isn't shared. You can turn this off in the settings.
+
+## Children
+
+Nearlan isn't directed at children and doesn't knowingly collect data about anyone.
+
+## Changes and questions
+
+Changes to this policy appear on this page. For questions, open an issue at [github.com/soulforcode/nearlan](https://github.com/soulforcode/nearlan/issues). Issues are public, so don't include personal information.
