@@ -1,6 +1,8 @@
 import { createMods } from './mods.js';
 import { createTogether } from './together.js';
 import { createSettings } from './settings.js';
+import { createCrash } from './crash.js';
+import { createMcServer } from './mc-server.js';
 import { ICONS } from './themes.js';
 import { LANGS, lang, locale, setLang, t, tr, trNumbers, trReason } from './i18n.js';
 
@@ -102,7 +104,9 @@ const DEMO_MS = [8, 60, 130, 45, 110].map((ms, i) => ({ id: String(i), ms }));
 const goBack = () => { ui.page = ui.page === 'istatistik' && ui.pageFrom === 'ayarlar' ? 'ayarlar' : null; ui.pageFrom = null; ui.confirm = null; render(); };
 const openPage = (p) => { ui.pageFrom = ui.page; ui.page = p; render(); scrollTo(0, 0); };
 const shared = { h, btn, act, say, nf, select, brand, bold, langPicker, getV: () => V, render: () => render(), goBack, openPage, confirmRow, ask, confirmed: (k) => ui.confirm === k };
-const mods = createMods(shared);
+const crash = createCrash({ ...shared, searchMod: (q) => { openPage('modlar'); mods.search(q); } });
+const mcServer = createMcServer({ ...shared, reason: crash.reason });
+const mods = createMods({ ...shared, offList: crash.offList });
 const joinLink = () => {
   if (!(form.name ?? V.settings.name).trim()) { say(t`Önce adını yaz.`); ui.page = null; render(); document.querySelector('[data-k=ad]')?.focus(); return; }
   act('linkKatil', { name: form.name ?? V.settings.name, mode: form.mode ?? V.settings.mode }, 'giris');
@@ -138,7 +142,7 @@ function welcome() {
   };
   const busy = V.joining || ui.busy.has('giris');
   const dl = V.engine.progress !== null;
-  return [h('header.ust', {}, brand(), h('div.itici'), guideButton(), settingsButton(), langPicker()), h('div.giris', {}, V.update && h('div.tamsatir', {}, updateBar()),
+  return [h('header.ust', {}, brand(), h('div.itici'), guideButton(), settingsButton(), langPicker()), h('div.giris', {}, V.update && h('div.tamsatir', {}, updateBar()), V.crash?.last && h('div.tamsatir', {}, crash.card()),
     h('section.tanit', {},
       map(DEMO, { ranking: DEMO_MS, hostId: '0' }),
       h('h1', {}, t`Uzaktayken de aynı ağda`),
@@ -180,17 +184,25 @@ function memberStatus(m) {
   return parts.join(' · ');
 }
 
+/** Oda sahibi ayrılınca odayı sürdürecek kimse yoksa oda kapanır. */
+const closes = (S) => S.owner && !S.room.heirs?.length;
+function leaveRow(S, R) {
+  const server = S.isHost && V.mc.active && (V.handover.can ? t`Sunucu kaydedilip sıradaki kişiye devredilecek.` : t`Sunucu kaydedilip kapanacak; şu an devralmaya hazır kimse yok.`);
+  const text = closes(S) ? t`Oda herkes için kapanacak.` : S.owner ? t`Sen ayrılınca oda aynı kodla ${R.members.find((m) => m.id === R.heirs[0])?.name ?? ''} ile sürecek.` : t`Odadan ayrılacaksın.`;
+  return confirmRow([text, server].filter(Boolean).join(' '), () => act('ayril'), S.owner && !closes(S) && btn(t`Herkes için kapat`, () => { ui.confirm = null; act('ayril', { close: true }); }, { 'data-k': 'onay-kapat' }));
+}
+
 function topbar(S) {
   return h('header.ust', {}, brand(), S.room.icon && h('span.odasimge', { 'aria-hidden': 'true' }, S.room.icon),
     btn(S.code, () => { window.nearlan.yap('kopyala', S.code); say(t`Kod kopyalandı. Yalnızca arkadaşlarına ver.`); }, { cls: 'kod', 'data-k': 'kopya', title: t`Oda kodunu kopyala` }),
     h('span.kucuk.soluk.ipucu', {}, t`Kodu kopyalamak için tıkla`), h('div.itici'),
     together.chatButton(S),
     isMc() && btn(twoSizes(t`Minecraft modları`, t`Modlar`), openMods, { cls: 'yazi', 'data-k': 'modlar' }),
-    btn(twoSizes(S.owner ? t`Odayı kapat` : t`Odadan ayrıl`, S.owner ? t`Kapat` : t`Ayrıl`), () => ask('ayril'), { cls: 'yazi', 'data-k': 'ayril' }), settingsButton(), langPicker());
+    btn(twoSizes(closes(S) ? t`Odayı kapat` : t`Odadan ayrıl`, closes(S) ? t`Kapat` : t`Ayrıl`), () => ask('ayril'), { cls: 'yazi', 'data-k': 'ayril' }), settingsButton(), langPicker());
 }
 function sidebar(S, R) {
   return h('aside.sahne', {},
-    ui.confirm === 'ayril' && h('div.uyari', {}, confirmRow(S.owner ? t`Oda herkes için kapanacak.` : t`Odadan ayrılacaksın.`, () => act('ayril'))),
+    ui.confirm === 'ayril' && h('div.uyari', {}, leaveRow(S, R)),
     h('div.panel', {}, map(R.members, { ranking: ownLine(R), hostId: R.hostMemberId, icon: R.icon }), R.ranking && h('p.kucuk.soluk', {}, R.ranking.length === 2 ? t`Merkeze yakın olanın kendi interneti daha hızlı.` : t`Merkeze yakın olanın diğerlerine gecikmesi düşük.`)),
     btn(t`Davet linkini kopyala`, () => { window.nearlan.yap('kopyala', S.link); say(t`Davet linki kopyalandı. Yalnızca arkadaşlarına ver; linki açan odaya girebilir.`); }, { 'data-k': 'linkkopya' }),
     h('ul.panel.kisiler', {}, R.members.map((m) => h('li', { 'data-k': 'kisi-' + m.id },
@@ -206,9 +218,9 @@ function steps(R) {
   return h('ol.adimlar', {}, [t`Toplan`, t`Ölç`, t`Kişiyi seç`, t`Oyunda sunucuyu aç`, t`Oyna`].map((t, i) => h('li', { class: i < now ? 'bitti' : i === now ? 'simdi' : '', 'aria-current': i === now ? 'step' : null }, t)));
 }
 function ask(key) { ui.confirm = key; render(); }
-function confirmRow(text, yes) {
-  return h('div.onay', {}, h('p.kucuk', {}, text), h('div.satir', {},
-    btn(t`Evet`, () => { ui.confirm = null; yes(); }, { cls: 'ana', 'data-k': 'onay-evet' }), btn(t`Vazgeç`, () => { ui.confirm = null; render(); }, { 'data-k': 'onay-hayir' })));
+function confirmRow(text, yes, extra = null) {
+  return h('div.onay', {}, h('p.kucuk', {}, text), h('div.satir.sar', {},
+    btn(t`Evet`, () => { ui.confirm = null; yes(); }, { cls: 'ana', 'data-k': 'onay-evet' }), extra, btn(t`Vazgeç`, () => { ui.confirm = null; render(); }, { 'data-k': 'onay-hayir' })));
 }
 
 function readyStep(S, R, me) {
@@ -240,7 +252,7 @@ function rankingStep(S, R) {
   const two = R.ranking.length === 2 ? R.ranking[0] : null;
   return h('section.adim', {},
     h('header', {}, h('h2', {}, t`Sunucuyu kim açsın?`), S.owner && btn(t`Yeniden ölç`, () => act('olc'), { busy: 'olc', disabled: busy || R.members.length < 2, 'data-k': 'olc' })),
-    h('p.soluk', {}, S.owner ? t`Liste bir öneri; kararı sen verirsin. Seçtiğin kişi sunucuyu oyunun içinden açar.` : R.hostMemberId ? t`Oda sahibinin seçimi: ${R.members.find((m) => m.id === R.hostMemberId)?.name ?? ''}.` : t`Kararı oda sahibi verecek.`),
+    h('p.soluk', {}, S.owner ? isMc() ? t`Liste bir öneri; kararı sen verirsin. Seçtiğin kişi sunucuyu tek tuşla başlatır.` : t`Liste bir öneri; kararı sen verirsin. Seçtiğin kişi sunucuyu oyunun içinden açar.` : R.hostMemberId ? t`Oda sahibinin seçimi: ${R.members.find((m) => m.id === R.hostMemberId)?.name ?? ''}.` : t`Kararı oda sahibi verecek.`),
     two && two.ms !== null && h('p.ortak', {}, bold(t`**Aranızdaki gecikme ${nf(two.ms)} ms** (±${nf(two.jitter, 1)} ms, kayıp %${nf(two.loss, 1)}). İki kişi arasında tek bir yol olduğu için bu değer ikinizde de aynıdır.`)),
     R.rankingStale && h('div.uyari', {}, t`Odadakiler değişti, bu sıralama eski olabilir.`),
     h('ol.sira', {}, R.ranking.map((r) => {
@@ -306,19 +318,22 @@ function serverStep(S, R) {
   }
   const recipe = V.recipes.find((r) => r.id === (server.game ?? R.game)?.id);
   const lan = server.game?.options?.program && S.mode === 'tam';
+  const managed = (S.isHost && V.mc.active) || Boolean(R.mcs?.active); // Nearlan'ın çalıştırdığı Minecraft sunucusu
   let title = t`Sunucu`;
   const kids = [];
+  if (R.mcs?.devir && !running) return mcServer.moving(S, R);
   if (server.status === 'calisiyor') {
-    kids.push(h('div.satir.sar', {}, h('h3', { class: 'doldur' }, recipe?.own ? (server.game?.options?.program ? t`${tr(server.game.name)} odaya açık` : t`Sunucu odaya açık`) : t`${own(recipe, server.game?.name) ?? t`Oyun`} açık`, h('span.soluk', {}, ` · ${host?.name ?? ''}`)), S.isHost || S.owner ? stopButton(recipe?.own) : null));
+    kids.push(h('div.satir.sar', {}, h('h3', { class: 'doldur' }, recipe?.own ? (server.game?.options?.program ? t`${tr(server.game.name)} odaya açık` : t`Sunucu odaya açık`) : t`${own(recipe, server.game?.name) ?? t`Oyun`} açık`, h('span.soluk', {}, ` · ${host?.name ?? ''}`)), S.isHost || S.owner ? stopButton(recipe?.own && !managed) : null));
     if (S.connect?.error) kids.push(h('p.kotu', {}, tr(S.connect.error)));
     else if (S.connect) {
-      kids.push(h('p', {}, S.connect.address.startsWith('http') ? t`Denemek için adresi tarayıcıda aç:` : S.isHost && recipe?.own ? t`Her şey hazır, oynamaya başlayabilirsin. Arkadaşların şu adrese bağlanır (kendi ekranlarında farklı görünebilir):` : recipe?.own && lan ? t`Aynı oyunu aç ve LAN (yerel ağ) listesine bak. Sunucu orada görünmezse şu adrese bağlan:` : recipe?.own ? isMc() ? t`Oyunda bu adrese bağlan (Minecraft'ta Çok Oyunculu, Doğrudan Bağlantı):` : t`Oyunda bu adrese bağlan:` : t`Oyunda sunucu adresi olarak bunu yaz:`),
+      kids.push(h('p', {}, S.connect.address.startsWith('http') ? t`Denemek için adresi tarayıcıda aç:` : S.isHost && recipe?.own && !managed ? t`Her şey hazır, oynamaya başlayabilirsin. Arkadaşların şu adrese bağlanır (kendi ekranlarında farklı görünebilir):` : recipe?.own && lan ? t`Aynı oyunu aç ve LAN (yerel ağ) listesine bak. Sunucu orada görünmezse şu adrese bağlan:` : recipe?.own ? isMc() ? t`Oyunda bu adrese bağlan (Minecraft'ta Çok Oyunculu, Doğrudan Bağlantı):` : t`Oyunda bu adrese bağlan:` : t`Oyunda sunucu adresi olarak bunu yaz:`),
         h('div.adres', {}, h('code', {}, S.connect.address),
           btn(t`Kopyala`, () => { window.nearlan.yap('kopyala', S.connect.address); say(t`Adres kopyalandı.`); }, { 'data-k': 'adresk' }),
           S.connect.address.startsWith('http') && btn(t`Aç`, () => act('adresAc'), { cls: 'ana', 'data-k': 'adresa' })),
         S.connect.udp ? h('p.kucuk.soluk', {}, t`Bu sunucu UDP kullanıyor; ulaşılıp ulaşılmadığı ancak oyunda anlaşılır.`) : S.connect.reachable === true ? h('p.kucuk.iyi', {}, t`Bu bilgisayardan sunucuya ulaşılıyor.`)
           : S.connect.reachable === false ? h('p.kucuk.kotu', {}, t`Sunucuya ulaşılamadı. Biraz bekleyip dene; olmazsa sunucu yeniden açılsın.`) : h('p.kucuk.soluk', {}, t`Bağlantı deneniyor…`));
     } else kids.push(h('p.soluk', {}, S.net === 'hazir' ? t`Adres hazırlanıyor…` : t`Bağlanmak için önce “Hazırım”a bas.`));
+    if (S.isHost && V.mc.active) kids.push(mcServer.tools());
   } else if (running) {
     kids.push(h('div.satir.sar', {}, h('h3', { class: 'doldur' }, serverText()[server.status]), S.isHost && ['hazirlaniyor', 'basliyor'].includes(server.status) ? btn(t`Vazgeç`, () => act('sunucuDur'), { busy: 'sunucuDur', 'data-k': 'vazgec' }) : null),
       h('p.soluk', {}, tr(server.message) ?? ''), server.progress ? h('progress', { max: 100, value: server.progress }) : null);
@@ -327,14 +342,14 @@ function serverStep(S, R) {
     if (!S.isHost && R.game?.id === 'kendi-sunucum') {
       title = t`Sunucunun açılması bekleniyor`;
       kids.push(h('ol.yapilacak', {},
-        h('li', {}, bold(t`**${host?.name}** oyunu açar ve oyunun içinden LAN sunucusu kurar. Nearlan bunu kendiliğinden bulur.`)),
+        h('li', {}, bold(isMc() ? t`**${host?.name}** dünyayı seçip sunucuyu başlatır.` : t`**${host?.name}** oyunu açar ve oyunun içinden LAN sunucusu kurar. Nearlan bunu kendiliğinden bulur.`)),
         h('li', {}, t`Sunucu açılınca adres burada çıkar. Sen de aynı oyunu açıp katılırsın.`)),
       host?.net === 'hazir' ? waitLine(t`${host.name} bekleniyor`) : h('p.uyari', {}, t`${host?.name} henüz ağa bağlı değil; “Hazırım” demeli.`));
     } else if (!S.isHost) kids.push(h('p', {}, t`${host?.name} sunucuyu açacak: ${own(recipe, R.game?.name) ?? ''}.`));
     else if (!R.game) kids.push(h('p', {}, S.owner ? t`Sunucuyu sen açacaksın. Önce bir oyun seç.` : t`Sunucuyu sen açacaksın. Oda sahibinin oyunu seçmesi bekleniyor.`));
     else if (!recipe || recipe.sha !== R.game.sha) kids.push(h('div.uyari.hata', {}, t`“${R.game.name}” tarifi sende yok ya da farklı. Oda sahibinden aynı tarif dosyasını isteyip tarif klasörüne koy, sonra Yenile'ye bas.`), h('div.satir', {}, btn(t`Tarif klasörü`, () => act('klasorAc', { which: 'tarif' })), btn(t`Yenile`, () => act('tarifYenile'))));
     else if (!recipe.approved) kids.push(approval(recipe));
-    else if (recipe.own) { title = t`Sunucuyu sen açacaksın`; kids.push(ownServer(S)); }
+    else if (recipe.own) { title = t`Sunucuyu sen açacaksın`; kids.push(isMc() && S.net === 'hazir' ? mcServer.opener(S, R, () => ownServer(S)) : ownServer(S)); }
     else {
       const free = R.ranking?.find((r) => r.id === S.self)?.specNote;
       kids.push(h('p', {}, h('b', {}, t`Sunucuyu sen açacaksın: ${own(recipe, recipe.name)}.`), ' ', t`Oyun boyunca bilgisayarın ve bu uygulama açık kalmalı.`),
@@ -387,7 +402,7 @@ function tools(recipe) {
 
 function roomScreen(S) {
   const R = S.room;
-  if (S.stage === 'kapaniyor') return [h('header.ust', {}, brand()), h('div.kapanis', {}, h('h2', {}, t`Kapatılıyor…`), h('p.soluk', {}, t`Açık sunucu varsa dünya kaydediliyor, sanal ağ temizleniyor.`))];
+  if (S.stage === 'kapaniyor') return [h('header.ust', {}, brand()), h('div.kapanis', {}, h('h2', {}, t`Kapatılıyor…`), h('p.soluk', {}, V.handover?.passing ? t`Dünya kaydedilip sıradaki kişiye gönderiliyor. Büyük dünyalarda birkaç dakika sürebilir.` : t`Açık sunucu varsa dünya kaydediliyor, sanal ağ temizleniyor.`))];
   if (!R) return [h('header.ust', {}, brand()), h('div.kapanis', {}, h('h2', {}, t`Bağlanıyor…`))];
   if (S.owner && ui.game === null && R.game) { ui.game = R.game.id; ui.version = R.game.version; ui.options = { ...R.game.options }; }
   const me = R.members.find((m) => m.id === S.self);
@@ -396,15 +411,17 @@ function roomScreen(S) {
   const recent = R.note && Date.now() - R.note.at < 20000;
   return [topbar(S), h('div.oda', { class: together.chatOpen() ? 'sohbetli' : '' }, sidebar(S, R),
     h('div.akis', {}, h('div.ic', {}, steps(R),
-      S.stage === 'koptu' && h('div.uyari.hata', { role: 'alert' }, t`Oda sahibiyle bağlantı koptu, yeniden bağlanılıyor. Açık sunucu çalışmaya devam ediyor.`),
+      S.stage === 'koptu' && h('div.uyari.hata', { role: 'alert' }, t`Oda sahibiyle bağlantı koptu, yeniden bağlanılıyor. Açık sunucu çalışmaya devam ediyor.`, R.heirs?.length > 0 && [' ', t`Dönmezse oda bir dakika içinde sizden birinde sürecek.`]),
       recent && h('p.soluk', { role: 'status' }, tr(R.note.text)),
       updateBar(),
       S.owner && R.level >= 5 && h('div.satir.sar.turu', {}, h('span.kucuk.soluk', {}, t`Ne oynuyorsunuz?`), kindPicker(R.kind), R.icon && h('label.odasec', {}, h('span.kucuk.soluk', {}, t`Oda simgesi`), select(ICONS.map((x) => [x, x]), R.icon, (v) => act('odaSimge', v), false, 'odasimge'))),
+      crash.card(),
       isMc() && mods.notice(S, openMods),
       worldFirst && together.worldCard(S, R),
       // Kişi seçilince en çok gereken şey sıradaki iş ya da adres; en üste alınır.
       S.net !== 'hazir' && readyStep(S, R, me),
       R.hostMemberId || !['kapali', 'hata'].includes(R.server.status) || R.server.message ? serverStep(S, R) : null,
+      isMc() && mcServer.standby(S, R),
       S.net === 'hazir' && !(R.hostMemberId && me?.ready) && readyStep(S, R, me),
       rankingStep(S, R),
       S.net === 'hazir' && R.hostMemberId && me?.ready && readyStep(S, R, me),

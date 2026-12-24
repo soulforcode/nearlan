@@ -176,6 +176,8 @@ progress::-webkit-progress-value { background: var(--vurgu); border-radius: 3px;
 .doldur { flex: 1; min-width: 0; }
 .uyari { background: var(--uyari); color: var(--uyari-yazi); border-radius: 12px; padding: 12px 15px; display: grid; gap: 10px; }
 .uyari.hata { background: var(--hata); color: var(--hata-yazi); }
+.cokme h3 { margin: 0; }
+.cokme .modliste li { border-color: color-mix(in srgb, var(--uyari-yazi) 25%, transparent); }
 .onay { display: grid; gap: 8px; }
 
 /* Üst çubuk (pencere bununla taşınır; sağda Windows düğmeleri) */

@@ -9,7 +9,7 @@ const fresh = () => ({ q: '', hits: null, total: 0, searching: false, seq: 0 });
 const st = { tab: 'mod', s: { mod: fresh(), paket: fresh(), shader: fresh(), doku: fresh() }, preview: null, look: null, pack: null, ask: null, all: null };
 
 /** Ortak yardımcıları app.js verir; böylece ekran parçaları tek yerde kalır. */
-export function createMods({ h, btn, act, say, nf, select, brand, bold, langPicker, getV, render, goBack, confirmRow, ask, confirmed }) {
+export function createMods({ h, btn, act, say, nf, select, brand, bold, langPicker, getV, render, goBack, confirmRow, ask, confirmed, offList }) {
   let timer = null;
   const compact = (n) => new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
   const level6 = (S) => S?.room?.level >= 6;
@@ -37,6 +37,7 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
     act('dunyaListe');
     if (await act('modAc') && !st.s[st.tab]?.hits) find();
   }
+  function search(q) { st.s.mod.q = q; st.s.mod.hits = null; open('mod'); }
   function go(tab) { st.tab = tab; clearTimeout(timer); if (st.s[tab] && !st.s[tab].hits) find(); else render(); if (tab === 'dunya') act('dunyaListe'); scrollTo(0, 0); }
 
   async function changeVersion(mc, type = getV().mods.type, force = false) {
@@ -120,6 +121,7 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
       M.extra.length > 0 && h('p.kucuk.soluk', {}, t`Paketin kendi içinden gelenler: ${M.extra.join(', ')}`),
       M.foreign.length > 0 && h('div.uyari', {}, h('p.kucuk', {}, t`Mod klasöründe Nearlan'ın kurmadığı ${M.foreign.length} dosya var. Bunlara dokunulmaz ama oyun onları da yükler.`),
         h('div.satir', {}, btn(t`Tanınanları listeye al`, async () => { const r = await act('modTara', undefined, 'mod'); if (r) say(r.added ? t`${r.added} mod listeye alındı.` : t`Bu sürüm için tanınan mod bulunamadı.`); }, { disabled: off, 'data-k': 'modtara' }))),
+      offList(),
       howToPlay(M),
       h('div.satir.sar', {}, main.length > 0 && !M.pack && btn(t`Modları güncelle`, () => changeVersion(M.mc), { disabled: off, 'data-k': 'modguncel' }),
         btn(t`Mod klasörünü aç`, () => act('modKlasor'), { 'data-k': 'modklasor', disabled: !M.found }), btn(t`Klasörü değiştir`, () => act('modKlasorSec', undefined, 'mod'), { cls: 'yazi', disabled: off, 'data-k': 'modklasorsec' })),
@@ -232,5 +234,5 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
       btn(same ? t`Modlar` : t`Bak ve eşitle`, () => go('mod'), { cls: same ? '' : 'ana', 'data-k': 'modhaber' })),
     K && !me?.looks && h('div.modhaber', {}, h('b.doldur', {}, t`${K.byName} shader ve doku paketlerini paylaştı`), btn(t`Bak ve eşitle`, () => go('shader'), { cls: 'ana', 'data-k': 'gorunumhaber' }))];
   }
-  return { open, screen, notice };
+  return { open, search, screen, notice };
 }

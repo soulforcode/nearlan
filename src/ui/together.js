@@ -122,7 +122,8 @@ export function createTogether({ h, btn, act, say, nf, select, bold, getV, rende
     const holders = R.members.filter((m) => m.world).map((m) => (m.id === S.self ? t`sen` : m.name)), owner = S.owner || w.by === S.self || !R.members.find((m) => m.id === w.by)?.online;
     const known = W.known.find((k) => k.id === w.id), kids = [];
     const take = (text, cls = 'ana') => btn(text, async () => { if (await act('dunyaAl', undefined, 'dunya')) { st.ask = null; say(t`Dünya hazır. Minecraft'ta Tek Oyunculu listesinde görünür.`); } }, { cls, busy: 'dunya', disabled: Boolean(W.busy), 'data-k': 'dunyaal' });
-    if (s?.state === 'yok') kids.push(h('p.kucuk', {}, t`Bu dünya sende yok.`), h('div.satir', {}, take(t`Dünyayı al (${size(w.size)})`)));
+    if (R.mcs?.active && R.mcs.id === w.id) kids.push(h('p.kucuk', {}, t`Bu dünya şu an sunucuda açık. Tek oyunculuda açma; sunucu kapanınca son hâli odaya gelir.`));
+    else if (s?.state === 'yok') kids.push(h('p.kucuk', {}, t`Bu dünya sende yok.`), h('div.satir', {}, take(t`Dünyayı al (${size(w.size)})`)));
     else if (s?.open) kids.push(h('p.kucuk.iyi', {}, t`Dünya sende açık. Oyunda dünyadan çıkınca yeni hâli odaya kendiliğinden gider.`));
     else if (s?.state === 'guncel') kids.push(h('p.kucuk.iyi', { role: 'status' }, t`Sende güncel hâli var. Sunucuyu sen açacaksan bu dünyayı aç.`));
     else if (s?.state === 'eski') kids.push(h('p.kucuk', {}, t`Odada daha yeni bir hâli var. Oynamadan önce güncelle.`), h('div.satir', {}, take(t`Güncelle (${size(w.size)})`)));
