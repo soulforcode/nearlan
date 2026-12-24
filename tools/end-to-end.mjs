@@ -154,6 +154,14 @@ class App {
   }
   click(k) { return this.until(`(()=>{const e=document.querySelector('[data-k="${k}"]');if(!e||e.disabled)return false;e.click();return true})()`, `"${k}" düğmesi`); }
   type(k, v) { return this.js(`(()=>{const e=document.querySelector('[data-k="${k}"]');e.focus();e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}))})()`); }
+  /** Moda basar; gereken başka modlar sorulursa onları da onaylar. Dönüş: sorulanlar. */
+  async addMod(k) {
+    await this.click(k);
+    await this.until("document.querySelector('dialog[open] [data-k=gerek-evet]')||window.nearlan.yap('durum').then(r=>r.value.mods.mods.some(m=>m.project==='" + k.slice(5) + "'))", 'gereken modlar ya da kurulum', 60000);
+    const asked = await this.js("[...document.querySelectorAll('dialog[open] .gerekenler li')].map(l=>[l.querySelector('.baslik').innerText,Boolean(l.querySelector('img')?.naturalWidth)])");
+    if (asked.length) await this.click('gerek-evet');
+    return asked;
+  }
   text() { return this.js('document.body.innerText'); }
   has(t, what = t, ms) { return this.until(`document.body.innerText.includes(${JSON.stringify(t)})`, what, ms); }
   state() { return this.js("window.nearlan.yap('durum').then(r=>r.value)"); }
@@ -174,8 +182,9 @@ async function modScenario() {
     await x.type('modara', q);
     await sleep(2500);
     const id = await x.until("document.querySelector('.modsonuc:not(.bekliyor) [data-k^=ekle-]')?.dataset.k", q);
-    await x.click(id);
-    await x.has('Kurulu', q + ' kuruldu', 150000);
+    const asked = await x.addMod(id);
+    if (asked.length) check('gereken modlar ekranda soruldu', !(await x.js("document.querySelector('dialog').open")), asked.map(([n]) => n).join(', '));
+    await x.until("window.nearlan.yap('durum').then(r=>!r.value.mods.busy&&r.value.mods.mods.some(m=>m.project==='" + id.slice(5) + "'))", q + ' kuruldu', 150000);
   };
   await a.click('modlar');
   await a.until("document.querySelectorAll('.modsonuc li').length > 5", 'mod listesi');
@@ -208,6 +217,7 @@ async function modScenario() {
   await a.click('ayril');
   await a.click('onay-kapat');
   await b.has('Oda sahibi odayı kapattı', 'haber mod ekranında da görünür');
+  await b.click('sekme-modlarim');
   await b.has('Kaldır', 'modlar oda kapanınca da duruyor');
 }
 
@@ -446,7 +456,7 @@ async function chaosScenario() {
     await a.until("window.nearlan.yap('durum').then(r=>r.value.session.room.server.status==='calisiyor')", 'sunucu açıldı', 60000);
   }
   const act = (r1, r2) => `(()=>{
-    const w=(k)=>/^(kip-tam|paketkur|paketguncel|guncelleb|modklasorsec)$/.test(k)?0:/^(ayril|onay-kapat|cikar-)/.test(k)?0.15:/^(dil|kip-)/.test(k)?0.3:/^(hazir|sec-|mceula|mceula2|mcgonullu|mcac|mcdevret|onay-evet|odaac)/.test(k)?4:${heavy}?(/^(dur|geri|modgeri|mc|dunya)/.test(k)?3:/^(ayarlar|sohbet|modlar|istatistik|arkadaslar|tema|ayar|tur-)/.test(k)?0.1:0.3):1;
+    const w=(k)=>/^(kip-tam|paketkur|paketguncel|guncelleb|modklasorsec|launcher-baska)$/.test(k)?0:/^(ayril|onay-kapat|cikar-)/.test(k)?0.15:/^(dil|kip-)/.test(k)?0.3:/^(hazir|sec-|mceula|mceula2|mcgonullu|mcac|mcdevret|onay-evet|odaac)/.test(k)?4:${heavy}?(/^(dur|geri|modgeri|mc|dunya)/.test(k)?3:/^(ayarlar|sohbet|modlar|istatistik|arkadaslar|tema|ayar|tur-)/.test(k)?0.1:0.3):1;
     const l=[...document.querySelectorAll('[data-k]')].filter(e=>!e.disabled&&e.getClientRects().length&&w(e.dataset.k)>0);
     let s=l.reduce((n,e)=>n+w(e.dataset.k),0)*${r1},e=l[0];for(const x of l){s-=w(x.dataset.k);if(s<=0){e=x;break}}
     if(!e)return '-';
@@ -539,8 +549,8 @@ async function playScenario() {
       await sleep(2500);
       const id = await a.until(`[...document.querySelectorAll('.modsonuc:not(.bekliyor) li')].find(l=>l.innerText.includes(${JSON.stringify(h.title)}))?.querySelector('[data-k^=ekle-]')?.dataset.k`, h.title, 15000).catch(() => null);
       if (!id) { log('   aramada çıkmadı:', h.title); continue; }
-      await a.click(id);
-      await a.has('Kurulu', h.title + ' kuruldu', 150000);
+      await a.addMod(id);
+      await a.until("window.nearlan.yap('durum').then(r=>!r.value.mods.busy&&r.value.mods.mods.some(m=>m.project==='" + id.slice(5) + "'))", h.title + ' kuruldu', 150000);
       await a.until("window.nearlan.yap('durum').then(r=>!r.value.mods.busy)", 'kurulum bitti', 150000);
       for (const f of await jars(a)) {
         const fh = await fs.open(path.join(a.mc, 'mods', f), 'r');
