@@ -1,0 +1,482 @@
+// Tek tık Minecraft (Java) sunucusu. Resmî sunucuyu indirir, dünyanın bir kopyasını arka planda çalıştırır, kapanınca dünyayı yerine koyar.
+// Dünyanın aslına sunucu çalışırken dokunulmaz; yarıda kalan sunucunun dünyası bir sonraki açılışta kurtarılır.
+import { EventEmitter } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import dgram from 'node:dgram';
+import fs from 'node:fs/promises';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { downloadVerified, hashFile, unzip } from './download.js';
+import { explainCrash, indexMods, readMod } from './crash.js';
+import { getJava } from './java.js';
+import { fetchText, installerUrl, runInstaller } from './mod-loaders.js';
+import { readLevel, readRules, withName } from './level-dat.js';
+import { LOADERS, isLoaderVersion, shareKey } from './mod-list.js';
+import { MODRINTH, exists, fetchJson, safeJar, writeAtomic } from './mods.js';
+import { fromOffline, guessOnline, toOffline } from './mc-players.js';
+import { HISTORY, cleanWorldName, isRev } from './world-info.js';
+import { Snapshots } from './snapshots.js';
+import { files, isOpen, printOf } from './worlds.js';
+
+const MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
+const META = 'https://piston-meta.mojang.com/', DATA = 'https://piston-data.mojang.com/';
+const FABRIC = 'https://meta.fabricmc.net/v2/versions/loader/', FABRIC_MAVEN = 'https://maven.fabricmc.net/';
+const MAX_SERVER = 300 * 1024 * 1024;
+export const EULA = 'https://aka.ms/MinecraftEULA';
+const DIFFICULTY = ['peaceful', 'easy', 'normal', 'hard'], MODES = ['survival', 'creative'];
+/** Mod paketinin sunucuda da geçerli olan ayar klasörleri. */
+const PACK_DIRS = /^(config|defaultconfigs|kubejs|scripts|global_packs|datapacks)\//i;
+
+/** Bilgisayarın RAM'ine ve mod sayısına göre sunucunun belleği (GB). */
+export function memoryFor(totalGb, mods = 0, freeGb = totalGb) {
+  const want = mods > 120 ? totalGb * 0.4 : mods > 20 ? totalGb * 0.3 : totalGb * 0.25;
+  return Math.max(1, Math.min(10, Math.round(Math.min(want, Math.max(freeGb - 1, 2)))));
+}
+const esc = (s) => [...String(s)].map((c) => (/[\\:=#!]/.test(c) ? `\\${c}` : c > '~' || c < ' ' ? [...Array(c.length)].map((_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`).join('') : c)).join('');
+/** Eski ayarlar korunur, Nearlan'ın bildikleri üstüne yazılır. */
+export function properties(old, set) {
+  const out = new Map();
+  for (const l of String(old ?? '').split(/\r?\n/)) { const m = /^([\w.-]+)=(.*)$/.exec(l); if (m) out.set(m[1], m[2]); }
+  for (const [k, v] of Object.entries(set)) out.set(k, typeof v === 'string' ? esc(v) : String(v));
+  return `${[...out].map(([k, v]) => `${k}=${v}`).join('\n')}\n`;
+}
+/** Sunucunun açılacağı port: olabiliyorsa Minecraft'ın bilinen portu. */
+export async function freePort(host, prefer = 25565) {
+  const tryPort = (port) => new Promise((res) => { const s = net.createServer(); s.once('error', () => res(0)); s.listen({ port, host, exclusive: true }, () => { const p = s.address().port; s.close(() => res(p)); }); });
+  for (let p = prefer; p < prefer + 10; p++) if (await tryPort(p)) return p;
+  return tryPort(0);
+}
+
+export class McServer extends EventEmitter {
+  /** servers: ServerManager; onWorld(tanım): dünyanın yeni hâli odaya verilir. fetcher, download, text, runInstall testte değiştirilir. */
+  constructor({ dataDir, mods, worlds, servers, guard, javaRoots = [], fetcher = fetchJson, download = downloadVerified, text = fetchText, runInstall = runInstaller, java = getJava, onWorld = () => {}, note = () => {}, specs = () => ({ total: os.totalmem() / 1024 ** 3, free: os.freemem() / 1024 ** 3 }) }) {
+    super();
+    Object.assign(this, { dataDir, root: path.join(dataDir, 'sunucular', 'minecraft'), work: path.join(dataDir, 'sunucular', '.kurulum'), mods, worlds, servers, guard, javaRoots, fetcher, download, text, runInstall, java, onWorld, note, specs });
+    this.now = null; // çalışan sunucu: { dir, m, port, bindIp }
+    this.problem = null; // son açılışta çöktüyse nedeni
+    this.skip = new Set(); // sunucuda kapatılan modlar
+    this.list = null;
+  }
+  get active() { return Boolean(this.now); }
+  dir(id) { if (!isRev(id)) throw new Error('DUNYA_YOK'); return path.join(this.root, id); }
+  view() { return { active: this.active, world: this.now?.m?.name ?? null, mc: this.now?.m?.mc ?? null, type: this.now?.m?.type ?? null, online: this.now?.m?.online ?? null, problem: this.problem, versions: this.list?.filter((v) => v.type === 'release').slice(0, 40).map((v) => v.id) ?? null, skipped: [...this.skip] }; }
+  async readMark(dir) { const m = await fs.readFile(path.join(dir, 'nearlan.json'), 'utf8').then(JSON.parse).catch(() => null); return isRev(m?.id) && Array.isArray(m.hist) && Number.isInteger(m.no) ? m : null; }
+  mark(dir, m) { return writeAtomic(path.join(dir, 'nearlan.json'), JSON.stringify(m, null, 2)); }
+
+  // ---- hazırlık bilgisi ----
+  /** Minecraft sürümleri, yeniden eskiye. */
+  async versions() {
+    if (!this.list) {
+      const j = await this.fetcher(MANIFEST);
+      this.list = (Array.isArray(j?.versions) ? j.versions : []).filter((v) => typeof v?.id === 'string' && /^[\w .+-]{1,40}$/.test(v.id) && String(v.url).startsWith(META) && /^[0-9a-f]{40}$/.test(v.sha1));
+      if (!this.list.length) { this.list = null; throw new Error('MOD_BAGLANTI'); }
+    }
+    return this.list;
+  }
+  /** a, b'den yeni mi? Bilinmeyen sürümde null. */
+  async newer(a, b) { const l = await this.versions(), x = l.findIndex((v) => v.id === a), y = l.findIndex((v) => v.id === b); return x < 0 || y < 0 ? null : x < y; }
+  /** Sunucunun kullanacağı mod listesi: odadaki, yoksa kişinin kendi listesi. */
+  share(roomMods) { return roomMods?.mods?.length ? roomMods : this.mods.share(); }
+  /** Seçilen dünya için ekranda gösterilecekler. */
+  async plan({ kind, folder, world, roomMods }) {
+    const list = this.share(roomMods), mc = kind === 'yeni' ? null : world?.mc ?? this.worlds.saves.find((s) => s.folder === folder)?.mc ?? null;
+    const dir = kind === 'kayit' ? path.join(this.worlds.savesDir(), folder ?? '') : kind === 'oda' ? this.worlds.entry(world?.id)?.dir : null;
+    const online = dir ? await guessOnline(dir) : null;
+    const target = list?.mc ?? mc ?? (await this.versions()).find((v) => v.type === 'release')?.id ?? null;
+    return { mc: target, from: mc, mods: list?.mods.length ?? 0, online, upgrade: Boolean(mc && target !== mc && await this.newer(target, mc)), older: Boolean(mc && target !== mc && await this.newer(mc, target)), ramGb: memoryFor(this.specs().total, list?.mods.length ?? 0) };
+  }
+
+  // ---- açma ----
+  /**
+   * o: { kind: 'yeni'|'kayit'|'oda'|'devir', folder, name, mode, difficulty, mc, online, eula, upgrade }
+   * net: { bindIp, port, allow(exe), announce }; room: { world, mods }; take(): odanın dünyasını bilgisayara alır.
+   */
+  async start(o, { bindIp, port, allow, announce = false, room = {}, take, ready }) {
+    if (this.now) throw new Error('SUNUCU_ACIK');
+    if (o.eula !== true) throw new Error('ONAY_GEREKLI');
+    this.problem = null;
+    const now = this.now = { dir: null, m: null, port, bindIp, ended: false };
+    this.emit('change');
+    try {
+      await this.servers.run({
+        name: 'Minecraft', ready: 'Done (', readyWait: 900, stop: 'stop', stopWait: 90,
+        prepare: async ({ signal, step }) => {
+          step('Dünya hazırlanıyor', null);
+          await this.recover();
+          await this.prep; // devir için önceden inen dosyalar varsa bitsin
+          const D = o.kind === 'devir' ? o.devir : null, share = D ? D.mcs.mods : this.share(room.mods);
+          for (const x of D?.mcs.atla ?? []) this.skip.add(x);
+          const src = await this.source(o, room.world ?? null, take, share);
+          const dir = now.dir = this.dir(src.id), m = now.m = { ...src, type: share ? src.type : 'vanilla', online: o.online !== false, dirty: false };
+          await fs.mkdir(dir, { recursive: true });
+          await this.placeWorld(dir, m, o, step);
+          Object.assign(m, { session: D?.mcs.oturum ?? randomUUID(), epoch: D ? D.mcs.sira + 1 : 0 });
+          now.share = share;
+          now.snap = new Snapshots(dir);
+          await now.snap.init(D?.no ?? 0);
+          const v = await this.versionInfo(m.mc);
+          const exe = await this.java({ roots: [...this.javaRoots, path.join(this.mods.dir, 'runtime')], own: path.join(this.dataDir, 'java'), work: this.work, need: v.java, exact: true, fetcher: this.fetcher, download: this.download, step: (t, p) => step(t, p), signal });
+          const java = exe.replace(/javaw\.exe$/i, 'java.exe');
+          const run = await this.software(dir, m, v, java, step, signal);
+          const count = await this.placeMods(dir, share, step, signal);
+          const world = path.join(dir, 'world');
+          // Eşleşmeler yedekle birlikte taşınır; dünya başkasında kapanırsa da herkesin eşyası yerine yazılır.
+          const before = await readPairs(dir), known = new Set(before.map(([id]) => id));
+          m.pairs = m.online ? before : [...before, ...(await toOffline(world, [path.join(this.mods.dir, 'usercache.json'), path.join(dir, 'usercache.json')])).filter(([id]) => !known.has(id))];
+          await fs.writeFile(path.join(dir, 'nearlan-oyuncu.json'), JSON.stringify(m.pairs));
+          const rules = await fs.readFile(path.join(world, 'level.dat')).then(readRules).catch(() => ({ difficulty: DIFFICULTY.includes(o.difficulty) ? o.difficulty : 'normal', gamemode: MODES.includes(o.mode) ? o.mode : 'survival', hardcore: false }));
+          await fs.writeFile(path.join(dir, 'server.properties'), properties(await fs.readFile(path.join(dir, 'server.properties'), 'utf8').catch(() => ''), {
+            'server-ip': bindIp, 'server-port': port, 'level-name': 'world', 'online-mode': m.online, 'enforce-secure-profile': false, 'max-players': 10, motd: `Nearlan: ${m.name}`, 'spawn-protection': 0, 'enable-rcon': false, 'enable-query': false, 'enable-jmx-monitoring': false, 'management-server-enabled': false,
+            'white-list': false, 'allow-flight': true, 'sync-chunk-writes': false, 'view-distance': 10, 'pause-when-empty-seconds': 60, difficulty: rules.difficulty, gamemode: rules.gamemode, hardcore: rules.hardcore, 'level-seed': m.fresh ? String(o.seed ?? '').slice(0, 40) : '',
+          }));
+          await fs.writeFile(path.join(dir, 'eula.txt'), 'eula=true\n'); // kişi Nearlan'da koşulları kabul etti
+          await allow?.(java);
+          m.dirty = true;
+          m.started = Date.now();
+          await this.mark(dir, m);
+          const { total, free } = this.specs(), gb = memoryFor(total, count, free);
+          return { cwd: dir, args: [this.guard, '90000', java, `-Xmx${gb}G`, '-Xms512M', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-Dlog4j2.formatMsgNoLookups=true', ...run, 'nogui'] };
+        },
+        finish: (ok) => this.finish(now, ok),
+      });
+    } catch (e) {
+      if (now.dir && e.message === 'ERKEN_KAPANDI') await this.explain(now).catch((x) => this.note(`sunucu: ${x.message}`));
+      if (this.now === now) this.now = null;
+      this.emit('change');
+      throw e;
+    }
+    if (announce) this.announce(now);
+    ready?.(now);
+    this.emit('change');
+  }
+
+  /** Dünyanın tanımı; kayıttan geliyorsa önce paketlenir, böylece aslı her durumda geri alınabilir. */
+  async source(o, room, take, share) {
+    const base = share ? { mc: share.mc, type: share.type ?? /^(neoforge|forge)-/.exec(share.loader)?.[1] ?? 'fabric', loader: share.loader.replace(/^(neoforge|forge)-/, '') } : { mc: null, type: 'vanilla', loader: null };
+    if (o.kind === 'yeni') {
+      const l = await this.versions(), mc = base.mc ?? l.find((v) => v.id === o.mc && v.type === 'release')?.id ?? l.find((v) => v.type === 'release').id;
+      return { ...base, mc, id: randomUUID(), rev: null, no: 0, hist: [], name: cleanWorldName(o.name || 'Nearlan'), fresh: true };
+    }
+    if (o.kind === 'devir') { const { id, rev, no, hist, name, mc, type, loader } = o.devir.mcs; return { id, rev, no, hist, name, mc, type, loader, fresh: false }; }
+    let R = room;
+    if (o.kind === 'oda') {
+      if (!R) throw new Error('DUNYA_YOK');
+      const st = await this.worlds.status(R);
+      if (st.state === 'catal') throw new Error('DUNYA_CATAL');
+      if (st.state === 'degisti' || st.state === 'ileri') { R = await this.worlds.share({ id: R.id }); this.onWorld(R); } // bizde daha yeni hâli var
+      else if (!this.worlds.has(R) || !(await exists(this.worlds.zipOf(R.id, R.rev)))) await take(R);
+    } else {
+      const d = await this.worlds.share({ folder: o.folder });
+      if (R?.id === d.id && R.rev !== d.rev && !d.hist.includes(R.rev)) throw new Error('DUNYA_ESKI');
+      if (R?.rev !== d.rev) this.onWorld(d);
+      R = d;
+    }
+    const mc = base.mc ?? R.mc;
+    if (!mc) throw new Error('DUNYA_SURUM');
+    if (R.mc && R.mc !== mc) {
+      if (await this.newer(R.mc, mc)) throw new Error('DUNYA_YENI');
+      if (o.upgrade !== true) throw new Error('DUNYA_YUKSELT');
+    }
+    return { ...base, mc, id: R.id, rev: R.rev, no: R.no, hist: R.hist, name: R.name, fresh: false };
+  }
+  async placeWorld(dir, m, o, step) {
+    const world = path.join(dir, 'world'), old = await this.readMark(dir);
+    if (o.kind === 'devir') {
+      if (old?.dirty) await this.keepAside(dir, old);
+      step('Dünya hazırlanıyor', null);
+      await fs.rm(world, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+      await fs.cp(o.devir.dir, dir, { recursive: true, force: true });
+      return;
+    }
+    if (old?.dirty) throw new Error('DUNYA_ACIK'); // önceki sunucudan kalan hâli henüz yerine konamadı
+    for (const n of ['nearlan-oyuncu.json']) await fs.rm(path.join(dir, n), { force: true });
+    await fs.rm(world, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+    if (m.fresh) return;
+    step('Dünya kopyalanıyor', null);
+    await unzip(this.worlds.zipOf(m.id, m.rev), world, { maxTotal: 8 * 1024 ** 3 });
+    readLevel(await fs.readFile(path.join(world, 'level.dat')).catch(() => { throw new Error('DUNYA_BOZUK'); }));
+  }
+
+  // ---- sunucu programı ----
+  async versionInfo(mc) {
+    const v = (await this.versions()).find((x) => x.id === mc);
+    if (!v) throw new Error('SUNUCU_SURUM');
+    const file = path.join(this.work, `${v.sha1}.json`);
+    await this.download({ url: v.url, sha1: v.sha1, boyut: 5 * 1024 * 1024, dest: file });
+    const j = JSON.parse(await fs.readFile(file, 'utf8')), s = j.downloads?.server;
+    if (!s || !String(s.url).startsWith(DATA) || !/^[0-9a-f]{40}$/.test(s.sha1) || !(s.size > 0 && s.size < MAX_SERVER)) throw new Error('SUNUCU_SURUM');
+    return { server: { url: s.url, sha1: s.sha1, boyut: s.size }, java: Number(j.javaVersion?.majorVersion) || 8 };
+  }
+  /** Sunucu dosyalarını indirir ve başlatma değerlerini verir. */
+  async software(dir, m, v, java, step, signal) {
+    const pct = (text) => (p) => step(text, Math.min(99, Math.floor(p * 100)));
+    if (m.type === 'forge' || m.type === 'neoforge') return this.installLoader(dir, m, java, step, signal);
+    await this.download({ ...v.server, dest: path.join(dir, 'server.jar'), signal, onProgress: pct('Minecraft sunucusu indiriliyor') });
+    if (m.type === 'vanilla') return ['-jar', 'server.jar'];
+    if (!isLoaderVersion(m.loader)) throw new Error('FABRIC_YOK');
+    const p = await this.fetcher(`${FABRIC}${encodeURIComponent(m.mc)}/${m.loader}/server/json`);
+    if (!p || !/^net\.fabricmc\.loader\.[\w.]+$/.test(p.mainClass) || !Array.isArray(p.libraries) || !p.libraries.length) throw new Error('FABRIC_YOK');
+    const cp = [];
+    for (const [i, l] of p.libraries.entries()) {
+      const g = /^([\w.-]+):([\w.-]+):([\w.+-]+)$/.exec(l?.name), url = l?.url ?? FABRIC_MAVEN;
+      if (!g || url !== FABRIC_MAVEN) throw new Error('FABRIC_YOK');
+      const rel = `${g[1].replaceAll('.', '/')}/${g[2]}/${g[3]}/${g[2]}-${g[3]}.jar`;
+      const sha256 = /^[0-9a-f]{64}$/.test(l.sha256) ? l.sha256 : (await this.text(`${FABRIC_MAVEN}${rel}.sha256`)).trim().toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error('FABRIC_YOK');
+      await this.download({ url: FABRIC_MAVEN + rel, sha256, boyut: 50 * 1024 * 1024, dest: path.join(dir, 'libraries', ...rel.split('/')), signal });
+      step('Fabric indiriliyor', Math.floor((100 * (i + 1)) / p.libraries.length));
+      cp.push(`libraries/${rel}`);
+    }
+    return ['-Dfabric.gameJarPath=server.jar', '-cp', cp.join(';'), p.mainClass];
+  }
+  /** Forge ve NeoForge kendi resmî kurulum programlarıyla kurulur. */
+  async installLoader(dir, m, java, step, signal) {
+    if (!isLoaderVersion(m.loader, m.type)) throw new Error('YUKLEYICI_YOK');
+    const full = m.type === 'forge' ? `${m.mc}-${m.loader}` : m.loader, lib = `libraries/${m.type === 'forge' ? 'net/minecraftforge/forge' : 'net/neoforged/neoforge'}/${full}`;
+    const args = `${lib}/win_args.txt`, done = path.join(dir, 'nearlan-yukleyici.txt');
+    const how = async () => {
+      if (await exists(path.join(dir, ...args.split('/')))) return [`@${args}`];
+      const jar = (await fs.readdir(dir)).find((n) => n.startsWith(`${m.type}-${full}`) && n.endsWith('.jar') && !n.includes('installer'));
+      return jar ? ['-jar', jar] : null; // 1.16.5 ve öncesi
+    };
+    if ((await fs.readFile(done, 'utf8').catch(() => '')) === `${m.type}-${full}`) { const h = await how(); if (h) return h; }
+    const name = LOADERS[m.type], url = installerUrl(m.type, m.mc, m.loader), jar = path.join(dir, 'kur.jar');
+    step(`${name} indiriliyor`, null);
+    const sha256 = (await this.text(`${url}.sha256`)).trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error('YUKLEYICI_YOK');
+    await this.download({ url, sha256, boyut: 100 * 1024 * 1024, dest: jar, signal });
+    step(`${name} sunucusu kuruluyor, birkaç dakika sürebilir`, null);
+    await fs.mkdir(path.join(dir, 'tmp'), { recursive: true });
+    await this.runInstall(java, dir, AbortSignal.any([signal, AbortSignal.timeout(15 * 60000)]), ['--installServer', '.']);
+    await fs.rm(jar, { force: true });
+    const h = await how();
+    if (!h) throw new Error('YUKLEYICI_KURULAMADI');
+    await fs.writeFile(done, `${m.type}-${full}`);
+    return h;
+  }
+  /** Sunucuda gereken modları koyar; yalnız oyuncuda çalışan modlar atlanır. Dönüş: mod sayısı. */
+  async placeMods(dir, share, step, signal) {
+    const dest = path.join(dir, 'mods');
+    await fs.rm(dest, { recursive: true, force: true });
+    this.left = [];
+    if (!share) return 0;
+    step('Modlar hazırlanıyor', 0);
+    await fs.mkdir(dest, { recursive: true });
+    const { mods } = await this.mods.lookup(share), clientOnly = new Set();
+    for (let i = 0; i < mods.length; i += 100) for (const p of (await this.fetcher(`${MODRINTH}projects?${new URLSearchParams({ ids: JSON.stringify(mods.slice(i, i + 100).map((x) => x.project)) })}`)) ?? []) if (p.server_side === 'unsupported') clientOnly.add(p.id);
+    const same = this.mods.key() === shareKey(share), local = new Map(this.mods.state.installed.map((x) => [x.sha512, x.file]));
+    const put = async (src, file) => {
+      if ((await readMod(src).catch(() => null))?.client) return false;
+      await fs.copyFile(src, path.join(dest, file));
+      return true;
+    };
+    let n = 0, done = 0;
+    this.placed = new Map(mods.map((x) => [x.file, x]));
+    for (const x of mods) {
+      step('Modlar hazırlanıyor', Math.floor((100 * done++) / mods.length));
+      if (signal?.aborted) throw new Error('IPTAL');
+      if (clientOnly.has(x.project) || this.skip.has(x.project)) continue;
+      let src = path.join(this.mods.modsDir, local.get(x.sha512) ?? x.file);
+      if (!(await exists(src)) || (await hashFile(src, 'sha512')) !== x.sha512) {
+        src = path.join(this.dataDir, 'indirilen', 'modlar', `${x.sha512.slice(0, 40)}.jar`);
+        await this.download({ url: x.url, sha512: x.sha512, boyut: x.size, dest: src, signal });
+      }
+      if (await put(src, x.file)) n++;
+    }
+    if (same) {
+      // Paketin içinden gelen, listede adresi olmayan modlar ve ayar dosyaları
+      for (const x of this.mods.state.extra) if (safeJar(x.file) && !this.skip.has(x.file) && await exists(path.join(this.mods.modsDir, x.file)) && await put(path.join(this.mods.modsDir, x.file), x.file)) n++;
+      for (const x of this.mods.state.placed) {
+        const src = path.join(this.mods.dir, ...x.path.split('/')), to = path.join(dir, ...x.path.split('/'));
+        if (!PACK_DIRS.test(x.path) || !(await exists(src)) || await exists(to)) continue;
+        await fs.mkdir(path.dirname(to), { recursive: true });
+        await fs.copyFile(src, to);
+      }
+    }
+    this.left = (share.other ?? []).slice(0, 20);
+    return n;
+  }
+
+  /** Devralacak kişi beklemesin diye sunucu dosyaları önceden iner. */
+  prefetch(p) {
+    this.prep = (async () => {
+      const step = () => {}, dir = this.dir(p.id), m = { mc: p.mc, type: p.type, loader: p.loader };
+      await fs.mkdir(dir, { recursive: true });
+      const v = await this.versionInfo(p.mc);
+      const exe = await this.java({ roots: [...this.javaRoots, path.join(this.mods.dir, 'runtime')], own: path.join(this.dataDir, 'java'), work: this.work, need: v.java, exact: true, fetcher: this.fetcher, download: this.download, step });
+      await this.software(dir, m, v, exe, step, new AbortController().signal);
+      if (p.mods) await this.placeMods(dir, p.mods, step);
+    })().catch((e) => { this.note(`devir hazırlığı: ${e.message}`); return false; });
+    return this.prep;
+  }
+  /** Odaya bildirilecek tanım. */
+  info(now = this.now) {
+    if (!now?.m || !now.snap) return null;
+    const { session, epoch, id, rev, no, hist, name, mc, type, loader, online } = now.m;
+    return { oturum: session, sira: epoch, id, rev, no, hist, name, mc, type, loader, online, atla: [...this.skip], mods: now.share ?? null, anlik: now.snap.view() };
+  }
+  /** Oyun sürerken yedek: sunucu bir an kaydetmeyi durdurur, değişenler alınır. */
+  async backup() {
+    const now = this.now;
+    if (!now?.snap || this.servers.status !== 'calisiyor') return null;
+    now.saving ??= (async () => {
+      const saved = new Promise((res, rej) => {
+        const on = (l) => { if (/\bSaved the (game|world)/i.test(l)) end(res); }, t = setTimeout(() => end(() => rej(new Error('ZAMAN_ASIMI'))), 120000);
+        const end = (f) => { clearTimeout(t); this.servers.off('log', on); f(); };
+        this.servers.on('log', on);
+      });
+      this.servers.sendCommand('save-off');
+      this.servers.sendCommand('save-all flush');
+      try { await saved; return await now.snap.take(); } finally { this.servers.sendCommand('save-on'); now.saving = null; }
+    })();
+    return now.saving;
+  }
+  /** Sunucuyu kapatır ve son hâlini devre hazırlar; dünya, karşı taraf alana kadar burada da durur. */
+  async pass() {
+    const { now } = this;
+    now.passing = true;
+    await now.saving?.catch(() => {});
+    await this.servers.stop();
+    if (!now.last) throw new Error('YEDEK_BOZUK');
+    this.passed = now;
+    return now;
+  }
+  /** ok: devralan son hâli aldı. Alamadıysa dünya burada yerine konur. */
+  async passEnd(now, ok) {
+    this.passed = null;
+    if (ok) { now.m.dirty = false; await this.mark(now.dir, now.m); await fs.rm(path.join(now.dir, 'world'), { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => {}); } else await this.publish(now.dir, now.m);
+    await now.snap.clear();
+  }
+  /** Yedeği taşıyanın istediği dosya. no: tek yedek, null: bütün dünya. */
+  async offer(session, no) {
+    const now = [this.now, this.passed].find((x) => x?.snap && x.m.session === session);
+    if (!now) throw new Error('YOK');
+    if (no === null) { const f = await now.snap.full(); return { file: f.file, size: f.size }; }
+    const p = now.snap.patches.find((x) => x.no === no);
+    if (!p) throw new Error('YOK');
+    return { file: now.snap.file(no), size: p.size };
+  }
+
+  // ---- çalışırken ----
+  command(line) {
+    const clean = String(line ?? '').replace(/[\p{Cc}]/gu, ' ').trim().replace(/^\//, '').slice(0, 300);
+    if (!this.now || !clean || this.servers.status !== 'calisiyor') return false;
+    if (/^stop\b/i.test(clean)) { this.servers.stop(); return true; }
+    this.servers.addLog(`> ${clean}`);
+    return this.servers.sendCommand(clean);
+  }
+  /** Oyunun yerel ağ listesinde görünsün diye Minecraft'ın kendi duyurusu taklit edilir; yalnızca sanal ağ kartından gider. */
+  announce(now) {
+    const s = dgram.createSocket({ type: 'udp4', reuseAddr: true }), msg = Buffer.from(`[MOTD]Nearlan: ${now.m.name}[/MOTD][AD]${now.port}[/AD]`);
+    s.on('error', () => {});
+    s.bind(0, now.bindIp, () => {
+      try { s.setMulticastInterface(now.bindIp); s.setMulticastTTL(4); } catch { return; }
+      now.beat = setInterval(() => s.send(msg, 4445, '224.0.2.60', () => {}), 1500);
+    });
+    now.quiet = () => { clearInterval(now.beat); try { s.close(); } catch { /* zaten kapalı */ } };
+  }
+  /** Açılırken çöken sunucuda hangi modun suçlu olduğunu bulur. */
+  async explain(now) {
+    const reports = path.join(now.dir, 'crash-reports'), names = (await fs.readdir(reports).catch(() => [])).filter((n) => n.endsWith('.txt'));
+    let text = this.servers.log.join('\n');
+    for (const n of names) if ((await fs.stat(path.join(reports, n))).mtimeMs > (now.m?.started ?? 0)) text = `${await fs.readFile(path.join(reports, n), 'utf8')}\n${text}`;
+    const r = explainCrash(text, await indexMods(path.join(now.dir, 'mods')));
+    const by = this.placed ?? new Map();
+    r.suspects = r.suspects.map((x) => ({ file: x.file, title: by.get(x.file)?.title ?? x.name ?? x.file, project: by.get(x.file)?.project ?? null, sure: x.sure, users: [] }));
+    if (r.kind !== 'bilinmiyor') this.problem = r;
+  }
+  /** Çöken modu yalnızca sunucuda kapatır; kişinin kendi modlarına dokunmaz. */
+  skipMod(file) {
+    const x = this.problem?.suspects.find((s) => s.file === file);
+    if (!x) throw new Error('COKME_ESKI');
+    this.skip.add(x.project ?? x.file);
+    x.off = true;
+    this.emit('change');
+  }
+
+  // ---- kapanış ----
+  /** ok: sunucu en az bir kez tam açıldı. Açılamadıysa kopyası atılır, dünyanın aslı zaten yerindedir. */
+  async finish(now, ok) {
+    if (now.ended) return;
+    now.ended = true;
+    now.quiet?.();
+    try {
+      if (!now.dir || !now.m?.dirty) return;
+      if (!ok) { now.m.dirty = false; await this.mark(now.dir, now.m); return; }
+      if (now.passing) { await now.saving?.catch(() => {}); now.last = await now.snap.take(); return; }
+      if (now.discard) await this.keepAside(now.dir, now.m); else await this.publish(now.dir, now.m);
+      await now.snap?.clear();
+    } finally {
+      if (this.now === now) this.now = null;
+      this.emit('change');
+    }
+  }
+  /** Sunucudaki dünyayı yeni sürüm yapar: paketlenir, odaya verilir ve Minecraft'ın dünyalarına konur. */
+  async publish(dir, m) {
+    const world = path.join(dir, 'world');
+    if (!(await exists(path.join(world, 'level.dat')))) { m.dirty = false; await this.mark(dir, m); return null; }
+    if (!m.next) {
+      await fromOffline(world, m.pairs);
+      const dat = path.join(world, 'level.dat'), info = readLevel(await fs.readFile(dat));
+      // Sunucu yeni dünyaya klasörünün adını ("world") verir; oyunda kişinin yazdığı ad görünsün.
+      if (info.name === 'world' && m.name !== 'world') await writeAtomic(dat, withName(await fs.readFile(dat), m.name));
+      const list = await files(world), rev = randomUUID();
+      const zip = this.worlds.zipOf(m.id, rev);
+      await fs.mkdir(path.dirname(zip), { recursive: true });
+      const made = await this.worlds.pack(world, list, zip);
+      m.next = { id: m.id, rev, no: m.no + 1, hist: [...(m.rev ? [m.rev] : []), ...m.hist].slice(0, HISTORY), name: m.name, mc: info.mc ?? m.mc, ...made };
+      await this.mark(dir, m);
+    }
+    try { await this.worlds.receive(m.next, () => { throw new Error('DUNYA_YOK'); }); } catch (e) {
+      // Dünyanın eski kopyası oyunda açıksa beklenir; sunucudaki hâli kaybolmaz.
+      this.note(`sunucu dünyası yerine konamadı: ${e.message}`);
+      this.later ??= setTimeout(() => { this.later = null; if (!this.now) this.recover().catch(() => {}); }, 30000);
+      this.later.unref?.();
+      if (!m.told) { m.told = true; this.onWorld(m.next); }
+      await this.mark(dir, m);
+      return m.next;
+    }
+    if (!m.told) this.onWorld(m.next);
+    const { next } = m;
+    await this.mark(dir, { ...m, dirty: false, rev: next.rev, no: next.no, hist: next.hist, next: undefined, told: undefined, pairs: undefined });
+    await fs.rm(world, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => {});
+    return next;
+  }
+  /** Oda bu dünyayla başka bilgisayarda devam ettiyse bizdeki son hâl yedek olarak saklanır. */
+  async keepAside(dir, m) {
+    const world = path.join(dir, 'world'), dest = path.join(this.worlds.store, m.id, `yedek-${Date.now()}.zip`);
+    if (await exists(path.join(world, 'level.dat'))) { await fs.mkdir(path.dirname(dest), { recursive: true }); await this.worlds.pack(world, await files(world), dest); }
+    m.dirty = false;
+    await this.mark(dir, { ...m, next: undefined });
+    await fs.rm(world, { recursive: true, force: true }).catch(() => {});
+  }
+  /** Nearlan ya da bilgisayar birden kapandıysa sunucuda kalan dünyalar kurtarılır. */
+  async recover() {
+    let n = 0;
+    for (const id of await fs.readdir(this.root).catch(() => [])) {
+      if (!isRev(id)) continue;
+      const dir = this.dir(id), m = await this.readMark(dir);
+      if (!m?.dirty || this.now?.dir === dir) continue;
+      // Bekçi sunucuyu hâlâ kapatıyor olabilir.
+      if (await stillRunning(path.join(dir, 'world'))) { this.later ??= setTimeout(() => { this.later = null; this.recover().catch(() => {}); }, 15000); continue; }
+      m.told = false;
+      if (await this.publish(dir, m).catch((e) => { this.note(`dünya kurtarılamadı: ${e.message}`); return null; })) n++;
+    }
+    return n;
+  }
+  stopTimers() { clearTimeout(this.later); this.now?.quiet?.(); }
+}
+
+async function readPairs(dir) {
+  const l = await fs.readFile(path.join(dir, 'nearlan-oyuncu.json'), 'utf8').then(JSON.parse).catch(() => []);
+  return (Array.isArray(l) ? l : []).filter((x) => Array.isArray(x) && x.length === 2 && x.every(isRev)).slice(0, 200);
+}
+
+/** Sunucu dünyayı açık tutuyorsa dosyalar hâlâ değişiyor ya da session.lock kilitlidir. */
+async function stillRunning(world) {
+  if (await isOpen(world)) return true;
+  const a = printOf(await files(world).catch(() => []));
+  await new Promise((r) => setTimeout(r, 400));
+  return a !== printOf(await files(world).catch(() => []));
+}

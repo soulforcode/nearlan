@@ -154,7 +154,7 @@ async function datagramLoop(conn, onPacket) {
   }
 }
 
-const bindUdp = () => new Promise((res, rej) => {
+export const bindUdp = () => new Promise((res, rej) => {
   const s = dgram.createSocket('udp4');
   s.once('error', rej);
   s.bind(0, '127.0.0.1', () => { s.removeListener('error', rej); s.on('error', () => {}); res(s); });
@@ -239,23 +239,25 @@ export class HostBridge extends EventEmitter {
 
 /** Odaya katılanın tarafı. Kopunca connect() yeniden çağrılabilir; yerel tünel portu değişmez. */
 export class ClientBridge extends EventEmitter {
-  constructor({ room, relayUrls }) {
+  /** sock: hazır tünel soketi (oda el değiştirse de portu aynı kalır); verilmezse kendisi açar. */
+  constructor({ room, relayUrls, sock }) {
     super();
-    Object.assign(this, { room, relayUrls });
+    Object.assign(this, { room, relayUrls, sock, shared: Boolean(sock) });
     this.closed = false;
     this.sessions = new Map();
     this.ports = new Map();
     this.next = 0;
   }
   async start(opts) {
+    if (this.ep) return this.connect(opts);
     this.ep = await bindEndpoint(SecretKey.generate().toBytes(), [], this.relayUrls);
     this.hostKey = SecretKey.fromBytes(bytes(this.room.irohSecret)).public();
     this.hostId = this.hostKey.toString();
     this.selfId = this.ep.id().toString();
     // EasyTier bu yerel porta bağlanır; paketler oda sahibinin EasyTier'ine taşınır.
-    this.sock = await bindUdp();
+    this.sock ??= await bindUdp();
     this.tunnelPort = this.sock.address().port;
-    this.sock.on('message', (m, r) => {
+    this.sock.on('message', this.onNet = (m, r) => {
       let id = this.sessions.get(r.port);
       if (id === undefined) {
         id = this.next = (this.next + 1) & 15;
@@ -303,7 +305,8 @@ export class ClientBridge extends EventEmitter {
     this.closed = true;
     this.channel?.close('ayrildi');
     await new Promise((r) => setTimeout(r, 300));
-    this.sock?.close();
+    if (this.onNet) this.sock.off('message', this.onNet);
+    if (!this.shared) this.sock?.close();
     if (this.ep) await withTimeout(this.ep.close(), 3000, 'x').catch(() => {});
   }
 }

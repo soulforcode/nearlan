@@ -99,8 +99,9 @@ export class PeerNode extends EventEmitter {
     } catch (e) { await bi.send.writeAll(line({ hata: /^[A-Z_]+$/.test(e.message) ? e.message : 'YOK' })); await bi.send.finish(); return; }
     try {
       await bi.send.writeAll(line({ boyut: src.size }));
+      const began = Date.now(); // rate: saniyede en çok bu kadar bayt; oyun sürerken hat dolmasın
       let sent = 0;
-      if (src.size) for await (const c of createReadStream(src.file, { highWaterMark: CHUNK, end: src.size - 1 })) { await bi.send.writeAll(new Uint8Array(c)); sent += c.length; src.onProgress?.(sent / src.size); }
+      if (src.size) for await (const c of createReadStream(src.file, { highWaterMark: CHUNK, end: src.size - 1 })) { await bi.send.writeAll(new Uint8Array(c)); sent += c.length; src.onProgress?.(sent / src.size); if (src.rate) await sleep(Math.max(0, began + (1000 * sent) / src.rate - Date.now())); }
       await bi.send.finish();
       await withTimeout(bi.send.stopped(), 60000, 'zaman').catch(() => {}); // karşı taraf hepsini okuyana kadar bağlantı tutulur
     } catch (e) { bi.send.reset(1n).catch(() => {}); throw e; } finally { src.done?.(); }

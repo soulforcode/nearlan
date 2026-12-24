@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { createInflateRaw } from 'node:zlib';
+import { createInflateRaw, inflateRawSync } from 'node:zlib';
 
 export const sha256File = (file) => hashFile(file, 'sha256');
 export async function hashFile(file, algorithm) {
@@ -15,8 +15,9 @@ export async function hashFile(file, algorithm) {
 }
 
 /** Dosya zaten doğruysa yeniden indirmez. Hash uymazsa dosya silinir ve hata verilir. */
-export async function downloadVerified({ url, sha256, sha512, boyut, dest, onProgress, signal, allowHttp = false }) {
-  const algorithm = sha256 ? 'sha256' : 'sha512', want = sha256 ?? sha512;
+export async function downloadVerified({ url, sha256, sha512, sha1, boyut, dest, onProgress, signal, allowHttp = false }) {
+  // sha1 yalnızca Mojang içindir: resmî sunucu dosyasının başka özeti yayımlanmıyor.
+  const algorithm = sha256 ? 'sha256' : sha512 ? 'sha512' : 'sha1', want = sha256 ?? sha512 ?? sha1;
   if (!want) throw new Error('HASH_UYUSMADI');
   if ((await fs.stat(dest).catch(() => null))?.isFile() && (await hashFile(dest, algorithm)) === want) return dest;
   await fs.mkdir(path.dirname(dest), { recursive: true });
@@ -82,6 +83,17 @@ export async function readZipEntries(fh) {
     p += 46 + nl + xl + cl;
   }
   return out;
+}
+
+/** Zipteki küçük bir dosyayı belleğe okur. */
+export async function readZipFile(fh, en, max = 1024 * 1024) {
+  if (en.size > max || en.csize > max || en.flags & 1 || (en.method !== 0 && en.method !== 8)) throw new Error('ZIP_BOZUK');
+  const local = Buffer.alloc(30);
+  await fh.read(local, 0, 30, en.offset);
+  if (local.readUInt32LE(0) !== 0x04034b50) throw new Error('ZIP_BOZUK');
+  const raw = Buffer.alloc(en.csize);
+  await fh.read(raw, 0, en.csize, en.offset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28));
+  return en.method === 8 ? inflateRawSync(raw, { maxOutputLength: max }) : raw;
 }
 
 /** select(ad) -> hedef göreli yol ya da null (atla). */

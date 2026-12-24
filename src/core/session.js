@@ -1,8 +1,10 @@
 // Oda oturumu: köprü + oda + üye tarafını birleştirir. Arayüz yalnızca bunu kullanır.
+// Oda sahibi giderse oda sıradaki üyede sürer: oda kimliği koddan türediği için herkes aynı kodla onu bulur.
 import { EventEmitter } from 'node:events';
-import { deriveRoom, generateCode, parseCode } from './code.js';
+import { deriveRoom, generateCode, joinProof, parseCode, verifyProof } from './code.js';
 import { Agent } from './agent.js';
 import { RoomHost } from './room-host.js';
+import { bindUdp } from './bridge.js';
 import { freeUdpPort } from './easytier.js';
 
 /** Oda sahibinin kendi uygulaması içindeki sanal kanal çifti. */
@@ -39,33 +41,47 @@ export const END_TEXT = {
 };
 
 export class Session extends EventEmitter {
-  /** deps: { createNetwork(mode), createBridge?, servers, getRecipes, name, mode, relayUrls, retryMs?, hostOptions? } */
+  /**
+   * deps: { createNetwork(mode), createBridge?, servers, getRecipes, name, mode, relayUrls, retryMs?, hostOptions?, peerId?, tell?(kişi, mesaj) }
+   * heirMs: oda sahibi bu süre dönmezse sıradaki üye odayı sürdürür; sonrakiler heirStepMs arayla dener.
+   */
   constructor(deps) {
     super();
     this.deps = deps;
     this.stage = 'baglaniyor';
     this.retryMs = deps.retryMs ?? 90000;
+    this.heirMs = deps.heirMs ?? 25000; // kopma zaten yaklaşık 30 saniyelik sessizlikten sonra anlaşılır
+    this.heirStepMs = deps.heirStepMs ?? 20000;
+    this.former = new Set(); // odada görülen kişilerin kimlikleri: oda başkasına geçtiyse onlar haber verir
   }
-  makeAgent(startNet) {
+  makeAgent() {
     const { name, servers, getRecipes, createNetwork, mode, scanGames, internet, watchMs, modKey, hasLooks, peerId, liveMs } = this.deps;
+    // Herkes hem dinler hem oda sahibine giden tüneli bilir; oda el değiştirince ağın yeniden kurulması gerekmez.
+    const startNet = () => ({ room: this.room, listenPort: this.port, peerPort: this.tunnel.address().port });
     this.agent = new Agent({ name, servers, getRecipes, network: createNetwork(mode), startNet, scanGames, internet, watchMs, modKey, hasLooks, peerId, liveMs });
     this.agent.on('state', () => this.emit('state'));
     this.agent.on('log', (l) => this.emit('log', l));
     this.agent.on('chat', (l) => this.emit('chat', l));
     this.agent.on('ended', (why) => this.finish(why));
+    this.agent.on('disconnected', () => { if (!this.host) this.reconnect(); });
   }
+  async openPorts() { this.port = await freeUdpPort(); this.tunnel = await bindUdp(); }
+  closePorts() { try { this.tunnel?.close(); } catch { /* zaten kapalı */ } }
+  clientBridge() { return this.deps.createBridge('client', { room: this.room, relayUrls: this.deps.relayUrls, sock: this.tunnel }); }
 
-  async create() {
+  /** Odayı bu bilgisayarda açar. Başarısız olursa hiçbir şey değişmez. */
+  async openHost(host) {
+    const bridge = this.deps.createBridge('host', { room: this.room, easytierPort: this.port, relayUrls: this.deps.relayUrls });
+    host.on('log', (l) => this.emit('log', l));
+    host.on('changed', () => { for (const m of host.members.values()) if (m.peer) this.former.add(m.peer); });
+    bridge.on('member', ({ channel, conn, path }) => host.addChannel(channel, { path: path ?? (() => this.deps.describePath?.(conn) ?? null) }));
+    try { await bridge.start(); } catch (e) { host.close({ silent: true }); await bridge.close(); throw e; }
+    this.bridge = bridge;
+    this.host = host;
     this.owner = true;
-    this.room = await deriveRoom(generateCode());
-    this.code = this.room.code;
-    const port = await freeUdpPort();
-    this.host = new RoomHost({ subnetByte: this.room.subnetByte, ...this.deps.hostOptions });
-    this.host.on('log', (l) => this.emit('log', l));
-    this.bridge = this.deps.createBridge('host', { room: this.room, easytierPort: port, relayUrls: this.deps.relayUrls });
-    this.bridge.on('member', ({ channel, conn, path }) => this.host.addChannel(channel, { path: path ?? (() => this.deps.describePath?.(conn) ?? null) }));
-    try { await this.bridge.start(); } catch (e) { this.host.close(); await this.bridge.close(); throw e; }
-    this.makeAgent(() => ({ room: this.room, listenPort: port }));
+  }
+  /** Oda sahibinin kendisi de odaya uygulama içinden katılır. */
+  async joinOwn() {
     const [mine, theirs] = localPair();
     const welcome = new Promise((r) => this.agent.once('welcome', r));
     this.host.addChannel(theirs, { owner: true });
@@ -73,6 +89,15 @@ export class Session extends EventEmitter {
     await welcome;
     this.stage = 'odada';
     this.emit('state');
+  }
+
+  async create() {
+    this.room = await deriveRoom(generateCode());
+    this.code = this.room.code;
+    await this.openPorts();
+    try { await this.openHost(new RoomHost({ subnetByte: this.room.subnetByte, ...this.deps.hostOptions })); } catch (e) { this.closePorts(); throw e; }
+    this.makeAgent();
+    await this.joinOwn();
     // Diğerlerinin sanal ağa girebilmesi için oda sahibinin ağı hemen kurulur.
     this.startNetworkWithFallback().catch(() => {});
   }
@@ -83,11 +108,11 @@ export class Session extends EventEmitter {
     if (!code) throw new Error('KOD_GECERSIZ');
     this.room = await deriveRoom(code);
     this.code = code;
-    this.bridge = this.deps.createBridge('client', { room: this.room, relayUrls: this.deps.relayUrls });
+    await this.openPorts();
+    this.bridge = this.clientBridge();
     let channel;
-    try { channel = await this.bridge.start({ timeoutMs: 25000 }); } catch (e) { await this.bridge.close(); throw e; }
-    this.makeAgent(() => ({ room: this.room, peerPort: this.bridge.tunnelPort }));
-    this.agent.on('disconnected', () => this.reconnect());
+    try { channel = await this.bridge.start({ timeoutMs: 25000 }); } catch (e) { await this.bridge.close(); this.closePorts(); throw e; }
+    this.makeAgent();
     const welcome = new Promise((res, rej) => {
       this.agent.once('welcome', res);
       this.once('ending', (why) => rej(new Error(why)));
@@ -104,19 +129,85 @@ export class Session extends EventEmitter {
     if (this.over || this.stage !== 'odada') return;
     this.stage = 'koptu';
     this.emit('state');
-    const end = Date.now() + this.retryMs;
+    const began = Date.now(), v = this.agent.vault, turn = v ? v.order.indexOf(this.agent.self?.id) : -1;
+    // Odayı sürdürebilecek biri varsa o devralana kadar beklemeye değer.
+    const end = began + this.retryMs * (v || this.agent.room?.heirs?.length ? 5 / 3 : 1);
+    const mine = turn < 0 ? Infinity : v.now ? began : began + this.heirMs + turn * this.heirStepMs;
     while (!this.over && Date.now() < end) {
+      if (Date.now() >= mine && await this.takeOver(v)) return;
+      if (this.over) return;
       try {
-        const channel = await this.bridge.connect({ timeoutMs: Math.min(15000, end - Date.now()) });
+        const wait = Math.min(15000, end - Date.now(), Date.now() < mine ? Math.max(500, mine - Date.now()) : 8000);
+        const channel = await (this.fresh ? this.bridge.start({ timeoutMs: wait }) : this.bridge.connect({ timeoutMs: wait }));
+        this.fresh = false;
         if (this.over) return;
         this.stage = 'odada';
         this.agent.attach(channel);
         this.bridge.run();
         this.emit('state');
         return;
-      } catch { await new Promise((r) => setTimeout(r, 1000)); }
+      } catch { await new Promise((r) => setTimeout(r, Math.min(1000, this.retryMs / 5))); }
     }
     if (!this.over) await this.finish('BAGLANTI_YOK');
+  }
+
+  // ---- odanın el değiştirmesi ----
+  /** Sıra bizde: oda sahibinden kalan bilgilerle odayı burada sürdürür. */
+  async takeOver(v) {
+    const client = this.bridge, { data } = v;
+    let host = null;
+    try {
+      host = new RoomHost({ subnetByte: this.room.subnetByte, ...this.deps.hostOptions, restore: data, self: this.agent.self.id });
+      await this.openHost(host);
+    } catch (e) { host?.close({ silent: true }); this.emit('log', `oda devralınamadı: ${e.message}`); return false; }
+    if (this.over) { host.close({ silent: true }); await this.bridge.close(); return true; }
+    this.agent.vault = null;
+    await client.close();
+    await this.joinOwn();
+    this.emit('log', 'oda devralındı');
+    this.emit('inherited');
+    if (!v.now) this.claim(data.members.find((m) => m.id === data.owner)?.peer);
+    return true;
+  }
+  /** Eski oda sahibinin interneti sonradan gelebilir: aynı kodla iki oda olmasın diye odanın artık burada olduğu ona söylenir. */
+  claim(peer) {
+    if (!peer || !this.deps.tell || !this.deps.peerId) return;
+    const say = () => {
+      const { mcs } = this.host ?? {};
+      if (!this.host || [...this.host.members.values()].some((m) => m.peer === peer && m.online)) return;
+      this.deps.tell(peer, { t: 'odaBende', kanit: joinProof(this.room.authKey, this.deps.peerId, 'devir'), sunucu: mcs ? { oturum: mcs.oturum, sira: mcs.sira + (mcs.devir ? 1 : 0) } : null }).catch(() => {});
+    };
+    this.claimTimer = setInterval(say, this.deps.claimMs ?? 12000);
+    this.claimTimer.unref?.();
+    say();
+  }
+  /** Odadaki birinden, oda bağlantısı dışından gelen haber. peer kimliğini iroh doğrulamıştır. */
+  async peerMessage(peer, m) {
+    if (!['odaBende', 'odaHala'].includes(m?.t) || !this.host || this.over || this.asking || !this.former.has(peer) || !verifyProof(this.room.authKey, peer, 'devir', m.kanit)) return;
+    if (m.t === 'odaHala') return this.demote();
+    this.asking = true;
+    // Üyeler hâlâ bizdeyse oda bizdedir; devralan geri çekilir.
+    const alive = await this.host.alive(peer).finally(() => { this.asking = false; });
+    if (this.over || !this.host) return;
+    if (alive) { await this.deps.tell?.(peer, { t: 'odaHala', kanit: joinProof(this.room.authKey, this.deps.peerId, 'devir') }).catch(() => {}); return; }
+    this.emit('moved', m.sunucu ?? null);
+    await this.demote();
+  }
+  /** Oda artık başkasında: buradaki kapanır, aynı odaya üye olarak dönülür. */
+  async demote() {
+    const { host, bridge } = this;
+    this.host = null;
+    this.owner = false;
+    clearInterval(this.claimTimer);
+    host.close({ silent: true });
+    const { channel } = this.agent;
+    this.agent.channel = null;
+    channel?.close('oda taşındı');
+    await bridge.close();
+    if (this.over) return;
+    this.bridge = this.clientBridge();
+    this.fresh = true;
+    await this.reconnect();
   }
 
   /** Yönetici izni verilmezse basit moda geçer; oyuncu dışarıda kalmaz. */
@@ -133,9 +224,10 @@ export class Session extends EventEmitter {
     await this.agent.setReady(value);
   }
 
-  /** Kullanıcı kendi isteğiyle ayrılıyor. */
-  leave() {
-    this.agent?.send({ t: 'ayril' });
+  /** Kullanıcı kendi isteğiyle ayrılıyor. Oda sahibiyse oda sıradaki kişide sürer; close: oda herkes için kapanır. */
+  async leave({ close = false } = {}) {
+    if (this.host && !close && !this.over) this.handed = await this.host.handOff().catch(() => null);
+    if (!this.host) this.agent?.send({ t: 'ayril' });
     return this.finish('AYRILDIN', { silent: true });
   }
 
@@ -143,11 +235,13 @@ export class Session extends EventEmitter {
   finish(why, { silent = false } = {}) {
     if (this.over) return this.over;
     this.stage = 'kapaniyor';
+    clearInterval(this.claimTimer);
     this.over = (async () => {
       this.emit('state');
-      this.host?.close();
-      if (this.agent) await this.agent.shutdown();
-      await this.bridge?.close();
+      this.host?.close({ silent: Boolean(this.handed) });
+      if (this.handed) { await this.bridge?.close(); if (this.agent) await this.agent.shutdown(); } // devralan beklemesin
+      else { if (this.agent) await this.agent.shutdown(); await this.bridge?.close(); }
+      this.closePorts();
       this.stage = 'bitti';
       if (!silent) this.emit('ended', why);
     })();

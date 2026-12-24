@@ -70,6 +70,39 @@ export class ServerManager extends EventEmitter {
     }
   }
 
+  /**
+   * Tarifsiz sunucu: hazırlığı ve kapandıktan sonrasını çağıran yapar. prepare({ signal, step }) -> { args, cwd }; finish(tamAçıldıMı)
+   * Program uygulamanın kendi bekçisidir ve ayrı iş grubunda çalışır; Nearlan birden kapansa da sunucu dünyayı kaydedebilir.
+   */
+  async run({ name, ready, readyWait, stop, stopWait, prepare, finish }) {
+    if (!['kapali', 'hata'].includes(this.status)) throw new Error('SUNUCU_ACIK');
+    this.log = [];
+    this.recipe = { id: null, ad: name, kayitlar: [], portlar: [], hazir: { metin: ready, bekle: readyWait }, durdur: { komut: stop, bekle: stopWait }, calistir: { dahili: true }, ayrik: true };
+    this.finish = finish;
+    this.abort = new AbortController();
+    const { signal } = this.abort;
+    try {
+      this.set('hazirlaniyor', 'Dosyalar hazırlanıyor', 0);
+      const { args, cwd } = await prepare({ signal, step: (text, pct) => { if (!signal.aborted) this.set('hazirlaniyor', text, pct); } });
+      if (signal.aborted) throw new Error('IPTAL');
+      this.set('basliyor', 'Sunucu açılıyor, ilk açılış birkaç dakika sürebilir');
+      await this.launch(this.runtime, args, cwd, this.recipe);
+    } catch (e) {
+      await this.kill();
+      await this.settle(false);
+      const err = signal.aborted ? new Error('IPTAL') : e;
+      if (signal.aborted) this.set('kapali', 'Açma işlemi iptal edildi.');
+      else { this.addLog(`— açılamadı: ${e.message} —`); this.set('hata', humanError(e, this.friendly)); }
+      throw err;
+    }
+  }
+  /** Kapanan sunucunun dünyası yerine konmadan durum "kapalı" olmaz. */
+  async settle(ok) {
+    const { finish } = this;
+    this.finish = null;
+    await finish?.(ok).catch((e) => this.addLog(`— dünya yerine konamadı: ${e.message} —`));
+  }
+
   /** İndirir, doğrular, açar. Aynı sürüm kuruluysa bir şey yapmaz; kayıtlara dokunmaz. */
   async install(recipe, ver, dir, signal) {
     await fs.mkdir(dir, { recursive: true });
@@ -125,7 +158,7 @@ export class ServerManager extends EventEmitter {
       const sys = process.env.SystemRoot;
       // Kabuk kullanılmaz; sunucuya kullanıcının ortam değişkenleri verilmez.
       const child = spawn(program, args, {
-        cwd, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+        cwd, shell: false, windowsHide: true, detached: Boolean(recipe.ayrik), stdio: ['pipe', 'pipe', 'pipe'],
         env: { SystemRoot: sys, PATH: `${sys}\\System32;${sys}`, TEMP: process.env.TEMP, TMP: process.env.TEMP, USERPROFILE: process.env.USERPROFILE, APPDATA: process.env.APPDATA, LOCALAPPDATA: process.env.LOCALAPPDATA, ...(recipe.calistir.dahili ? { ELECTRON_RUN_AS_NODE: '1' } : {}) },
       });
       this.child = child;
@@ -161,7 +194,10 @@ export class ServerManager extends EventEmitter {
         if (!settled) return settle(this.abort.signal.aborted ? new Error('IPTAL') : Object.assign(new Error('ERKEN_KAPANDI'), { code }));
         if (this.status === 'calisiyor') {
           this.addLog(`— sunucu beklenmedik şekilde kapandı (kod ${code}) —`);
-          this.set('hata', 'Sunucu beklenmedik şekilde kapandı. Ayrıntı günlükte.');
+          const say = () => this.set('hata', 'Sunucu beklenmedik şekilde kapandı. Ayrıntı günlükte.');
+          if (!this.finish) return say();
+          this.set('duruyor', 'Sunucu kapandı, dünya kaydediliyor');
+          this.settle(true).then(say);
         }
       });
     });
@@ -179,7 +215,12 @@ export class ServerManager extends EventEmitter {
       await this.kill();
       return;
     }
+    if (this.status === 'duruyor') return this.stopping;
     if (this.status !== 'calisiyor') return;
+    this.stopping = this.stopRunning();
+    return this.stopping;
+  }
+  async stopRunning() {
     const { recipe } = this;
     this.set('duruyor', 'Dünya kaydediliyor ve sunucu kapanıyor');
     const { exited } = this;
@@ -188,6 +229,7 @@ export class ServerManager extends EventEmitter {
     const clean = await Promise.race([exited.then(() => true), sleep(recipe.durdur.bekle * 1000).then(() => false)]);
     if (!clean) { this.addLog('— zamanında kapanmadı, zorla kapatıldı —'); await this.kill(); }
     if (await this.hasSaves(recipe)) await this.backup(recipe, 'kapanis').catch((e) => this.addLog(`— yedek alınamadı: ${e.message} —`));
+    await this.settle(true);
     this.addLog('— sunucu kapandı —');
     this.set('kapali');
   }
@@ -252,7 +294,7 @@ export class ServerManager extends EventEmitter {
   }
 }
 
-export function humanError(e) {
+export function humanError(e, more = {}) {
   if (e.name === 'RecipeError') return `Tarifte sorun var: ${e.message}`;
   const m = {
     HASH_UYUSMADI: 'İndirilen dosya beklenenle aynı değil, güvenlik için silindi. Tarif eski olabilir.',
@@ -267,5 +309,5 @@ export function humanError(e) {
   };
   if (e.message?.startsWith('INDIRME_YANIT')) return 'Sunucu dosyaları indirme adresinde bulunamadı.';
   if (e.message?.startsWith('ZIP_')) return 'İndirilen arşiv açılamadı ya da güvenli değil.';
-  return m[e.message] ?? m[e.code] ?? 'Sunucu açılamadı. Ayrıntı günlükte.';
+  return m[e.message] ?? m[e.code] ?? more[e.message] ?? 'Sunucu açılamadı. Ayrıntı günlükte.';
 }

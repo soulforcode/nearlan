@@ -4,15 +4,14 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { downloadVerified, unzip } from './download.js';
+import { downloadVerified } from './download.js';
+import { findJava, getJava } from './java.js';
 import { isLoaderVersion, isMcVersion } from './mod-list.js';
 
 const FORGE = 'https://maven.minecraftforge.net/net/minecraftforge/forge/';
 const NEO = 'https://maven.neoforged.net/releases/net/neoforged/neoforge/';
 const FORGE_LIST = 'https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json';
 const NEO_LIST = 'https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge';
-const JAVA_API = 'https://api.adoptium.net/v3/assets/latest/25/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse';
-const JAVA_FROM = 'https://github.com/adoptium/temurin25-binaries/releases/download/';
 const MAX_INSTALLER = 100 * 1024 * 1024;
 const LIMIT_MS = 10 * 60 * 1000;
 
@@ -49,33 +48,22 @@ export async function loaderVersions(type, fetcher) {
   return out;
 }
 
+export { findJava };
+/** Resmî kurulum programının adresi. */
+export const installerUrl = (type, mc, loader) => { const full = type === 'forge' ? `${mc}-${loader}` : loader; return `${type === 'forge' ? FORGE : NEO}${full}/${type}-${full}-installer.jar`; };
 export const versionId = (type, mc, v) => (type === 'forge' ? `${mc}-forge-${v}` : type === 'neoforge' ? `neoforge-${v}` : `fabric-loader-${v}-${mc}`);
 
-async function fetchText(url) {
+export async function fetchText(url) {
   let res;
   try { res = await fetch(url, { headers: { 'User-Agent': 'Nearlan' }, signal: AbortSignal.timeout(20000) }); } catch (e) { throw new Error('MOD_BAGLANTI', { cause: e }); }
   if (!res.ok) throw new Error(res.status === 404 ? 'YUKLEYICI_YOK' : 'MOD_BAGLANTI');
   return res.text();
 }
 
-/** Bilgisayardaki Minecraft Launcher'ın kendi Java'sı (yeterince yeniyse). */
-export async function findJava(roots, need) {
-  let best = null;
-  for (const root of roots) {
-    for (const name of await fs.readdir(root).catch(() => [])) {
-      for (const home of [path.join(root, name, 'windows-x64', name), path.join(root, name)]) {
-        const major = Number((await fs.readFile(path.join(home, 'release'), 'utf8').catch(() => '')).match(/^JAVA_VERSION="(\d+)/m)?.[1] ?? 0);
-        if (major >= need && major > (best?.major ?? 0) && await exists(path.join(home, 'bin', 'java.exe'))) best = { major, exe: path.join(home, 'bin', 'java.exe') };
-      }
-    }
-  }
-  return best?.exe ?? null;
-}
-
 /** Programı kabuk olmadan, düşük öncelikle ve ekransız çalıştırır. Yollar görelidir: Türkçe kullanıcı adları sorun çıkarmaz. */
-function runInstaller(java, cwd, signal) {
+export function runInstaller(java, cwd, signal, args = ['--installClient', 'mc']) {
   return new Promise((resolve, reject) => {
-    const p = spawn(java, ['-Djava.awt.headless=true', '-Djava.io.tmpdir=tmp', '-Duser.home=.', '-jar', 'kur.jar', '--installClient', 'mc'], { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], signal });
+    const p = spawn(java, ['-Djava.awt.headless=true', '-Djava.io.tmpdir=tmp', '-Duser.home=.', '-jar', 'kur.jar', ...args], { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], signal });
     let tail = '';
     const keep = (d) => { tail = (tail + d).slice(-1500); };
     p.stdout.on('data', keep);
@@ -113,24 +101,8 @@ export class LoaderInstaller {
     const lib = type === 'forge' ? path.join('minecraftforge', 'forge', `${mc}-${loader}`) : path.join('neoforged', 'neoforge', loader);
     return await exists(path.join(dir, 'versions', id, `${id}.json`)) && (await fs.readdir(path.join(dir, 'libraries', 'net', lib)).catch(() => [])).length > 0;
   }
-  async java(mc, dir, step, signal) {
-    const own = path.join(this.dataDir, 'java');
-    const found = await findJava([...this.javaRoots, path.join(dir, 'runtime'), own], compareVersions(mc, '26') >= 0 ? 25 : 21);
-    if (found) return found;
-    const pkg = (await this.fetcher(JAVA_API))?.[0]?.binary?.package;
-    if (!pkg || !String(pkg.link).startsWith(JAVA_FROM) || !/^[0-9a-f]{64}$/.test(pkg.checksum) || !(pkg.size > 0 && pkg.size < 2 * MAX_INSTALLER)) throw new Error('JAVA_YOK');
-    const zip = path.join(this.work, 'java.zip'), out = path.join(this.work, 'java');
-    await this.download({ url: pkg.link, sha256: pkg.checksum, boyut: pkg.size, dest: zip, signal, onProgress: (p) => step('Kurulum için Java indiriliyor', p * 100) });
-    await unzip(zip, out, { select: (n) => n.split('/').slice(1).join('/') || null, maxTotal: 1024 ** 3 });
-    await fs.mkdir(own, { recursive: true });
-    await fs.rm(path.join(own, 'temurin-25'), { recursive: true, force: true });
-    // Antivirüs yeni açılan dosyaları kısa süre tutabilir.
-    for (let i = 0; ; i++) {
-      try { await fs.rename(out, path.join(own, 'temurin-25')); break; } catch (e) { if (i === 9) throw new Error('JAVA_YOK', { cause: e }); await new Promise((r) => setTimeout(r, 500)); }
-    }
-    const exe = await findJava([own], 25);
-    if (!exe) throw new Error('JAVA_YOK');
-    return exe;
+  java(mc, dir, step, signal) {
+    return getJava({ roots: [...this.javaRoots, path.join(dir, 'runtime')], own: path.join(this.dataDir, 'java'), work: this.work, need: compareVersions(mc, '26') >= 0 ? 25 : 21, fetcher: this.fetcher, download: this.download, step, signal });
   }
 
   /** Yükleyiciyi Minecraft klasörüne ekler ve sürüm adını verir. */
@@ -147,8 +119,7 @@ export class LoaderInstaller {
       await fs.mkdir(target);
       await fs.writeFile(path.join(target, 'launcher_profiles.json'), '{"profiles":{},"settings":{},"version":3}'); // program bu dosyayı arar
       step(`${name} indiriliyor`, 0);
-      const full = type === 'forge' ? `${mc}-${loader}` : loader;
-      const url = `${type === 'forge' ? FORGE : NEO}${full}/${type}-${full}-installer.jar`;
+      const url = installerUrl(type, mc, loader);
       const sha256 = (await this.text(`${url}.sha256`)).trim().toLowerCase();
       if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error('YUKLEYICI_YOK');
       await this.download({ url, sha256, boyut: MAX_INSTALLER, dest: path.join(this.work, 'kur.jar'), signal });

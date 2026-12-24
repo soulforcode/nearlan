@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import net from 'node:net';
 import os from 'node:os';
 import { MeasureServices, blast, pingInternet, pingTarget } from './measure.js';
-import { PROTOCOL, cleanText } from './room-host.js';
+import { LEVEL, PROTOCOL, cleanText } from './room-host.js';
 import { fillTemplate, recipePorts, resolveOptions } from './recipes.js';
 import { OWN_ID, OWN_SHA, cleanOwn, isListening, ownRecipe } from './own-server.js';
 import { createScanner, isServer, stableUdp } from './game-scan.js';
@@ -57,7 +57,7 @@ export class Agent extends EventEmitter {
       this.handle(m).catch((e) => this.emit('log', `${m.t}: ${e.message}`));
     });
     channel.on('close', (reason) => { if (this.channel === channel) { this.channel = null; this.emit('disconnected', reason); } });
-    channel.send({ t: 'merhaba', surum: PROTOCOL, ad: this.name, ozellikler: machineSpecs(), jeton: this.self?.token, kimlik: this.peerId ?? undefined });
+    channel.send({ t: 'merhaba', surum: PROTOCOL, ad: this.name, ozellikler: machineSpecs(), seviye: LEVEL, jeton: this.self?.token, kimlik: this.peerId ?? undefined });
   }
   send(m) { this.channel?.send(m); }
 
@@ -98,6 +98,9 @@ export class Agent extends EventEmitter {
         return this.emit('state');
       case 'sunucu.dur': return this.stopServer();
       case 'olc.kapat': return this.closeMeasure();
+      case 'kasa':
+        if (Array.isArray(m.veri?.members) && Array.isArray(m.sira)) this.vault = { data: m.veri, order: m.sira };
+        return;
       case 'sor': {
         try { this.send({ t: 'yanit', no: m.no, veri: (await this.answer(m)) ?? null }); } catch (e) { this.send({ t: 'yanit', no: m.no, hata: e.message }); }
         return;
@@ -196,6 +199,13 @@ export class Agent extends EventEmitter {
   }
   async answer(m) {
     if (m.is === 'olc.internet') return this.internet();
+    if (m.is === 'yokla') return true;
+    if (m.is === 'mcs.ulas') return this.connectTcp ? (await answers(this.connectTcp)) || answers(this.connectTcp) : false;
+    if (m.is === 'oda.devral') {
+      if (!Array.isArray(m.veri?.members)) return false;
+      this.vault = { data: m.veri, order: [this.self.id], now: true };
+      return true;
+    }
     if (m.is !== 'olc.ac' && !this.measure) throw new Error('OLCUM_KAPALI');
     switch (m.is) {
       case 'olc.ac': {
@@ -292,6 +302,20 @@ export class Agent extends EventEmitter {
     this.missing = 0;
     this.serverStatus({ status: 'calisiyor' });
   }
+  /** Nearlan'ın çalıştırdığı Minecraft sunucusu: diğerleri için oyunun kendi sunucusu gibidir, yalnız tek port açılır. run({ bindIp, port }) sunucuyu açar. */
+  async startManaged(pickPort, run) {
+    if (!this.isHost) throw new Error('SEN_SECILMEDIN');
+    if (this.own || !['kapali', 'hata'].includes(this.servers.status)) throw new Error('SUNUCU_ACIK');
+    if (this.room.game?.id !== OWN_ID) throw new Error('OYUN_FARKLI');
+    await this.startNetwork();
+    const { bindIp } = this.network, port = await pickPort(bindIp);
+    this.managed = cleanOwn({ ad: 'Minecraft', program: 'javaw.exe', tcp: [port], udp: [] });
+    this.serverPorts = { tcp: [port], udp: [] };
+    try {
+      await this.applyPorts();
+      await run({ bindIp, port, announce: this.network.tun, allow: (exe) => this.network.allowFile?.(exe) });
+    } catch (e) { this.managed = null; this.serverPorts = { tcp: [], udp: [] }; this.applyPorts().catch(() => {}); throw e; }
+  }
   stopServer() {
     if (!this.own) return this.servers.stop();
     this.own = null;
@@ -378,7 +402,8 @@ export class Agent extends EventEmitter {
 
   serverStatus(s) {
     this.lastServer = s;
-    this.send({ t: 'sunucu', durum: s.status, mesaj: s.message ?? undefined, ilerleme: s.progress ?? undefined, kendi: this.own ?? undefined });
+    this.send({ t: 'sunucu', durum: s.status, mesaj: s.message ?? undefined, ilerleme: s.progress ?? undefined, kendi: this.own ?? this.managed ?? undefined, devret: this.passing || undefined });
+    if (['kapali', 'hata'].includes(s.status)) this.managed = null;
     if (['kapali', 'hata'].includes(s.status) && (this.serverPorts.tcp.length || this.serverPorts.udp.length)) {
       this.serverPorts = { tcp: [], udp: [] };
       if (this.netState === 'hazir') this.applyPorts().catch(() => {});
@@ -457,7 +482,7 @@ export class Agent extends EventEmitter {
   /** "Neden bağlanamıyorum?" için bu bilgisayardan görünenler. */
   async inspect() {
     const R = this.room, { server } = R, host = R.members.find((m) => m.id === (server.memberId ?? R.hostMemberId)), me = R.members.find((m) => m.id === this.self.id);
-    const open = server.status === 'calisiyor', own = this.isHost ? this.own : null, tcp = open && !this.isHost && this.netState === 'hazir' ? this.connectTcp : null;
+    const open = server.status === 'calisiyor', own = this.isHost ? this.own ?? this.managed : null, tcp = open && !this.isHost && this.netState === 'hazir' ? this.connectTcp : null;
     return {
       net: this.netState, netError: this.netError ?? null, isHost: this.isHost, hostName: host?.name ?? null, hostNet: host?.net ?? null, status: server.status,
       listening: own?.tcp.length ? await isListening([this.network.bindIp, '127.0.0.1'], own.tcp[0]) : null,
@@ -479,6 +504,18 @@ export class Agent extends EventEmitter {
     this.netState = 'kapali';
     await this.network.stop().catch(() => {});
   }
+}
+
+/** Minecraft sunucusu gerçekten yanıt veriyor mu? Sunucu listesindeki durum sorusu gönderilir; açık görünen yerel yönlendirme yetmez. */
+export function answers({ host, port }, ms = 3500) {
+  const name = Buffer.from(host), hello = Buffer.concat([Buffer.from([0, 0, name.length]), name, Buffer.from([port >> 8, port & 255, 1])]);
+  return new Promise((res) => {
+    const s = net.connect({ host, port }), done = (v) => { clearTimeout(t); s.destroy(); res(v); }, t = setTimeout(() => done(false), ms);
+    s.on('error', () => done(false));
+    s.on('close', () => done(false));
+    s.on('data', () => done(true));
+    s.on('connect', () => s.write(Buffer.concat([Buffer.from([hello.length]), hello, Buffer.from([1, 0])])));
+  });
 }
 
 export { cleanText };

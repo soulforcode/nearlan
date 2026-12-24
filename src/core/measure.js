@@ -111,7 +111,7 @@ export async function blast(targets, { ms = 3000, capMbps = 100, maxBytes = Infi
           continue;
         }
         total += chunk.length;
-        if (!s.write(chunk)) await new Promise((r) => { s.once('drain', r); s.once('close', r); });
+        if (!s.write(chunk)) await new Promise((r) => { const go = () => { s.off('drain', go); s.off('close', go); r(); }; s.on('drain', go); s.on('close', go); });
         else await new Promise(setImmediate);
       }
       stop();

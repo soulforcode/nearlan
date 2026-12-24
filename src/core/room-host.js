@@ -1,6 +1,6 @@
 // Odanın tek doğru kaynağı: yalnızca oda sahibinin uygulamasında çalışır.
 import { EventEmitter } from 'node:events';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { memberIp } from './code.js';
 import { rank } from './ranking.js';
 import { newBlastId, toMbps } from './measure.js';
@@ -10,11 +10,13 @@ import { cleanLooks, looksKey } from './looks.js';
 import { ICONS } from '../ui/themes.js';
 import { cleanSample } from './live.js';
 import { cleanWorld, continues, isRev } from './world-info.js';
+import { cleanMcs, heirs, nextHost } from './mc-room.js';
 
 export const PROTOCOL = 2;
 export const MAX_MEMBERS = 10;
-/** Bu uygulamanın odada anladığı ek özellikler (5: sohbet, dosya, dünya, canlı ölçüm; 6: shader ve doku paketi, oda simgesi, mod paketi). Eski sürümlerde yoktur. */
-export const LEVEL = 6;
+/** Bu uygulamanın odada anladığı ek özellikler (5: sohbet, dosya, dünya, canlı ölçüm; 6: shader ve doku paketi, oda simgesi, mod paketi; 7: sunucunun ve odanın devri). Eski sürümlerde yoktur. */
+export const LEVEL = 7;
+const hash = (s) => createHash('sha256').update(s).digest('hex');
 export const KINDS = ['minecraft', 'diger'];
 const CHAT_KEEP = 200, CHAT_LENGTH = 500, MAX_FILE = 4 * 1024 ** 3;
 
@@ -36,7 +38,7 @@ const SERVER_STATES = ['kapali', 'hazirlaniyor', 'basliyor', 'calisiyor', 'duruy
 const NET_STATES = ['kapali', 'kuruluyor', 'hazir', 'hata'];
 
 export class RoomHost extends EventEmitter {
-  constructor({ subnetByte, graceMs = 90000, measure = {}, kind = 'minecraft', icon = null, liveMs = 4000 }) {
+  constructor({ subnetByte, graceMs = 90000, measure = {}, kind = 'minecraft', icon = null, liveMs = 4000, takeoverMs = 30000, vaultMs = 2000, restore = null, self = null }) {
     super();
     this.subnetByte = subnetByte;
     this.graceMs = graceMs;
@@ -58,7 +60,109 @@ export class RoomHost extends EventEmitter {
     this.chat = [];
     this.chatNo = 0;
     this.closed = false;
+    this.mcs = null; // Nearlan'ın çalıştırdığı Minecraft sunucusu ve yedekleri
+    Object.assign(this, { takeoverMs, vaultMs });
     this.liveTimer = setInterval(() => this.sendLive(), liveMs);
+    if (restore) this.restore(restore, self);
+  }
+
+  // ---- odanın devri ----
+  /** Odayı sürdürebilmek için gerekenler. Üyelerin jetonları değil özetleri taşınır. */
+  vault() {
+    const { phase, ranking, note, game, hostMemberId, server, mods, kind, looks, icon, world, chatNo, mcs } = this;
+    const v = { members: [...this.members.values()].map((m) => ({ id: m.id, ozet: m.hash ?? hash(m.token), ip: m.ip, name: m.name, peer: m.peer, level: m.level, standby: m.standby, snap: m.snap, specs: m.specs, worldRev: m.worldRev, modKey: m.modKey, looksKey: m.looksKey })),
+      owner: [...this.members.values()].find((m) => m.owner)?.id ?? null, phase: phase === 'olcum' ? 'lobi' : phase, ranking, note, game, hostMemberId, server, mods, kind, looks, icon, world, chatNo, mcs, chat: this.chat.slice(-50) };
+    if (Buffer.byteLength(JSON.stringify(v)) > 200 * 1024) v.chat = []; // tek mesaja sığmayan kasa alıcının bağlantısını düşürürdü (bridge.js MAX_LINE)
+    return v;
+  }
+  restore(v, self) {
+    for (const k of ['phase', 'ranking', 'game', 'hostMemberId', 'server', 'mods', 'kind', 'looks', 'icon', 'world', 'chat', 'chatNo', 'mcs']) if (v[k] !== undefined) this[k] = v[k];
+    this.rankingStale = Boolean(this.ranking);
+    for (const x of v.members) {
+      const m = { id: x.id, token: null, hash: x.ozet, ip: x.ip, name: x.name, owner: x.id === self, ready: false, online: false, net: 'kapali', mode: null, netError: null, waiting: new Map(), peer: x.peer, level: x.level, standby: x.standby, snap: x.snap, specs: x.specs, worldRev: x.worldRev, modKey: x.modKey, looksKey: x.looksKey };
+      this.members.set(m.id, m);
+      if (x.id !== self) m.timer = setTimeout(() => this.remove(m, `${m.name} geri dönmedi, odadan çıkarıldı.`), this.graceMs);
+    }
+    const host = this.members.get(this.server.memberId);
+    if (host && this.serverBusy()) { this.server = { ...this.server, status: 'koptu', message: null }; this.watchHost(host, this.takeoverMs / 4); } // bekleme süresinin çoğu oda devrinde geçti
+    this.say(`Oda artık ${this.members.get(self)?.name ?? ''} adlı kişide sürüyor.`);
+  }
+  /** Üyelerden en az biri gerçekten bize bağlı mı? except: sorulmayacak kişi. */
+  async alive(except) {
+    const list = this.online().filter((m) => !m.owner && m.peer !== except);
+    return (await Promise.all(list.map((m) => this.ask(m, 'yokla', {}, 4000).then(() => true, (e) => !['ZAMAN_ASIMI', 'KOPTU'].includes(e.message))))).includes(true);
+  }
+  sendVault() {
+    if (this.vaultTimer || this.closed) return;
+    this.vaultTimer = setTimeout(() => {
+      this.vaultTimer = null;
+      const sira = heirs([...this.members.values()], this.ranking);
+      if (this.closed || !sira.length) return;
+      const veri = this.vault();
+      for (const id of sira) this.members.get(id)?.channel?.send({ t: 'kasa', veri, sira });
+    }, this.vaultMs);
+    this.vaultTimer.unref?.();
+  }
+  /** Oda sahibi kendi isteğiyle ayrılıyor: oda sıradaki kişide sürer. Dönüş: devralan kişi ya da null. */
+  async handOff(timeout = 6000) {
+    const me = [...this.members.values()].find((m) => m.owner);
+    for (const id of heirs([...this.members.values()], this.ranking)) {
+      const m = this.members.get(id), veri = this.vault();
+      veri.members = veri.members.filter((x) => x.id !== me?.id);
+      if (veri.mcs?.hostId === me?.id && !veri.mcs.devir) veri.mcs = null;
+      if (veri.hostMemberId === me?.id) { veri.hostMemberId = null; veri.server = { status: 'kapali', memberId: null, message: null, progress: null, game: null }; }
+      if (await this.ask(m, 'oda.devral', { veri }, timeout).catch(() => false) === true) return m;
+    }
+    return null;
+  }
+
+  // ---- Minecraft sunucusunun devri ----
+  view() { return { members: this.memberViews(), ranking: this.ranking, mcs: this.mcs }; }
+  /** Sunucuyu çalıştıranın bağlantısı koptu: dönmezse ve oyuna gerçekten ulaşılamıyorsa sıradaki kişi sürdürür. */
+  watchHost(m, wait = this.takeoverMs, tries = 0) {
+    clearTimeout(this.hostTimer);
+    if (!this.mcs) return;
+    this.hostTimer = setTimeout(async () => {
+      if (this.closed || m.online || !this.mcs || this.mcs.hostId !== m.id || this.mcs.devir) return;
+      // Yalnız odayla bağlantısı kopmuş olabilir; oyundakiler hâlâ oynuyorsa sunucuya dokunulmaz.
+      const seen = await Promise.all(this.online().filter((x) => x.net === 'hazir').map((x) => this.ask(x, 'mcs.ulas', {}, 9000).catch(() => false)));
+      if (this.closed || m.online || !this.mcs || this.mcs.hostId !== m.id) return;
+      if (seen.includes(true) && tries < 10) return this.watchHost(m, this.takeoverMs, tries + 1);
+      // Yedeği olan kişi odaya henüz dönmemiş olabilir (oda da el değiştirdiyse herkes yeniden bağlanıyordur).
+      const hope = [...this.members.values()].some((x) => x !== m && x.standby && x.snap?.oturum === this.mcs.oturum);
+      if (!nextHost(this.view()) && hope && tries < 10) return this.watchHost(m, this.takeoverMs / 4, tries + 1);
+      if (!this.passOn(null)) { this.mcs = null; this.server = { status: 'kapali', memberId: null, message: `${m.name} geri dönmedi ve sunucuyu sürdürecek kimse yok. Dünyanın son hâli onun bilgisayarında.`, progress: null, game: null }; this.hostMemberId = null; }
+      this.changed();
+    }, wait);
+    this.hostTimer.unref?.();
+  }
+  /** Sıradaki kişiyi seçer. no: devredilecek yedek (null: elindeki son yedek). */
+  passOn(no, tried = []) {
+    const next = nextHost(this.view(), tried);
+    if (!next) return false;
+    const old = this.members.get(this.mcs.hostId)?.name ?? '';
+    this.mcs = { ...this.mcs, active: false, bitti: true, devir: { to: next.id, name: next.name, old, no: no ?? next.snapNo, tried: [...tried, next.id], at: Date.now(), ani: no === null } };
+    this.hostMemberId = next.id;
+    this.server = { status: 'kapali', memberId: null, message: null, progress: null, game: null };
+    this.say(`Minecraft sunucusunu artık ${next.name} açıyor.`);
+    return true;
+  }
+  setMcs(m, msg) {
+    if (this.kind !== 'minecraft' || m.id !== this.hostMemberId) return;
+    if (msg.paket === null) { if (this.mcs && !this.mcs.devir) { this.mcs = null; this.changed(); } return; }
+    const p = cleanMcs(msg.paket), cur = this.mcs;
+    if (!p) return;
+    if (msg.devret === true) {
+      // Sunucu kapandı, son hâli hazır; bulunamazsa eski sahibi dünyayı kendisi yerine koyar.
+      if (cur?.oturum !== p.oturum || cur.hostId !== m.id) return;
+      this.mcs = { ...p, hostId: m.id, active: false, bitti: true, devir: null };
+      if (!this.passOn(p.anlik.no)) this.mcs = null;
+      this.changed();
+      return;
+    }
+    this.mcs = { ...p, hostId: m.id, active: true, bitti: false, devir: null };
+    for (const x of this.members.values()) if (x.snap && x.snap.oturum !== p.oturum) x.snap = null;
+    this.changed();
   }
 
   // ---- üyeler ----
@@ -83,22 +187,25 @@ export class RoomHost extends EventEmitter {
   hello(channel, msg, { path, owner }) {
     const refuse = (neden) => { channel.send({ t: 'red', neden }); channel.close('red'); return null; };
     if (msg.surum !== PROTOCOL) return refuse('SURUM_FARKLI');
+    const peer = typeof msg.kimlik === 'string' && /^[0-9a-f]{64}$/.test(msg.kimlik) ? msg.kimlik : null;
     // Kısa süreli kopmadan dönen üye aynı yerini alır.
-    let m = typeof msg.jeton === 'string' ? [...this.members.values()].find((x) => x.token === msg.jeton) : null;
+    let m = typeof msg.jeton === 'string' ? [...this.members.values()].find((x) => x.token === msg.jeton || (x.hash && x.hash === hash(msg.jeton))) : null;
     if (m) {
       clearTimeout(m.timer);
+      m.token = msg.jeton;
       if (m.channel && m.channel !== channel) { const old = m.channel; m.channel = null; old.close('yeniden baglandi'); }
     } else {
       if (this.members.size >= MAX_MEMBERS) return refuse('ODA_DOLU');
       const id = randomUUID().slice(0, 8);
-      m = { id, token: randomBytes(24).toString('base64url'), ip: this.freeIp(), owner, ready: false, net: 'kapali', mode: null, netError: null, waiting: new Map() };
+      m = { id, peer, token: randomBytes(24).toString('base64url'), ip: this.freeIp(), owner, ready: false, net: 'kapali', mode: null, netError: null, waiting: new Map() };
       this.members.set(id, m);
       if (this.ranking) this.rankingStale = true;
       this.say(`${this.uniqueName(msg.ad, m)} odaya girdi.`);
     }
+    m.peer = peer;
     m.name = this.uniqueName(msg.ad, m);
     m.specs = cleanSpecs(msg.ozellikler);
-    m.peer = typeof msg.kimlik === 'string' && /^[0-9a-f]{64}$/.test(msg.kimlik) ? msg.kimlik : null;
+    m.level = num(msg.seviye, 0, 1000) ?? 0;
     m.live = null;
     m.channel = channel;
     m.path = path;
@@ -117,7 +224,8 @@ export class RoomHost extends EventEmitter {
 
   uniqueName(raw, self) {
     const base = cleanName(raw);
-    const taken = new Set([...this.members.values()].filter((x) => x !== self).map((x) => x.name));
+    // Uygulaması çöküp yeniden giren kişi, süresi dolmamış eski kaydı yüzünden "(2)" olmasın.
+    const taken = new Set([...this.members.values()].filter((x) => x !== self && !(self.peer && !x.online && x.peer === self.peer)).map((x) => x.name));
     let n = base;
     for (let i = 2; taken.has(n); i++) n = `${base} (${i})`;
     return n;
@@ -151,6 +259,7 @@ export class RoomHost extends EventEmitter {
         // Kendi sunucusunun portunu yalnızca sunucuyu açan kişi bildirir.
         const own = this.game?.id === OWN_ID && msg.durum === 'calisiyor' ? cleanOwn(msg.kendi) : null;
         const game = own ? { ...this.game, name: own.ad ?? this.game.name, options: own } : this.game;
+        if (msg.durum === 'kapali' && this.mcs?.hostId === m.id && this.mcs.active && !msg.devret) this.mcs = null;
         this.server = {
           status: msg.durum,
           memberId: msg.durum === 'kapali' ? null : m.id,
@@ -158,6 +267,28 @@ export class RoomHost extends EventEmitter {
           progress: num(msg.ilerleme, 0, 100),
           game: msg.durum === 'kapali' ? null : game,
         };
+        this.changed();
+        return;
+      }
+      case 'mcs': return this.setMcs(m, msg);
+      case 'mcsGonullu': {
+        if (m.standby === (msg.acik === true)) return;
+        m.standby = msg.acik === true;
+        this.changed();
+        return;
+      }
+      case 'mcsDurum': {
+        const no = num(msg.no, 0, 1e6), snap = isRev(msg.oturum) && no !== null ? { oturum: msg.oturum, no } : null;
+        if (JSON.stringify(m.snap ?? null) === JSON.stringify(snap)) return;
+        m.snap = snap;
+        if (this.mcs) this.changed();
+        return;
+      }
+      case 'mcsOlmadi': {
+        // Seçilen kişi açamadı; sıradaki denenir.
+        const d = this.mcs?.devir;
+        if (d?.to !== m.id) return;
+        if (!this.passOn(d.ani ? null : d.no, d.tried)) { this.mcs = null; this.hostMemberId = null; this.server = { status: 'kapali', memberId: null, message: 'Sunucu devredilemedi. Başka birini seçip yeniden başlatabilirsin.', progress: null, game: null }; }
         this.changed();
         return;
       }
@@ -252,8 +383,8 @@ export class RoomHost extends EventEmitter {
   setWorld(m, msg) {
     if (this.kind !== 'minecraft') return;
     const cur = this.world, holder = cur && this.members.get(cur.by);
-    // Dünyanın devamını herkes verebilir; başka bir dünyayla değiştirmek oda sahibine ya da paylaşan kişiye kalır.
-    const may = !cur || m.owner || cur.by === m.id || !holder?.online;
+    // Dünyanın devamını herkes verebilir; başka bir dünyayla değiştirmek oda sahibine, paylaşana ya da sunucuyu açmaya seçilen kişiye kalır.
+    const may = !cur || m.owner || cur.by === m.id || this.hostMemberId === m.id || !holder?.online;
     if (msg.paket === null) { if (cur && may) { this.world = null; this.changed(); } return; }
     const w = cleanWorld(msg.paket);
     if (!w || (cur && w.rev === cur.rev) || !(may || continues(w, cur))) return;
@@ -279,6 +410,7 @@ export class RoomHost extends EventEmitter {
     if (this.closed) return;
     if (this.server.memberId === m.id && ['basliyor', 'calisiyor', 'hazirlaniyor', 'duruyor'].includes(this.server.status)) {
       this.server = { ...this.server, status: 'koptu', message: `Sunucuyu açan kişinin (${m.name}) bağlantısı koptu. Geri dönmesi bekleniyor.` };
+      this.watchHost(m);
     }
     this.say(`${m.name} koptu, geri dönmesi bekleniyor.`);
     m.timer = setTimeout(() => this.remove(m, `${m.name} geri dönmedi, odadan çıkarıldı.`), this.graceMs);
@@ -292,6 +424,9 @@ export class RoomHost extends EventEmitter {
     const ch = m.channel;
     m.channel = null;
     ch?.close('ayrildi');
+    if (this.mcs?.hostId === m.id && !this.mcs.devir && !this.closed && this.passOn(null)) { /* sıradaki kişi sürdürüyor */ }
+    else if (this.mcs?.devir?.to === m.id) { const d = this.mcs.devir; if (this.closed || !this.passOn(d.ani ? null : d.no, d.tried)) this.mcs = null; }
+    else if (this.mcs?.hostId === m.id && !this.mcs.devir) this.mcs = null;
     if (this.hostMemberId === m.id) this.hostMemberId = null;
     if (this.server.memberId === m.id) {
       this.server = { status: 'kapali', memberId: null, message: `Sunucuyu açan kişi (${m.name}) odadan çıktı. Başka birini seçebilirsin.`, progress: null, game: null };
@@ -322,6 +457,7 @@ export class RoomHost extends EventEmitter {
   selectHost(id) {
     if (this.serverBusy()) throw new Error('SUNUCU_ACIK');
     if (id !== null && !this.members.has(id)) throw new Error('UYE_YOK');
+    this.mcs = null;
     this.hostMemberId = id;
     this.server = { status: 'kapali', memberId: null, message: null, progress: null, game: null };
     this.changed();
@@ -439,15 +575,19 @@ export class RoomHost extends EventEmitter {
 
   // ---- yayın ----
   say(text) { this.note = { text, at: Date.now() }; }
-  snapshot() {
-    return {
-      members: [...this.members.values()].map((m) => ({
+  memberViews() {
+    return [...this.members.values()].map((m) => ({
         id: m.id, name: m.name, ip: m.ip, owner: m.owner, online: m.online, ready: m.ready,
         net: m.net, mode: m.mode, netError: m.netError, path: m.owner ? null : m.path?.() ?? null,
         mods: this.mods ? m.modKey === this.mods.key : null,
         looks: this.looks ? m.looksKey === this.looks.key : null,
         peer: m.peer, world: this.world ? m.worldRev === this.world.rev : null,
-      })),
+        standby: Boolean(m.standby), snapNo: this.mcs && m.snap?.oturum === this.mcs.oturum ? m.snap.no : null,
+      }));
+  }
+  snapshot() {
+    return {
+      members: this.memberViews(), mcs: this.mcs, heirs: heirs([...this.members.values()], this.ranking),
       level: LEVEL, kind: this.kind, icon: this.icon, world: this.world, looks: this.looks,
       phase: this.phase, progress: this.progress, ranking: this.ranking, rankingStale: this.rankingStale,
       note: this.note, game: this.game, hostMemberId: this.hostMemberId, server: this.server, mods: this.mods, modLoaders: true, // Forge ve NeoForge listesi de paylaşılabilir
@@ -461,14 +601,19 @@ export class RoomHost extends EventEmitter {
       if (this.closed) return;
       const oda = this.snapshot();
       for (const m of this.members.values()) m.channel?.send({ t: 'durum', oda });
+      this.sendVault();
+      this.emit('changed');
     });
   }
-  close() {
+  /** silent: oda başkasında sürüyor, üyelere "kapandı" denmez. */
+  close({ silent = false } = {}) {
     if (this.closed) return;
     clearInterval(this.liveTimer);
+    clearTimeout(this.vaultTimer);
+    clearTimeout(this.hostTimer);
     for (const m of this.members.values()) {
       clearTimeout(m.timer);
-      m.channel?.send({ t: 'kapandi' });
+      if (!silent) m.channel?.send({ t: 'kapandi' });
       this.failWaiting(m);
     }
     this.closed = true;

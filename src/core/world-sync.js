@@ -6,9 +6,9 @@ const ACTIVE = ['hazirlaniyor', 'basliyor', 'calisiyor', 'duruyor', 'koptu'];
 
 export class WorldSync extends EventEmitter {
   /** getAgent(): odadaki taraf; fetchFrom(peer, R, dest, onProgress): paketi o kişiden indirir. */
-  constructor({ worlds, getAgent, fetchFrom, tickMs = 6000, retryMs = 45000, note = () => {} }) {
+  constructor({ worlds, getAgent, fetchFrom, tickMs = 6000, retryMs = 45000, note = () => {}, busyHere = () => false }) {
     super();
-    Object.assign(this, { worlds, getAgent, fetchFrom, retryMs, note });
+    Object.assign(this, { worlds, getAgent, fetchFrom, retryMs, note, busyHere });
     this.status = null;
     this.timer = setInterval(() => this.tick().catch((e) => note(`dünya: ${e.message}`)), tickMs);
   }
@@ -25,7 +25,8 @@ export class WorldSync extends EventEmitter {
     const a = this.getAgent(), room = this.room();
     if (!room) { this.sent = this.told = null; this.set(null); return; }
     const R = room.world, st = await this.worlds.status(R), L = this.worlds.entry(R.id);
-    const other = ACTIVE.includes(room.server.status) && room.server.memberId !== a.self?.id;
+    // Nearlan'ın çalıştırdığı sunucu açıkken dünyanın güncel hâli sunucudadır; saves içindeki kopya paylaşılmaz.
+    const other = this.busyHere() || ACTIVE.includes(room.server.status) && room.server.memberId !== a.self?.id;
     this.set({ rev: R.rev, ...st, other, error: this.error ?? null });
     const have = this.worlds.has(R) ? R.rev : null, told = `${a.self?.id}/${have}`;
     const me = room.members.find((m) => m.id === a.self?.id);

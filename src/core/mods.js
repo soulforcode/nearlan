@@ -16,6 +16,7 @@ const PROFILE_FILES = ['launcher_profiles.json', 'launcher_profiles_microsoft_st
 const PROFILE_KEY = 'nearlan';
 const MAX_JAR = 300 * 1024 * 1024, MAX_PACK = 500 * 1024 * 1024;
 const PARALLEL = 6;
+const OFF = '.kapali';
 
 const readJson = async (f) => JSON.parse(await fs.readFile(f, 'utf8'));
 export const exists = async (f) => Boolean(await fs.stat(f).catch(() => null));
@@ -254,6 +255,28 @@ export class ModManager extends EventEmitter {
       if (user) throw new Error(`Önce “${user.title}” modunu kaldır, o buna ihtiyaç duyuyor.`);
       await this.apply({ ...this.state, mods: prune(left) });
     });
+  }
+  /** Çöken modu, onsuz çalışmayanlarla birlikte listeden çıkarır. Dönüş: kişinin kendi seçtiklerinden kapananlar. */
+  turnOff(project) {
+    return this.run('Mod kapatılıyor', async () => {
+      const it = this.state.mods.find((m) => m.project === project);
+      if (!it) throw new Error('COKME_ESKI');
+      const gone = [it, ...dependants(this.state.mods, project)], ids = new Set(gone.map((m) => m.project));
+      await this.apply({ ...this.state, mods: prune(this.state.mods.filter((m) => !ids.has(m.project))) });
+      const own = gone.filter((m) => !m.auto);
+      return own.length ? own : [it];
+    });
+  }
+  /** Nearlan'ın yönetmediği mod dosyası: silinmez, adı değişir ve oyun onu yüklemez. */
+  disableFile(file) { return this.run('Mod kapatılıyor', () => this.swapName(file, file + OFF)); }
+  enableFile(file) { return this.run('Mod açılıyor', () => this.swapName(file + OFF, file)); }
+  async swapName(from, to) {
+    if (!safeJar(from.replace(OFF, '')) || !safeJar(to.replace(OFF, ''))) throw new Error('MOD_BOZUK');
+    if (!(await exists(path.join(this.modsDir, from))) || await exists(path.join(this.modsDir, to))) throw new Error('COKME_ESKI');
+    await fs.rename(path.join(this.modsDir, from), path.join(this.modsDir, to)).catch((e) => { throw ['EBUSY', 'EPERM', 'EACCES'].includes(e.code) ? new Error('MC_ACIK', { cause: e }) : e; });
+    // Paketin içinden gelen mod da kapatılabilir; listede kalırsa bir sonraki işte yanlış sayılır.
+    for (const k of ['installed', 'extra']) this.state[k] = this.state[k].filter((x) => x.file !== from);
+    await this.save();
   }
   /** Sürümü ya da yükleyiciyi değiştirir; ikisi de aynıysa modları günceller. Bulunamayan varsa önce sorar. */
   setVersion(mc, { type = this.state.type, force = false } = {}) {
@@ -535,4 +558,10 @@ export function prune(mods) {
   const visit = (p) => { if (!keep.has(p) && by.has(p)) { keep.add(p); by.get(p).needs.forEach(visit); } };
   for (const m of mods) if (!m.auto) visit(m.project);
   return mods.filter((m) => keep.has(m.project));
+}
+/** Bu moda ihtiyaç duyan modlar (onlara ihtiyaç duyanlarla birlikte). */
+export function dependants(mods, project) {
+  const out = new Set([project]);
+  for (let n = 0; n !== out.size;) { n = out.size; for (const m of mods) if (m.needs?.some((x) => out.has(x))) out.add(m.project); }
+  return mods.filter((m) => out.has(m.project) && m.project !== project);
 }

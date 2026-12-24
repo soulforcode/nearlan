@@ -52,6 +52,15 @@ export const readLevel = (file) => guard(() => {
   return { name: text(b, d.get('LevelName')), mc: v?.type === 10 ? text(b, d.open(v).get('Name')) : null };
 });
 
+/** Dünyanın oyunda görünen adını değiştirir. */
+export const withName = (file, name) => guard(() => {
+  const b = raw(file), f = dataFields(b).get('LevelName');
+  if (f?.type !== 8) return file;
+  const s = Buffer.from(name, 'utf8'), n = Buffer.alloc(2);
+  n.writeUInt16BE(s.length);
+  return gzipSync(Buffer.concat([b.subarray(0, f.body), n, s, b.subarray(f.end)]));
+});
+
 /** Eski sürümlerde "Player", 26.1'den beri "singleplayer_uuid". */
 export const withoutPlayer = (file) => guard(() => {
   const b = raw(file), d = dataFields(b);
@@ -61,4 +70,16 @@ export const withoutPlayer = (file) => guard(() => {
   let at = 0;
   for (const c of cut) { parts.push(b.subarray(at, c.start)); at = c.end; }
   return gzipSync(Buffer.concat([...parts, b.subarray(at)]));
+});
+
+const DIFFICULTY = ['peaceful', 'easy', 'normal', 'hard'], MODES = ['survival', 'creative', 'adventure', 'spectator'];
+/** Dünyanın zorluğu ve oyun türü; sunucu ayarları aynısıyla yazılır. 26.1'den beri zorluk ayrı bir bölümdedir. */
+export const readRules = (file) => guard(() => {
+  const b = raw(file), d = dataFields(b), s = d.get('difficulty_settings'), f = s?.type === 10 ? d.open(s) : null;
+  const byte = (x) => (x?.type === 1 ? b.readInt8(x.body) : null), mode = d.get('GameType');
+  const named = text(b, f?.get('difficulty'));
+  return {
+    difficulty: DIFFICULTY.includes(named) ? named : DIFFICULTY[byte(d.get('Difficulty'))] ?? 'normal',
+    gamemode: MODES[mode?.type === 3 ? b.readInt32BE(mode.body) : 0] ?? 'survival', hardcore: byte(f?.get('hardcore') ?? d.get('hardcore')) === 1,
+  };
 });
