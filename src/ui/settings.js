@@ -1,10 +1,11 @@
 // Ayarlar, grup istatistikleri ve "Neden bağlanamıyorum?" ekran parçaları.
 import { locale, t, tr } from './i18n.js';
 import { THEMES } from './themes.js';
+import { icon } from './icons.js';
 
 const st = { doctor: null, from: null };
 
-export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirmed, getV, render, brand, langPicker, goBack, openPage }) {
+export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirmed, getV, render, brand, langPicker, goBack, openPage, faces }) {
   const back = () => btn(t`← Geri`, goBack, { cls: 'yazi', 'data-k': 'geri' });
   const themeNames = () => ({ grafit: t`Grafit`, gece: t`Gece mavisi`, orman: t`Orman`, murdum: t`Mürdüm`, kum: t`Kum (açık)`, kar: t`Kar (açık)` });
 
@@ -15,6 +16,7 @@ export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirme
       h('div.zaman', {}, h('div.ic', {},
         h('section.adim', {}, h('h2', {}, t`Tema`), h('div.temalar', { role: 'group', 'aria-label': t`Tema` }, Object.keys(THEMES).map((k) => h('button.tema', { type: 'button', class: s.theme === k ? 'secili' : '', 'aria-pressed': s.theme === k, 'data-tema': k, 'data-k': 'tema-' + k, onclick: () => act('ayar', { ad: 'theme', deger: k }, 'ayar-theme') },
           h('span.ornek', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), themeNames()[k])))),
+        faces.section(),
         h('section.adim', {}, h('h2', {}, t`Arka planda çalışma`),
           box('tray', t`Pencereyi kapatınca açık kal`, t`Nearlan saatin yanına küçülür, odan sürer ve davetler gelir. Tamamen kapatmak için simgesine sağ tıklayıp Çık de.`),
           box('autostart', t`Windows ile birlikte aç`, t`Bilgisayar açılınca pencere göstermeden saatin yanında başlar.`)),
@@ -47,7 +49,7 @@ export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirme
   function doctor(where, busy) {
     const d = st.from === where ? st.doctor : null, mark = { iyi: '✓', uyari: '!', kotu: '✕', atla: '–' };
     return h('section.doktor', { 'data-k': 'doktor' },
-      btn(busy ? t`Bakılıyor, birkaç saniye sürer…` : d ? t`Yeniden denetle` : t`Neden bağlanamıyorum?`, () => check(where), { busy: 'teshis', 'data-k': 'teshis' }),
+      btn([icon('yardim'), busy ? t`Bakılıyor, birkaç saniye sürer…` : d ? t`Yeniden denetle` : t`Neden bağlanamıyorum?`], () => check(where), { busy: 'teshis', 'data-k': 'teshis' }),
       d && !busy && h('div.sonuc', { role: 'status', class: d.ok ? 'tamam' : '' }, h('b', {}, tr(d.text)), h('p', {}, tr(d.fix)),
         h('ul', {}, d.steps.map((s) => h('li', {}, h('span.im', { class: s.state, 'aria-hidden': 'true' }, mark[s.state]), tr(s.name), h('span.gizli', {}, s.state === 'iyi' ? t`sorun yok` : s.state === 'atla' ? t`bakılamadı` : t`sorun var`))))));
   }

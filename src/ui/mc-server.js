@@ -5,7 +5,7 @@ const st = { room: null, way: 'tek', pick: null, name: '', mode: 'survival', dif
 
 const ago = (at) => Math.max(0, Math.round((Date.now() - at) / 60000));
 
-export function createMcServer({ h, btn, act, say, select, getV, render, reason }) {
+export function createMcServer({ h, btn, act, say, nf, select, getV, render, reason }) {
   const params = () => (st.pick === 'yeni' ? { kind: 'yeni' } : st.pick === 'oda' ? { kind: 'oda' } : { kind: 'kayit', folder: st.pick.slice(2) });
   /** Seçilen dünya için sürüm, mod ve hesap bilgisi ana süreçten gelir. */
   async function plan(key) {
@@ -17,6 +17,16 @@ export function createMcServer({ h, btn, act, say, select, getV, render, reason 
     st.online = r.value?.online ?? true;
     st.upgrade = false;
     render();
+  }
+  /** Sunucuya ayrılacak RAM ve görüş mesafesi. Seçim hatırlanır. */
+  function power(p, busy) {
+    const { ram, view } = getV().mc.prefs, all = [2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 28].filter((n) => n <= p.maxGb);
+    if (ram && !all.includes(ram)) all.push(ram);
+    return [h('div.portsec', {}, h('label.alan', {}, h('span', {}, t`Sunucuya verilecek RAM`), select([['', t`Otomatik: ${p.ramGb} GB (önerilen)`], ...all.sort((a, b) => a - b).map((n) => [String(n), `${n} GB`])], ram ? String(ram) : '', (v) => act('mcAyar', { ram: v ? Number(v) : null }), busy, 'mcram')),
+      h('label.alan', {}, h('span', {}, t`Görüş mesafesi`), select([[6, t`Yakın (en akıcı)`], [8, t`Orta`], [10, t`Normal`], [12, t`Uzak`], [16, t`Çok uzak (güçlü bilgisayar)`]].map(([v, x]) => [String(v), x]), String(view), (v) => act('mcAyar', { view: Number(v) }), busy, 'mcgorus'))),
+    ram && ram > p.freeGb - 1 ? h('p.uyari.kucuk', {}, t`Şu an ${nf(p.freeGb)} GB boş RAM var. Bu kadar verirsen oyun da takılabilir; daha az seç ya da açık programları kapat.`)
+      : ram && ram < p.ramGb ? h('p.uyari.kucuk', {}, t`Bu dünya ve modlar için ${p.ramGb} GB öneriliyor. Daha azında sunucu takılabilir.`)
+        : h('p.kucuk.soluk', {}, t`Bilgisayarında ${p.totalGb} GB RAM var, ${nf(p.freeGb)} GB'ı boş. Emin değilsen otomatikte bırak; Nearlan mod sayısına göre ayarlar.`)];
   }
   function form(S, R) {
     const V = getV(), W = V.worlds, w = R.world;
@@ -36,9 +46,10 @@ export function createMcServer({ h, btn, act, say, select, getV, render, reason 
         h('label.alan', {}, h('span', {}, t`Zorluk`), select([['peaceful', t`Barışçıl`], ['easy', t`Kolay`], ['normal', t`Normal`], ['hard', t`Zor`]], st.difficulty, (v) => { st.difficulty = v; }, false, 'mczor')),
         !hasMods && versions.length > 0 && h('label.alan', {}, h('span', {}, t`Minecraft sürümü`), select(versions.map((v) => [v, v]), st.mc ?? versions[0], (v) => { st.mc = v; }, false, 'mcsurum'))),
       !p ? h('p.kucuk.soluk', { role: 'status' }, t`Dünyaya bakılıyor…`) : p.failed ? h('div.uyari', {}, h('p.kucuk', {}, t`Minecraft sürüm listesi alınamadı. İnternetini kontrol et.`), h('div.satir', {}, btn(t`Yeniden dene`, () => plan(key))))
-        : [h('p.kucuk.soluk', {}, [!(fresh && !hasMods) && `Minecraft ${p.mc}`, hasMods ? t`${p.mods} mod (yalnız oyuncuda gerekenler atlanır)` : t`modsuz`, t`yaklaşık ${p.ramGb} GB RAM`].filter(Boolean).join(' · ')),
+        : [h('p.kucuk.soluk', {}, [!(fresh && !hasMods) && `Minecraft ${p.mc}`, hasMods ? t`${p.mods} mod (yalnız oyuncuda gerekenler atlanır)` : t`modsuz`].filter(Boolean).join(' · ')),
           p.older && h('div.uyari.hata', {}, t`Bu dünya ${p.from} ile oynanmış, seçili Minecraft sürümü ise daha eski (${p.mc}). Eski sürümde açılırsa bozulur; Modlar bölümünden ${p.from} seç.`),
           p.upgrade && h('label.kutu.uyari', {}, h('input', { type: 'checkbox', checked: st.upgrade, 'data-k': 'mcyukselt', onchange: (e) => { st.upgrade = e.target.checked; render(); } }), h('span.kucuk', {}, t`Dünya ${p.from} sürümünden ${p.mc} sürümüne yükselsin. Geri dönülemez, ama şimdiki hâli yedeklenir.`))],
+      p && !p.failed && power(p, busy),
       h('label.kutu', {}, h('input', { type: 'checkbox', checked: st.online !== false, 'data-k': 'mchesap', onchange: (e) => { st.online = e.target.checked; render(); } }),
         h('span', {}, t`Herkesin Minecraft hesabı orijinal`, h('br'), h('span.kucuk.soluk', {}, t`Hesapsız (crackli) oynayan varsa kapat; yoksa o kişi giremez.`))),
       !V.mc.eula && h('label.kutu', {}, h('input', { type: 'checkbox', checked: st.eula, 'data-k': 'mceula', onchange: (e) => { st.eula = e.target.checked; render(); } }),
@@ -60,7 +71,7 @@ export function createMcServer({ h, btn, act, say, select, getV, render, reason 
   /** Sunucu açıkken, onu çalıştıran kişide. */
   function tools() {
     const V = getV(), send = () => { const x = st.line.trim(); if (!x) return; st.line = ''; const e = document.querySelector('[data-k=mckomut]'); if (e) e.value = ''; act('mcKomut', x, 'komut' + Date.now()); };
-    return h('div.adim', { 'data-k': 'mcarac' }, h('p.kucuk.soluk', {}, t`Sunucu bilgisayarında arka planda çalışıyor. Oyundan çıkabilirsin; Nearlan ve bilgisayarın açık kalsın. Durdurunca dünya kaydedilir ve odaya verilir.`),
+    return h('div.adim', { 'data-k': 'mcarac' }, h('p.kucuk.soluk', {}, t`Sunucu bilgisayarında arka planda çalışıyor. Oyundan çıkabilirsin; Nearlan ve bilgisayarın açık kalsın. Durdurunca dünya kaydedilir ve odaya verilir.`, V.mc.gb && [' ', t`Sunucuya ${V.mc.gb} GB RAM ayrıldı.`]),
       h('details', { open: st.log, ontoggle: (e) => { st.log = e.target.open; } }, h('summary', { 'data-k': 'mcgunluk' }, t`Sunucu komutları ve günlük`),
         h('div.adim', {}, h('div.gunluk', { tabindex: 0, 'data-scroll': 'mcgunluk' }, V.localServer.log.map((l) => (l.startsWith('—') ? tr(l) : l)).join('\n')),
           h('div.satir', {}, h('input.doldur', { type: 'text', maxLength: 300, value: st.line, placeholder: t`Örneğin op OyuncuAdı`, 'aria-label': t`Sunucu komutu`, autocomplete: 'off', spellcheck: false, 'data-k': 'mckomut', oninput: (e) => { st.line = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) send(); } }), btn(t`Gönder`, send, { 'data-k': 'mckomutg' })))));

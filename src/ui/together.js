@@ -1,11 +1,12 @@
 // Arkadaşlar, davetler, sohbet, canlı bağlantı ve Minecraft dünya devri ekran parçaları.
 import { locale, t, tr } from './i18n.js';
 import { diagnose, grade, linkOf } from '../core/live.js';
+import { icon } from './icons.js';
 
 const RISKY = /\.(exe|msi|msix|appx|bat|cmd|com|scr|pif|ps1|psm1|vbs|vbe|js|jse|wsf|hta|jar|lnk|url|reg|dll|cpl|iso|img|vhdx?)$/i;
 const st = { chat: false, text: '', seen: 0, room: null, world: '', opened: false, ask: null };
 
-export function createTogether({ h, btn, act, say, nf, select, bold, getV, render, confirmRow, ask, confirmed, joinLink, openTime }) {
+export function createTogether({ h, btn, act, say, nf, select, bold, getV, render, confirmRow, ask, confirmed, joinLink, openTime, faces }) {
   const size = (b) => (b >= 1e9 ? `${nf(b / 1e9, 1)} GB` : b >= 1e6 ? `${nf(b / 1e6, b < 1e7 ? 1 : 0)} MB` : `${nf(Math.max(1, b / 1e3))} KB`);
   const modern = (S) => S.room?.level >= 5;
 
@@ -53,7 +54,7 @@ export function createTogether({ h, btn, act, say, nf, select, bold, getV, rende
   function chatButton(S) {
     if (!modern(S)) return null;
     const n = unread(S);
-    return btn([t`Sohbet`, n > 0 && h('span.sayac', {}, n > 99 ? '99+' : String(n))], () => { st.chat = !st.chat; render(); if (st.chat) document.querySelector('[data-k=mesaj]')?.focus(); }, { cls: 'yazi', 'aria-pressed': st.chat, 'data-k': 'sohbet' });
+    return btn([icon('sohbet'), t`Sohbet`, n > 0 && h('span.sayac', {}, n > 99 ? '99+' : String(n))], () => { st.chat = !st.chat; render(); if (st.chat) document.querySelector('[data-k=mesaj]')?.focus(); }, { cls: 'yazi', 'aria-pressed': st.chat, 'data-k': 'sohbet' });
   }
   function send() { const x = st.text.trim(); if (!x) return; st.text = ''; const e = document.querySelector('[data-k=mesaj]'); if (e) e.value = ''; act('sohbet', x, 'sohbet-' + Date.now()); }
   function fileRow(S, c) {
@@ -73,7 +74,7 @@ export function createTogether({ h, btn, act, say, nf, select, bold, getV, rende
       h('header', {}, h('h3.doldur', {}, t`Sohbet`), btn('✕', () => { st.chat = false; render(); }, { cls: 'yazi', 'aria-label': t`Sohbeti kapat`, 'data-k': 'sohbetkapat' })),
       h('div.mesajlar', { 'data-scroll': 'sohbet', tabindex: 0, role: 'log' }, S.chat.length ? S.chat.map((c, i) => {
         const same = S.chat[i - 1]?.by === c.by && c.at - S.chat[i - 1].at < 180000;
-        return h('div.mesaj', { class: c.by === S.self ? 'benim' : '', 'data-k': 'm' + c.no }, !same && h('span.kucuk.soluk', {}, c.by === S.self ? t`sen` : c.name, ' · ', time(c.at)), c.file ? fileRow(S, c) : h('p', {}, c.text));
+        return h('div.mesaj', { class: c.by === S.self ? 'benim' : '', 'data-k': 'm' + c.no }, !same && h('span.kucuk.soluk.kimden', {}, c.by !== S.self && faces.head({ name: c.name, face: S.room.members.find((m) => m.id === c.by)?.face }), h('span', {}, c.by === S.self ? t`sen` : c.name, ' · ', time(c.at))), c.file ? fileRow(S, c) : h('p', {}, c.text));
       }) : h('p.soluk.kucuk', {}, t`Henüz mesaj yok. Buradan yazışabilir, dünya, mod ya da ekran görüntüsü gönderebilirsiniz.`)),
       h('div.yaz', {}, btn('＋', () => act('dosyaGonder'), { busy: 'dosyaGonder', title: t`Dosya gönder`, 'aria-label': t`Dosya gönder`, 'data-k': 'dosya' }),
         h('input', { type: 'text', maxLength: 500, value: st.text, placeholder: t`Mesaj yaz`, 'aria-label': t`Mesaj yaz`, autocomplete: 'off', 'data-k': 'mesaj', oninput: (e) => { st.text = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) send(); } }),

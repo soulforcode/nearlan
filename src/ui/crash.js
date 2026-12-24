@@ -5,7 +5,7 @@ export function createCrash({ h, btn, act, say, bold, getV, searchMod }) {
   /** Kısa açıklama; server: çöken, Nearlan'ın çalıştırdığı sunucuysa. */
   function reason(c, server = false) {
     const [x] = c.suspects, name = x?.title;
-    if (c.kind === 'bellek') return server ? t`Sunucunun belleği yetmedi. Modları azalt ya da sunucuyu daha çok RAM'i olan biri açsın.` : t`Minecraft'ın belleği yetmedi. Launcher'da bu kurulumun ayarlarındaki -Xmx değerini büyüt (örneğin -Xmx6G) ya da ağır modları ve shader'ı kapat.`;
+    if (c.kind === 'bellek') return server ? t`Sunucunun belleği yetmedi. Sunucuya daha çok RAM ver, modları azalt ya da sunucuyu daha güçlü bilgisayarı olan biri açsın.` : t`Minecraft'ın belleği yetmedi. Launcher'da bu kurulumun ayarlarındaki -Xmx değerini büyüt (örneğin -Xmx6G) ya da ağır modları ve shader'ı kapat.`;
     if (c.kind === 'ekran') return t`Ekran kartı sürücüsü hata verdi. Sürücünü üreticisinin sitesinden güncelle, shader kullanıyorsan kapatıp dene.`;
     if (c.kind === 'java') return name ? bold(t`**${name}** daha yeni bir Java istiyor. Modu kapat ya da Minecraft sürümünü yükselt.`) : t`Bir mod daha yeni bir Java istiyor. Modları güncelle ya da Minecraft sürümünü yükselt.`;
     if (c.kind === 'eksik' && name) return bold(c.needs ? t`**${name}** çalışmak için **${c.needs}** istiyor ama o kurulu değil.` : t`**${name}** için gereken bir mod kurulu değil.`);
