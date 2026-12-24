@@ -1,8 +1,10 @@
 import test from 'node:test';
+import { EventEmitter } from 'node:events';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
+import { PROTOCOL } from '../src/core/room-host.js';
 import { FakeNetwork, fakeHub, makePlayer, sleep, until } from './helpers.js';
 
 async function lobby(t, names = ['Ayşe', 'Bora'], opts = {}) {
@@ -113,12 +115,12 @@ test('sunucuyu açan kopunca durum görünür, dönerse sürer, dönmezse seçim
   assert.equal(b.servers.child, null);
 });
 
-test('oda sahibi çıkınca herkeste sunucu ve ağ kapanır', async (t) => {
+test('oda sahibi odayı kapatınca herkeste sunucu ve ağ kapanır', async (t) => {
   const [a, b] = await lobby(t);
   select(a, b);
   await until(() => b.session.agent.isHost, 'seçim');
   await b.session.agent.startServer();
-  await a.session.leave();
+  await a.session.leave({ close: true });
   await until(() => b.session.ended === 'ODA_KAPANDI', 'haber gitti');
   assert.equal(b.servers.status, 'kapali');
   assert.equal(b.nets[0].running, false);
@@ -197,4 +199,21 @@ test('yedek: geri yükleme eskiyi döndürür ve öncekini de saklar', async (t)
   await b.servers.restore(recipe, name);
   assert.equal(JSON.parse(await fs.readFile(file)).ziyaret, 1);
   assert.ok((await b.servers.listBackups(recipe.id)).some((x) => x.reason === 'geri-yukleme-oncesi'));
+});
+
+test('uygulaması çöküp yeniden giren kişi kendi adını alır, başkası alamaz', async (t) => {
+  const [a] = await lobby(t, ['Ayşe']);
+  const enter = (ad, kimlik) => {
+    const c = Object.assign(new EventEmitter(), { sent: [], send(m) { this.sent.push(m); }, close() { this.emit('close'); } });
+    a.session.host.addChannel(c);
+    c.emit('message', { t: 'merhaba', surum: PROTOCOL, ad, kimlik });
+    return { c, name: () => a.session.host.members.get(c.sent.find((x) => x.t === 'hosgeldin').id).name };
+  };
+  const first = enter('Bora', 'b'.repeat(64));
+  assert.equal(enter('Bora', 'b'.repeat(64)).name(), 'Bora (2)', 'ilki hâlâ çevrim içiyken');
+  first.c.close();
+  assert.equal(enter('Bora', 'c'.repeat(64)).name(), 'Bora (3)', 'başka kişi');
+  const other = enter('Can', 'd'.repeat(64));
+  other.c.close();
+  assert.equal(enter('Can', 'd'.repeat(64)).name(), 'Can', 'çöküp dönen');
 });

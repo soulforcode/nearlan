@@ -1,0 +1,127 @@
+// Çökme doktoru: örnek raporlar ve geçici bir Minecraft klasörüyle.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { ModManager } from '../src/core/mods.js';
+import { CrashDoctor, explainCrash, findCrash, indexMods } from '../src/core/crash.js';
+import { makeZip, tmp } from './helpers.js';
+
+const sha = (b) => createHash('sha512').update(b).digest('hex');
+const fabricMod = (id, name, pack, extra = {}, mixins) => makeZip([
+  ['fabric.mod.json', JSON.stringify({ id, name, mixins: mixins ? [mixins] : [], ...extra })], [`${pack}/Ana.class`, 'x'], [`${pack}/ic/Yan.class`, 'x'], ...(mixins ? [[mixins, '{}']] : []),
+]);
+const forgeMod = (id, name, pack) => makeZip([['META-INF/mods.toml', `modLoader="javafml"\n[[mods]]\nmodId="${id}" # ad\ndisplayName="${name}"\n[[dependencies.${id}]]\nmodId="minecraft"\n`], [`${pack}/Ana.class`, 'x']]);
+
+async function folder() {
+  const dir = await tmp('cokme'), mods = path.join(dir, 'mods');
+  await fs.mkdir(path.join(dir, 'crash-reports'), { recursive: true });
+  await fs.mkdir(path.join(dir, 'logs'), { recursive: true });
+  await fs.mkdir(path.join(dir, 'versions'), { recursive: true });
+  await fs.mkdir(mods, { recursive: true });
+  await fs.writeFile(path.join(mods, 'harita-2.jar'), fabricMod('harita', 'Güzel Harita', 'com/ornek/harita', {}, 'harita.mixins.json'));
+  await fs.writeFile(path.join(mods, 'isik.jar'), fabricMod('isik', 'Işık', 'dev/isik'));
+  await fs.writeFile(path.join(mods, 'eski-forge.jar'), forgeMod('eskiforge', 'Eski Forge', 'org/eski'));
+  await fs.writeFile(path.join(mods, 'bozuk.jar'), 'zip değil');
+  return { dir, mods };
+}
+const report = (trace) => `---- Minecraft Crash Report ----\n// Hi.\n\nTime: 2026-12-24 12:00:00\nDescription: Rendering overlay\n\n${trace}\n\n-- System Details --\nDetails:\n\tFabric Mods: \n\t\tisik: Işık 1.0\n`;
+
+test('çökme: hata satırından mod bulunur, oyunun kendi satırları ve sistem listesi suçlanmaz', async () => {
+  const { mods } = await folder(), jars = await indexMods(mods);
+  assert.deepEqual([...jars.find((j) => j.file === 'eski-forge.jar').ids], ['eskiforge']); // bağımlılığın kimliği alınmaz
+  const r = explainCrash(report('java.lang.NullPointerException: Cannot invoke "x" because "y" is null\n\tat net.minecraft.class_310.method_1523(class_310.java:1219) ~[intermediary.jar:?]\n\tat knot//com.ornek.harita.ic.Yan$1.ciz(Yan.java:12) ~[harita-2.jar:?]\n\tat net.minecraft.client.main.Main.main(Main.java:1)'), jars);
+  assert.equal(r.kind, 'mod');
+  assert.deepEqual(r.suspects.map((s) => s.name), ['Güzel Harita']);
+  assert.equal(r.what, 'Rendering overlay');
+  assert.match(r.error, /NullPointerException/);
+  assert.equal(explainCrash(report('java.lang.IllegalStateException: x\n\tat net.minecraft.class_1.a(class_1.java:1)'), jars).kind, 'bilinmiyor');
+});
+
+test('çökme: oyunun koduna eklenen parça, en içteki neden, Forge raporu', async () => {
+  const { mods } = await folder(), jars = await indexMods(mods);
+  const names = (t) => explainCrash(t, jars).suspects.map((s) => s.name);
+  assert.deepEqual(names(report('java.lang.RuntimeException: a\n\tat net.minecraft.class_757.handler$zfk000$isik$ciz(class_757.java:5012)\n\tat net.minecraft.class_757.method_1(class_757.java:1)')), ['Işık']);
+  assert.deepEqual(names(report('org.spongepowered.asm.mixin.transformer.throwables.MixinTransformerError: An unexpected critical error was encountered\nCaused by: org.spongepowered.asm.mixin.throwables.MixinApplyError: Mixin [harita.mixins.json:EkranMixin from mod harita] from phase [DEFAULT] in config [harita.mixins.json] FAILED during APPLY')), ['Güzel Harita']);
+  assert.deepEqual(names(report('java.lang.RuntimeException: dış\n\tat dev.isik.Ana.a(Ana.java:1)\nCaused by: java.lang.NullPointerException: iç\n\tat com.ornek.harita.Ana.b(Ana.java:2)')).sort(), ['Güzel Harita', 'Işık'].sort());
+  const forge = explainCrash(report('java.lang.Exception: Mod Loading has failed\n\n-- MOD eskiforge --\nDetails:\n\tMod File: /C:/oyun/mods/eski-forge.jar\n\tFailure message: Eski Forge (eskiforge) has failed to load correctly'), jars);
+  assert.deepEqual([forge.suspects[0].name, forge.suspects[0].sure], ['Eski Forge', true]);
+});
+
+test('çökme: eksik mod, sürüm uyuşmazlığı, bellek, Java ve ekran kartı ayrı anlatılır', async () => {
+  const { mods } = await folder(), jars = await indexMods(mods);
+  const x = (t) => { const r = explainCrash(t, jars); return [r.kind, r.needs, r.suspects.map((s) => s.name)]; };
+  assert.deepEqual(x("Incompatible mods found!\nMore details:\n\t - Mod 'Güzel Harita' (harita) 2.0 requires any version of fabric-api, which is missing!"), ['eksik', 'fabric-api', ['Güzel Harita']]);
+  assert.deepEqual(x("\t - Mod 'Işık' (isik) 1.0 requires version 26.3 of 'Minecraft' (minecraft), but only the wrong version is present: 26.4.1!"), ['surum', 'Minecraft', ['Işık']]);
+  assert.deepEqual(x("Missing or unsupported mandatory dependencies:\n\tMod ID: 'geckolib', Requested by: 'eskiforge', Expected range: '[4,)', Actual version: '[MISSING]'"), ['eksik', 'geckolib', ['Eski Forge']]);
+  assert.deepEqual(x(report('java.lang.OutOfMemoryError: Java heap space\n\tat com.ornek.harita.Ana.a(Ana.java:1)')), ['bellek', null, []]);
+  assert.equal(x('java.lang.UnsupportedClassVersionError: x has been compiled by a more recent version of the Java Runtime')[0], 'java');
+  assert.equal(x('# A fatal error has been detected\n# Problematic frame:\n# C  [atio6axx.dll+0x1a2b3c]\n')[0], 'ekran');
+});
+
+test('çökme: yalnızca yeni rapor bulunur, sıradan günlük çökme sayılmaz', async () => {
+  const { dir } = await folder(), old = new Date(Date.now() - 60000);
+  await fs.writeFile(path.join(dir, 'logs', 'latest.log'), '[main/INFO]: Setting user: x');
+  await fs.utimes(path.join(dir, 'logs', 'latest.log'), old, old);
+  assert.equal(await findCrash(dir, 0), null);
+  await fs.writeFile(path.join(dir, 'logs', 'latest.log'), '[main/ERROR]: Incompatible mods found!');
+  assert.equal(await findCrash(dir, 0), null); // hâlâ yazılıyor olabilir
+  await fs.utimes(path.join(dir, 'logs', 'latest.log'), old, old);
+  assert.match((await findCrash(dir, 0)).file, /latest\.log$/);
+  const f = path.join(dir, 'crash-reports', 'crash-2026-12-24_12.00.00-client.txt');
+  await fs.writeFile(f, report('x'));
+  await fs.utimes(f, new Date(Date.now() - 5000), new Date(Date.now() - 5000));
+  assert.equal((await findCrash(dir, 0)).file, f);
+  assert.equal(await findCrash(dir, Date.now() - 1000), null);
+});
+
+test('çökme: mod tek tıkla kapanır, geri açılır; dosyalar kaybolmaz', async () => {
+  const { dir, mods } = await folder(), base = await tmp('cokmeveri');
+  const jar = fabricMod('minimap', 'Mini', 'com/mini'), lib = fabricMod('minilib', 'Lib', 'com/lib'), bodies = { mini: jar, lib };
+  const v = (p, needs = []) => ({ id: `v${p}`.padEnd(8, '0'), project_id: p.padEnd(8, '0'), name: p, version_number: '1', version_type: 'release', loaders: ['fabric'], game_versions: ['26.4.1'], dependencies: needs.map((n) => ({ dependency_type: 'required', project_id: n.padEnd(8, '0') })), files: [{ primary: true, filename: `${p}.jar`, url: `https://cdn.modrinth.com/${p}`, size: bodies[p].length, hashes: { sha512: sha(bodies[p]) } }] });
+  const list = [v('mini', ['lib']), v('lib')];
+  const fetcher = async (url) => {
+    const u = new URL(url), p = u.pathname;
+    if (p === '/v2/tag/game_version') return [{ version: '26.4.1', version_type: 'release', date: '2026-01-01' }];
+    if (p.endsWith('/version')) return list.filter((x) => x.project_id === p.split('/')[3]);
+    if (p === '/v2/projects') return JSON.parse(u.searchParams.get('ids')).map((id) => ({ id, title: id.replace(/0+$/, '').toUpperCase() }));
+    if (p === '/v2/versions') return list.filter((x) => JSON.parse(u.searchParams.get('ids')).includes(x.id));
+    if (p.endsWith('/profile/json')) return { id: 'fabric-loader-0.20.1-26.4.1', inheritsFrom: '26.4.1', mainClass: 'net.fabricmc.loader.impl.launch.knot.KnotClient', libraries: [] };
+    return [{ loader: { version: '0.20.1', stable: true } }];
+  };
+  const m = new ModManager({ dataDir: base, defaultDir: dir, fetcher, download: async ({ url, dest }) => fs.writeFile(dest, bodies[url.split('/').at(-1)]) });
+  await m.load();
+  await m.open();
+  await m.add('mini0000');
+  const d = new CrashDoctor({ dataDir: base, mods: m, every: 1e6, quiet: 0 });
+  await d.load();
+  const crash = async (n, trace) => { const f = path.join(dir, 'crash-reports', `crash-${n}.txt`); await fs.writeFile(f, report(trace)); const at = new Date(Date.now() - 4000 + n * 1000); await fs.utimes(f, at, at); return d.check(); };
+  const jars = async () => (await fs.readdir(mods)).sort();
+
+  // Kitaplık çöktüyse onu kullanan mod da kapanır ve bu önceden söylenir.
+  const a = await crash(1, 'java.lang.Error: x\n\tat com.lib.Ana.a(Ana.java:1)');
+  assert.deepEqual([a.suspects[0].title, a.suspects[0].users], ['LIB', ['MINI']]);
+  assert.equal(await d.check(), null); // aynı rapor ikinci kez söylenmez
+  await d.turnOff('lib.jar');
+  assert.deepEqual(await jars(), ['bozuk.jar', 'eski-forge.jar', 'harita-2.jar', 'isik.jar']);
+  assert.deepEqual(d.view().off.map((o) => o.title), ['MINI']);
+  await d.turnOn('mini0000');
+  assert.deepEqual((await jars()).filter((f) => /^(mini|lib)/.test(f)), ['lib.jar', 'mini.jar']);
+  assert.deepEqual(d.view().off, []);
+
+  // Elle konmuş mod silinmez, adı değişir.
+  const b = await crash(2, 'java.lang.Error: y\n\tat com.ornek.harita.Ana.a(Ana.java:1)');
+  assert.deepEqual([b.suspects[0].title, b.suspects[0].project], ['Güzel Harita', null]);
+  await assert.rejects(d.turnOff('isik.jar'), /COKME_ESKI/); // yalnızca raporda çıkan kapatılır
+  await d.turnOff('harita-2.jar');
+  assert.ok((await jars()).includes('harita-2.jar.kapali') && !(await jars()).includes('harita-2.jar'));
+  assert.ok(!m.info.foreign.includes('harita-2.jar'));
+  // Uygulama yeniden açılınca da geri açılabilir.
+  const e = new CrashDoctor({ dataDir: base, mods: m, every: 1e6 });
+  await e.load();
+  assert.equal(await e.check(), null);
+  await e.turnOn('harita-2.jar');
+  assert.ok((await jars()).includes('harita-2.jar'));
+  d.stop(); e.stop();
+});

@@ -41,13 +41,13 @@ function literals(s) {
 }
 
 // Ekrana değil günlüğe yazılanlar ya da içinden başka bilgi çıkarılanlar.
-const NOT_SHOWN = new Set(['oyun arama: {0}', 'çıkış {0}: {1}', 'dünyalar: {0}', 'arkadaşlar: {0}', 'güncelleme: {0}', 'dünya: {0}', 'görünüm: {0}', 'zaman: {0}', 'istatistik: {0}']);
+const NOT_SHOWN = new Set(['oyun arama: {0}', 'çıkış {0}: {1}', 'dünyalar: {0}', 'arkadaşlar: {0}', 'güncelleme: {0}', 'dünya: {0}', 'çökme: {0}', 'kurtarılan dünya: {0}', 'kurtarma: {0}', 'sunucu: {0}', 'sunucu dünyası yerine konamadı: {0}', 'dünya kurtarılamadı: {0}', 'çökme: {0} {1}', 'görünüm: {0}', 'zaman: {0}', 'istatistik: {0}', 'devir: {0}', 'devir hazırlığı: {0}', 'oda devralınamadı: {0}', 'oda devralındı', 'oda taşındı', 'oda: {0}', 'beklenmeyen hata: {0}']);
 // Türkçe harf içermediği için kuralla bulunamayanlar.
-const PLAIN = ['Java oyunu', 'Oyunun kendi sunucusu', 'Tarifte sorun var: {0}', 'Oyun sunucusu', 'Mod paketi indiriliyor', 'Mod paketi okunuyor', 'Mod paketi kuruluyor', 'Yedekler siliniyor'];
-const CORE = ['src/main/main.js', ...['agent', 'room-host', 'server-manager', 'session', 'mods', 'mod-loaders', 'own-server', 'game-scan', 'worlds', 'world-sync', 'friends', 'file-share', 'looks', 'modpack', 'time-machine', 'diagnose', 'stats', 'discord', 'invite'].map((f) => `src/core/${f}.js`)];
+const PLAIN = ['Java oyunu', 'Oyunun kendi sunucusu', 'Tarifte sorun var: {0}', 'Oyun sunucusu', 'Mod paketi indiriliyor', 'Mod paketi okunuyor', 'Mod paketi kuruluyor', 'Yedekler siliniyor', 'Minecraft sunucusu indiriliyor'];
+const CORE = ['src/main/main.js', ...['agent', 'room-host', 'server-manager', 'session', 'mods', 'mod-loaders', 'own-server', 'game-scan', 'worlds', 'world-sync', 'friends', 'file-share', 'looks', 'modpack', 'time-machine', 'diagnose', 'stats', 'discord', 'invite', 'java', 'mc-server'].map((f) => `src/core/${f}.js`)];
 export function neededKeys() {
   const keys = new Set();
-  for (const f of ['src/ui/app.js', 'src/ui/mods.js', 'src/ui/together.js', 'src/ui/settings.js', 'src/ui/i18n.js', 'src/main/main.js']) for (const x of literals(read(f))) if (x.tagged) keys.add(x.text);
+  for (const f of ['src/ui/app.js', 'src/ui/mods.js', 'src/ui/together.js', 'src/ui/settings.js', 'src/ui/crash.js', 'src/ui/mc-server.js', 'src/ui/i18n.js', 'src/main/main.js']) for (const x of literals(read(f))) if (x.tagged) keys.add(x.text);
   for (const f of CORE) for (const { text } of literals(read(f))) if ((/[çğıöşüÇĞİÖŞÜ]/.test(text) || /^\p{Lu}.* .*\.$/u.test(text) || /^\{0\} .*\p{L}{4}/u.test(text) || PLAIN.includes(text)) && !NOT_SHOWN.has(text) && !text.startsWith('^')) keys.add(text);
   const r = JSON.parse(read('recipes/test-server.json'));
   for (const x of [r.ad, r.aciklama, r.surumler[0].ad, r.ayarlar[0].ad]) keys.add(x);
@@ -78,7 +78,7 @@ test('her yazının her dilde karşılığı var', () => {
 });
 
 test('arayüzde sarılmamış Türkçe yazı kalmadı', () => {
-  for (const f of ['src/ui/app.js', 'src/ui/mods.js', 'src/ui/together.js', 'src/ui/settings.js']) assert.deepEqual(literals(read(f)).filter((x) => !x.tagged && /[çğıöşüÇĞİÖŞÜ]/.test(x.text)).map((x) => x.text), [], f);
+  for (const f of ['src/ui/app.js', 'src/ui/mods.js', 'src/ui/together.js', 'src/ui/settings.js', 'src/ui/crash.js', 'src/ui/mc-server.js']) assert.deepEqual(literals(read(f)).filter((x) => !x.tagged && /[çğıöşüÇĞİÖŞÜ]/.test(x.text)).map((x) => x.text), [], f);
 });
 
 test('odadan gelen hazır yazılar herkesin kendi dilinde görünür', () => {

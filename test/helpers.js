@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { deflateRawSync, crc32, gzipSync } from 'node:zlib';
 import { Session, localPair } from '../src/core/session.js';
 import { ServerManager } from '../src/core/server-manager.js';
@@ -21,12 +22,14 @@ export async function until(fn, what, ms = 8000) {
   }
 }
 
+const LOCAL = `127.0.${1 + (process.pid % 250)}.`; // aynı anda çalışan test dosyaları birbirinin portuna çarpmasın
+
 export class FakeNetwork extends EventEmitter {
   constructor({ tun = false, failStart = null } = {}) { super(); this.tun = tun; this.failStart = failStart; this.log = []; }
   async start({ ip }) { if (this.failStart) throw new Error(this.failStart); this.ip = ip; this.running = true; }
-  get bindIp() { return '127.0.0.' + (10 + Number(this.ip.split('.')[3])); }
+  get bindIp() { return LOCAL + (10 + Number(this.ip.split('.')[3])); }
   async setPorts(p) { this.ports = p; this.log.push(p); }
-  async endpoint(proto, ip, port) { return { host: '127.0.0.' + (10 + Number(ip.split('.')[3])), port }; }
+  async endpoint(proto, ip, port) { return { host: LOCAL + (10 + Number(ip.split('.')[3])), port }; }
   async releaseEndpoint() {}
   async peers() { return Array.from({ length: 10 }, (_, i) => ({ ipv4: this.ip.replace(/\d+$/, String(i + 1)), cost: 'p2p' })); }
   async stop() { this.running = false; }
@@ -49,6 +52,7 @@ export function fakeHub() {
         if (!h || b.offline) throw new Error('ODA_BULUNAMADI');
         const [mine, theirs] = localPair();
         b.channels.push(mine);
+        h.channels.push(theirs);
         b.current = mine;
         h.emit('member', { channel: theirs, path: () => ({ kind: 'dogrudan', rtt: 1 }) });
         return mine;
@@ -58,21 +62,29 @@ export function fakeHub() {
   };
 }
 
-export async function makePlayer(name, { bridge, dataDir, network, retryMs = 1500, hostOptions, mode = 'basit', liveMs } = {}) {
+/** Kişiden kişiye mesaj yerine geçer: tell(kişi, mesaj) o kişinin oturumuna ulaşır. off: interneti olmayanlar */
+export function fakePeers() {
+  const all = new Map(), off = new Set();
+  return { all, off, join(p) { const id = randomBytes(32).toString('hex'); all.set(id, p); return id; },
+    tell: (from) => async (to, m) => { if (off.has(from) || off.has(to) || !all.has(to)) throw new Error('KISI_YOK'); all.get(to).session?.peerMessage(from, structuredClone(m)); } };
+}
+
+export async function makePlayer(name, { bridge, dataDir, network, retryMs = 1500, hostOptions, mode = 'basit', liveMs, peers, ...more } = {}) {
   const games = { list: [] };
   dataDir ??= await tmp(name.toLowerCase().replace(/\W/g, ''));
   const { list } = await loadRecipes({ builtinDir: path.join(ROOT, 'recipes'), userDir: path.join(dataDir, 'tarifler') });
   const servers = new ServerManager({ dataDir, builtinServer: path.join(ROOT, 'src/core/test-server.cjs') });
-  const nets = [];
+  const nets = [], box = {}, peerId = peers?.join(box);
   const session = new Session({
-    name, mode, servers, getRecipes: () => list, createBridge: bridge, retryMs, watchMs: 40, liveMs,
+    name, mode, servers, getRecipes: () => list, createBridge: bridge, retryMs, watchMs: 40, liveMs, peerId, tell: peers?.tell(peerId), ...more,
     scanGames: async () => structuredClone(games.list), internet: async () => ({ ms: 10, jitter: 1, loss: 0 }),
     createNetwork: (m) => { const n = network?.(m) ?? new FakeNetwork(); nets.push(n); return n; },
     hostOptions: { graceMs: 400, measure: { pingCount: 12, pingInterval: 10, blastMs: 400, warmupMs: 300, capMbps: 50 }, ...hostOptions },
   });
+  box.session = session;
   session.ended = null;
   session.on('ended', (w) => { session.ended = w; });
-  return { session, servers, nets, games, dataDir, recipes: list, get state() { return session.agent?.room; }, me: () => session.agent.self };
+  return { session, peerId, servers, nets, games, dataDir, recipes: list, get state() { return session.agent?.room; }, me: () => session.agent.self };
 }
 
 /** Küçük zip üretir. entries: [[ad, içerik, { symlink }]] */
