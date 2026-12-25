@@ -56,7 +56,8 @@ Si el PC que ejecuta el servidor va muy cargado durante un rato, aparece un avis
 2. En la sala, pulsa **Compartir mi lista con la sala**. Tus amigos usan **Ver y sincronizar** para ver las diferencias e instalar los mismos mods. No se instala nada sin su aprobación.
 3. Reinicia el Minecraft Launcher si está abierto y elige el perfil **Nearlan**. **Iniciar Minecraft** abre tu launcher.
 
-- Los mods vienen de [Modrinth](https://modrinth.com). CurseForge no permite descargas sin clave. Pon el mod que hayas descargado allí en la carpeta de mods y pulsa **Añadir los reconocidos a la lista**. Si también está en Modrinth, se puede sincronizar.
+- La página tiene dos aspectos: **Moderna** (estantes, imágenes, 24 categorías y filtros) y **Clásica** (la página anterior). Cámbialo con el botón de arriba a la derecha o en Ajustes. En el aspecto moderno, el cargador, la versión del juego y quién necesita el mod están en **Filtros**, a la izquierda. Si un mod no existe para tu versión, la búsqueda te dice en cuál está.
+- Los mods vienen de [Modrinth](https://modrinth.com). Para un mod que solo está en CurseForge, pulsa **Añadir desde CurseForge**: la página se abre en tu navegador, tú descargas el archivo y Nearlan lo encuentra, comprueba el cargador y la versión de Minecraft y pregunta antes de añadirlo. Esos mods no se envían a la sala; tus amigos los descargan igual.
 - Si dudas con el cargador, quédate con Fabric. Forge y NeoForge pueden tardar 1 o 2 minutos en instalarse.
 - Si usas otro launcher, indica su carpeta de Minecraft con **Cambiar carpeta**.
 - Los archivos que pusiste tú no se borran. Los mods funcionan como programas: sincroniza solo con gente de confianza.

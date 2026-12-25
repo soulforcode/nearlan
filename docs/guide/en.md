@@ -56,7 +56,8 @@ If the PC running the server struggles for a while, a warning appears in the roo
 2. In the room, click **Share my list with the room**. Friends use **View and sync** to see the differences and install the same mods. Nothing is installed without their approval.
 3. Restart the Minecraft Launcher if it is open, and choose the **Nearlan** profile. **Start Minecraft** opens your launcher.
 
-- Mods come from [Modrinth](https://modrinth.com). CurseForge does not allow downloads without a key. Put a mod you downloaded there into the mods folder and click **Add recognized mods to the list**. If it is also on Modrinth, it can be synced.
+- The page has two looks: **Modern** (shelves, pictures, 24 categories and filters) and **Legacy** (the earlier page). Switch with the button at the top right or in Settings. In the modern look, the loader, the game version and who needs the mod are under **Filters** on the left. If a mod isn't available for your version, the search tells you which version has it.
+- Mods come from [Modrinth](https://modrinth.com). For a mod that is only on CurseForge, click **Add from CurseForge**: the site opens in your browser, you download the file, and Nearlan finds it, checks the loader and Minecraft version, and asks before adding it. Mods that are only on CurseForge are not sent to your room; your friends download them the same way.
 - If you aren't sure about the loader, stay with Fabric. Forge and NeoForge can take 1–2 minutes to install.
 - If you use another launcher, choose its Minecraft folder with **Change folder**.
 - Files you added yourself are not deleted. Mods run like programs, so sync only with people you trust.

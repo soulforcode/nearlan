@@ -56,7 +56,8 @@ Ist der PC mit dem Server eine Weile stark ausgelastet, erscheint im Raum ein Hi
 2. Klicke im Raum **Meine Liste mit dem Raum teilen**. Deine Freunde sehen mit **Ansehen und abgleichen** die Unterschiede und installieren dieselben Mods. Ohne ihre Zustimmung wird nichts installiert.
 3. Starte den Minecraft Launcher neu, falls er offen ist, und wähle das Profil **Nearlan**. **Minecraft starten** öffnet deinen Launcher.
 
-- Mods kommen von [Modrinth](https://modrinth.com). CurseForge erlaubt keine Downloads ohne Schlüssel. Lege eine dort geladene Mod in den Mod-Ordner und klicke **Erkannte Mods zur Liste hinzufügen**. Gibt es sie auch auf Modrinth, lässt sie sich abgleichen.
+- Die Seite hat zwei Ansichten: **Modern** (Regale, Bilder, 24 Kategorien und Filter) und **Klassisch** (die frühere Seite). Wechsle mit dem Knopf oben rechts oder unter Einstellungen. In der modernen Ansicht stehen Loader, Spielversion und wer die Mod braucht links unter **Filter**. Gibt es eine Mod nicht für deine Version, sagt dir die Suche, für welche es sie gibt.
+- Mods kommen von [Modrinth](https://modrinth.com). Für eine Mod, die es nur auf CurseForge gibt, klicke auf **Von CurseForge hinzufügen**: Die Seite öffnet sich im Browser, du lädst die Datei herunter, Nearlan findet sie, prüft Mod-Loader und Minecraft-Version und fragt vor dem Hinzufügen. Solche Mods werden nicht an den Raum gesendet; deine Freunde laden sie genauso herunter.
 - Bist du beim Loader unsicher, bleib bei Fabric. Forge und NeoForge brauchen manchmal 1–2 Minuten.
 - Nutzt du einen anderen Launcher, wähle dessen Minecraft-Ordner mit **Ordner ändern**.
 - Deine eigenen Dateien werden nicht gelöscht. Mods laufen wie Programme: Gleiche nur mit Leuten ab, denen du vertraust.
