@@ -13,6 +13,8 @@ import { describeRecipe, loadRecipes, resolveOptions } from '../core/recipes.js'
 import { ENGINE, engineReady, ensureEngine } from '../core/engine.js';
 import { OWN_ID, describeOwn } from '../core/own-server.js';
 import { ModManager } from '../core/mods.js';
+import { HandMods } from '../core/hand-mods.js';
+import { ModBrowse } from '../core/mod-browse.js';
 import { MyPacks } from '../core/my-packs.js';
 import { OLD_MAX_MODS, shareKey } from '../core/mod-list.js';
 import { LookManager, SHADER_MODS, isLook, looksKey } from '../core/looks.js';
@@ -51,6 +53,7 @@ const fromLink = process.argv.includes('--davet');
 const argOf = (n) => (fromLink ? [] : process.argv).find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const APP_DIR = app.getAppPath();
 /** Microsoft Store sürümü (tools/build-store.mjs): yalnız basit bağlantı; yönetici izni, ağ kartı ve kendi güncelleyicisi yoktur. */
+const MOD_VIEWS = ['modern', 'legacy'];
 const inStore = JSON.parse(readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).edition === 'store';
 const helperPipe = argOf('yardimci-boru'), updateTarget = argOf('guncelle-hedef');
 
@@ -83,6 +86,8 @@ function start() {
   });
 
   const packs = new MyPacks({ dataDir, mods });
+  const browse = new ModBrowse({ mods });
+  const hand = new HandMods({ mods, downloads: () => (!app.isPackaged && process.env.NEARLAN_INDIRILENLER) || app.getPath('downloads') });
   const worlds = new WorldManager({ dataDir, savesDir: () => path.join(mods.dir, 'saves') });
   const looks = new LookManager({ dataDir, mods });
   const time = new TimeMachine({ dataDir, worlds });
@@ -108,7 +113,7 @@ function start() {
 
   let leavingRoom = null, tray = null, leaving = false, link = firstCode, started = 0;
   let win = null, session = null, recipes = [], recipeErrors = [], quitting = false, joining = false;
-  let settings = { name: '', mode: 'tam', lang: null, kind: 'minecraft', approved: [], relayUrls: [], theme: 'grafit', icon: ICONS[0], tray: true, trayTold: false, autostart: false, links: true, presence: true, standby: false, mc: null, launcher: null, launcherFile: null, face: null, faceName: null, mapName: null, mapHide: false, guide: false };
+  let settings = { name: '', mode: 'tam', lang: null, kind: 'minecraft', approved: [], relayUrls: [], theme: 'grafit', modView: 'modern', icon: ICONS[0], tray: true, trayTold: false, autostart: false, links: true, presence: true, standby: false, mc: null, launcher: null, launcherFile: null, face: null, faceName: null, mapName: null, mapHide: false, guide: false };
   // Seçilmediyse Windows'un dili kullanılır.
   const langNow = () => [settings.lang, process.env.NEARLAN_DIL].find(isLang) ?? pickLang(app.getPreferredSystemLanguages());
   let engine = { ready: false, progress: null, error: null };
@@ -178,7 +183,7 @@ function view() {
     const a = session?.agent;
     return {
       app: { version: app.getVersion(), dataDir, store: inStore },
-      settings: { first: settings.guide !== true && !settings.name, name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
+      settings: { first: settings.guide !== true && !settings.name, name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, modView: settings.modView, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
       link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView() }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
       update, friends: friends.node ? friends.view() : null, worlds: worlds.view(),
       engine, notice, joining,
@@ -190,7 +195,7 @@ function view() {
         found: a?.found ?? [], watching: a?.watching ?? null,
         chat: a?.chat ?? [], live: a?.live ?? null, strain: a?.strain ?? null, files: files.view(), mine: [...files.mine.keys()], world: worldSync.status,
       },
-      mods: mods.view(), packs: packs.view(),
+      mods: mods.view(), hand: hand.view(), packs: packs.view(),
       localServer: { status: servers.status, log: servers.log.slice(-300) },
     };
   }
@@ -198,18 +203,20 @@ function view() {
   const push = () => { pushTimer ??= setTimeout(() => { pushTimer = null; if (win && !win.isDestroyed()) win.webContents.send('durum', view()); }, 40); };
   servers.on('log', push);
   servers.on('status', push);
-  for (const x of [packs, friends, files, worlds, worldSync, looks, time, stats, crash, mc, handover, con]) x.on('change', push);
+  hand.on('found', (it) => attention(t`${it.title} indi`, t`Eklemek için Nearlan'ı aç.`));
+  for (const x of [hand, packs, friends, files, worlds, worldSync, looks, time, stats, crash, mc, handover, con]) x.on('change', push);
   crash.on('crash', (c) => { note(`çökme: ${c.kind} ${c.suspects.map((x) => x.file).join(', ')}`); attention(t`Minecraft çöktü`, c.suspects.length ? t`Nedeni büyük olasılıkla ${c.suspects[0].title}. Kapatmak için Nearlan'ı aç.` : t`Nedenini görmek için Nearlan'ı aç.`); });
   looks.on('change', () => session?.agent?.reportLooks());
   friends.on('alert', (name) => attention('Nearlan', name && t`${name} seni odasına çağırıyor.`));
-  let modKey = null;
+  let modKey = null, modHand = '';
   mods.on('change', () => {
     push();
-    const a = session?.agent, key = mods.key();
-    if (mods.busy || key === modKey) return;
+    const a = session?.agent, key = mods.key(), byHand = [...mods.handOn].join('|');
+    if (mods.busy || (key === modKey && byHand === modHand)) return;
     // Listeyi paylaşan kişi modlarını değiştirirse odadaki liste de yenilenir.
     const sharing = a?.room?.mods && a.room.mods.by === a.self?.id && a.room.mods.key === modKey;
     modKey = key;
+    modHand = byHand;
     a?.reportMods();
     if (sharing) a.shareMods(mods.share());
   });
@@ -328,6 +335,7 @@ function view() {
     GECERSIZ_PORT: 'Port 1024 ile 65535 arasında bir sayı olmalı.', YASAK_PORT: 'Bu port bilgisayarının kendi servislerine ait, güvenlik için açılamaz.',
     MOD_BAGLANTI: 'Mod sitesine ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', MOD_YOGUN: 'Mod sitesi şu an çok yoğun. Bir dakika sonra yeniden dene.',
     MOD_SURUM_YOK: 'Bu modun seçili Minecraft sürümü ve yükleyici için dosyası yok.', MOD_BOZUK: 'Bu modun dosya bilgisi güvenli görünmüyor, kurulmadı.', MOD_COK: 'Mod sayısı sınırı aşıldı.',
+    ELLE_MOD_DEGIL: 'Bu dosya bir Minecraft modu değil ya da yarım inmiş.', ELLE_YOK: 'Dosya İndirilenler klasöründe bulunamadı. Yeniden indir.', ELLE_VAR: 'Bu mod zaten kurulu.', ELLE_UYMAZ: 'Bu dosya seçili sürüme uymuyor. Siteden uygun olanı indir.',
     MOD_LISTE_BOZUK: 'Odadaki mod listesi doğrulanamadı, hiçbir şey kurulmadı.', FABRIC_YOK: 'Bu Minecraft sürümü için Fabric bulunamadı.', YUKLEYICI_YOK: 'Bu Minecraft sürümü için seçtiğin mod yükleyici bulunamadı.',
     YUKLEYICI_KURULAMADI: 'Mod yükleyici kurulamadı, Minecraft klasörün değişmedi. İnternetini ve boş disk alanını kontrol edip yeniden dene.', JAVA_YOK: 'Kurulum için gereken Java indirilemedi. Minecraft Launcher\'ı bir kez açıp oyunu başlat, sonra yeniden dene.',
     MC_YOK: 'Bu klasörde Minecraft bulunamadı. Minecraft\'ı bir kez açıp kapat ya da doğru klasörü seç.', MC_ACIK: 'Minecraft açık olduğu için eski modlar silinemedi. Oyunu kapatıp yeniden dene.',
@@ -414,7 +422,7 @@ function view() {
       await saveSettings();
     },
     ayar: async ({ ad, deger }) => {
-      if (ad === 'theme' ? !isTheme(deger) : !['tray', 'autostart', 'links', 'presence'].includes(ad) || typeof deger !== 'boolean') throw new Error('Geçersiz istek.');
+      if (ad === 'theme' ? !isTheme(deger) : ad === 'modView' ? !MOD_VIEWS.includes(deger) : !['tray', 'autostart', 'links', 'presence'].includes(ad) || typeof deger !== 'boolean') throw new Error('Geçersiz istek.');
       settings[ad] = deger;
       if (ad === 'theme') paint();
       if (ad === 'tray') makeTray();
@@ -638,6 +646,10 @@ function view() {
       await shell.openPath(dir);
     },
     modAc: () => mods.open(),
+    modGez: (o) => browse.list(o, o?.pack ? packs.get(o.pack) : undefined),
+    modKesfet: () => browse.discover(),
+    modKonular: (keys) => browse.topics(keys),
+    modYukleyiciler: () => browse.loaders(),
     modAra: (o) => mods.search(o?.query, o?.offset, o?.kind, o?.category, o?.pack ? packs.get(o.pack) : undefined),
     /** Mod, paket, shader ya da doku paketinin sayfası. */
     modSayfa: (o) => {
@@ -691,6 +703,20 @@ function view() {
     modSil: (id) => mods.remove(id),
     modSurum: (o) => mods.setVersion(o?.mc, { type: o?.type, force: o?.force === true }),
     modTara: () => mods.adopt(),
+    /** CurseForge kişinin kendi tarayıcısında açılır; indirmeyi o yapar, Nearlan yeni inen dosyayı bekler. */
+    elleBekle: async (query) => {
+      await hand.start();
+      const { mc, type } = mods.state, q = { class: 'mc-mods', ...(mc ? { version: mc, gameVersionTypeId: { forge: 1, fabric: 4, neoforge: 6 }[type] } : {}), search: String(query ?? '').slice(0, 80) };
+      if (!process.env.NEARLAN_GIZLI) await shell.openExternal(`https://www.curseforge.com/minecraft/search?${new URLSearchParams(q)}`);
+    },
+    elleDur: () => hand.stop(),
+    elleSec: async () => {
+      const r = await dialog.showOpenDialog(win, { title: t`İndirdiğin mod dosyasını seç`, defaultPath: hand.downloads(), filters: [{ name: 'Minecraft', extensions: ['jar'] }], properties: ['openFile'] });
+      if (!r.canceled && r.filePaths[0]) await hand.pick(r.filePaths[0]);
+    },
+    elleEkle: (o) => hand.add(String(o?.key), o?.force === true),
+    elleGec: (key) => hand.skip(String(key)),
+    elleSil: (file) => mods.removeFile(String(file)),
     modKlasor: async () => {
       await mods.scan();
       if (!mods.info.found) throw new Error('MC_YOK');
@@ -706,9 +732,7 @@ function view() {
     cokmeUnut: (id) => crash.forget(String(id)),
     cokmeGizle: () => crash.dismiss(),
     cokmeRapor: () => { if (crash.last) shell.showItemInFolder(crash.last.file); },
-    modSite: (o) => shell.openExternal(o?.site === 'curseforge'
-      ? `https://www.curseforge.com/minecraft/search?${new URLSearchParams({ class: 'mc-mods', search: String(o.query ?? '').slice(0, 80) })}`
-      : `https://modrinth.com/${o?.site === 'proje' ? 'project' : 'mod'}/${encodeURIComponent(String(o?.id).slice(0, 40))}`),
+    modSite: (o) => shell.openExternal(`https://modrinth.com/${o?.site === 'proje' ? 'project' : 'mod'}/${encodeURIComponent(String(o?.id).slice(0, 40))}`),
     modPaylas: (on) => {
       const a = need().agent;
       if (on === false) return a.shareMods(null);
@@ -833,7 +857,7 @@ function view() {
     showWindow();
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => { mods.installer.stop(); discord.stop(); time.stop(); crash.stop(); handover.stop(); map.stop(); con.stop(); mc.stopTimers(); }); // yarım kalan kurulum arkada çalışmasın
+  app.on('will-quit', () => { mods.installer.stop(); hand.stop(); discord.stop(); time.stop(); crash.stop(); handover.stop(); map.stop(); con.stop(); mc.stopTimers(); }); // yarım kalan kurulum arkada çalışmasın
 
   if (!inStore) app.setAppUserModelId('Nearlan'); // Store'da kimliği paket verir
   app.whenReady().then(async () => {
@@ -841,6 +865,7 @@ function view() {
     try { settings = { ...settings, ...JSON.parse(await fs.readFile(settingsFile, 'utf8')) }; } catch { /* ilk açılış */ }
     if (!KINDS.includes(settings.kind)) settings.kind = 'minecraft';
     if (!isTheme(settings.theme)) settings.theme = 'grafit';
+    if (!MOD_VIEWS.includes(settings.modView)) settings.modView = 'modern';
     if (!ICONS.includes(settings.icon)) settings.icon = ICONS[0];
     if (inStore) settings.mode = 'basit';
     setLang(langNow());
