@@ -23,7 +23,7 @@ let people = [];
 try {
   process.env.TEMP = process.env.TMP = path.join(cache, type);
   await fs.mkdir(process.env.TEMP, { recursive: true });
-  const real = { guard: path.join(ROOT, 'src', 'core', 'server-guard.cjs'), java: (o) => { if (!javas.has(o.need)) javas.set(o.need, getJava({ ...o, own: path.join(cache, 'java') })); return javas.get(o.need); }, specs: () => ({ total: 8, free: 6 }) };
+  const real = { guard: path.join(ROOT, 'src', 'core', 'server-guard.cjs'), java: (o) => { if (!javas.has(o.need)) javas.set(o.need, getJava({ ...o, roots: [...o.roots, path.join(process.env.LOCALAPPDATA, 'Packages', 'Microsoft.4297127D64EC6_8wekyb3d8bbwe', 'LocalCache', 'Local', 'runtime')], own: path.join(cache, 'java') })); return javas.get(o.need); }, specs: () => ({ total: 8, free: 6 }) };
   const { all } = await crowd({ after: (f) => ends.push(f) }, ['Ada', 'Bora'], (n, o) => gamer(n, { ...o, net: {}, real }));
   people = all;
   const [a, b] = all;
