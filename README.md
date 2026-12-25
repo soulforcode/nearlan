@@ -6,7 +6,9 @@ Play LAN games with friends over the internet as if you were in the same house. 
 
 Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LAN, only for the people in your room and only while the room is open.
 
-**[Download for Windows](https://github.com/soulforcode/nearlan/releases)** · [User guide](docs/guide/en.md)
+**[Download for Windows](https://github.com/soulforcode/nearlan/releases)** · **[Microsoft Store](https://apps.microsoft.com/detail/9PKD8TLXG64R)** · [User guide](docs/guide/en.md)
+
+The Microsoft Store version never asks for administrator rights and has only the Simple connection: you join with an address Nearlan shows you. It is updated separately, so new features arrive there later. People with either version can share a room.
 
 **Guide in your language:** [English](docs/guide/en.md) · [Türkçe](docs/guide/tr.md) · [Español](docs/guide/es.md) · [Português (Brasil)](docs/guide/pt.md) · [Deutsch](docs/guide/de.md) · [Français](docs/guide/fr.md) · [Italiano](docs/guide/it.md) · [Русский](docs/guide/ru.md) · [日本語](docs/guide/ja.md) · [한국어](docs/guide/ko.md) · [简体中文](docs/guide/zh.md)
 
