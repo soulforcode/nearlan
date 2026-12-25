@@ -1,6 +1,6 @@
 # Nearlan privacy policy
 
-Last updated: 25 December 2026. It covers the Microsoft Store version and the version on GitHub.
+Last updated: 26 December 2026. It covers the Microsoft Store version and the version on GitHub.
 
 Nearlan has no accounts, no ads and no analytics. The developer doesn't run a server for it and receives no data from the app.
 
@@ -8,13 +8,13 @@ Nearlan has no accounts, no ads and no analytics. The developer doesn't run a se
 
 Your settings, friends list, statistics, world backups and logs are stored in a folder in your user folder: `Nearlan-Store` (Microsoft Store version) or `Nearlan-Verileri` (GitHub version). Uninstalling the app doesn't delete this folder, so your world backups aren't lost. You can delete it yourself at any time.
 
-If you choose **Add from CurseForge** (version 0.9.1 and later on GitHub), Nearlan looks for new `.jar` files in your Downloads folder for up to 30 minutes, or until you stop it. It reads only those files, on your PC.
+If you choose **Add from CurseForge** (GitHub version 0.9.1 and later, Microsoft Store version 1.1 and later), Nearlan looks for new `.jar` files in your Downloads folder for up to 30 minutes, or until you stop it. It reads only those files, on your PC.
 
 ## What the people in your room see
 
 - The name you type and, if you choose one, your Minecraft face.
 - Your IP address, because the app connects your computers directly when it can.
-- The delay and speed of your connection, and basic information about your PC such as its memory, used to suggest who should host. While you run the server, the room also sees whether your PC is struggling (yes or no), but not why or which programs are open (version 0.9 and later).
+- The delay and speed of your connection, and basic information about your PC such as its memory, used to suggest who should host. While you run the server, the room also sees whether your PC is struggling (yes or no), but not why or which programs are open (GitHub version 0.9 and later, Microsoft Store version 1.1 and later).
 - Chat messages, and the files, worlds and mod lists you choose to share.
 - Your position on the world map, if you play on a server that shows it. You can hide it.
 
@@ -39,7 +39,7 @@ If Discord is open and the option is on, Nearlan tells the Discord app on your P
 
 ## Reporting a problem
 
-Nothing is reported automatically. If you use **Report a problem** in the settings (version 0.9 and later on GitHub), the app writes a report on your PC and shows it to you. It contains the app and Windows version, the memory size, the result of the connection check and the last lines of the log. Known names, the room code, IP addresses and folder paths are removed first. The report leaves your PC only if you paste it somewhere yourself, for example into a public GitHub issue.
+Nothing is reported automatically. If you use **Report a problem** in the settings (GitHub version 0.9 and later, Microsoft Store version 1.1 and later), the app writes a report on your PC and shows it to you. It contains the app and Windows version, the memory size, the result of the connection check and the last lines of the log. Known names, the room code, IP addresses and folder paths are removed first. The report leaves your PC only if you paste it somewhere yourself, for example into a public GitHub issue.
 
 ## Children
 
