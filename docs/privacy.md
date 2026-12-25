@@ -12,7 +12,7 @@ Your settings, friends list, statistics, world backups and logs are stored in a 
 
 - The name you type and, if you choose one, your Minecraft face.
 - Your IP address, because the app connects your computers directly when it can.
-- The delay and speed of your connection, and basic information about your PC such as its memory, used to suggest who should host.
+- The delay and speed of your connection, and basic information about your PC such as its memory, used to suggest who should host. While you run the server, the room also sees whether your PC is struggling (yes or no), but not why or which programs are open (version 0.9 and later).
 - Chat messages, and the files, worlds and mod lists you choose to share.
 - Your position on the world map, if you play on a server that shows it. You can hide it.
 
@@ -33,6 +33,10 @@ These services see your IP address, as with any internet connection. Their own p
 | Fabric, Forge and NeoForge | When you install that mod loader | Downloading it |
 
 If Discord is open and the option is on, Nearlan tells the Discord app on your PC that you are using Nearlan and how many people are in the room. The room code isn't shared. You can turn this off in the settings.
+
+## Reporting a problem
+
+Nothing is reported automatically. If you use **Report a problem** in the settings (version 0.9 and later on GitHub), the app writes a report on your PC and shows it to you. It contains the app and Windows version, the memory size, the result of the connection check and the last lines of the log. Known names, the room code, IP addresses and folder paths are removed first. The report leaves your PC only if you paste it somewhere yourself, for example into a public GitHub issue.
 
 ## Children
 
