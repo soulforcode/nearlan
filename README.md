@@ -11,7 +11,7 @@ Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LA
 **Guide in your language:** [English](docs/guide/en.md) · [Türkçe](docs/guide/tr.md) · [Español](docs/guide/es.md) · [Português (Brasil)](docs/guide/pt.md) · [Deutsch](docs/guide/de.md) · [Français](docs/guide/fr.md) · [Italiano](docs/guide/it.md) · [Русский](docs/guide/ru.md) · [日本語](docs/guide/ja.md) · [한국어](docs/guide/ko.md) · [简体中文](docs/guide/zh.md)
 
 > [!WARNING]
-> **v0.9 is new and not stable.** It passed automated tests, but nobody has played with friends on it yet. Keep your own backup of worlds you care about.
+> **v0.9.1 is new and not stable.** It passed automated tests, but nobody has played with friends on it yet. Keep your own backup of worlds you care about.
 
 **Beta.** The chosen person starts the server inside the game, and Nearlan finds it and opens it only to the room. For Minecraft Java, Nearlan can also run the server itself. It has been used to play Minecraft Java between two homes. Other games haven't been tried yet.
 
@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 - Draws a live map of the Minecraft world with your friends and the places you mark. Nobody needs a mod, and anyone can hide their location.
 - Gives the person running the one-click server a panel for difficulty, game mode, time, weather and players, without typing commands.
 - Reads Minecraft crash reports and turns off the mod that most likely caused the crash.
-- For Minecraft Java rooms: finds, installs and syncs mods (Fabric, NeoForge, Forge), modpacks, shaders and resource packs. Each has a page with pictures and a description, and mods that need other mods show them first. It also hands the shared world over so anyone can host it next, and takes a world back to an earlier moment.
+- For Minecraft Java rooms: finds, installs and syncs mods (Fabric, NeoForge, Forge), modpacks, shaders and resource packs. Browse 24 categories, sort and filter, or switch back to the earlier look. If a mod is only on CurseForge, you download it in your browser and Nearlan finds the file, checks it and asks before adding it. Each has a page with pictures and a description, and mods that need other mods show them first. It also hands the shared world over so anyone can host it next, and takes a world back to an earlier moment.
 - Opens your Minecraft launcher, lets you make your own modpacks, and shows everyone's Minecraft face in the room.
 - Keeps running next to the clock so you don't miss invites, and has six themes.
 - Works in 11 languages and updates itself.
@@ -42,7 +42,7 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 - **Finding the game:** on the host's computer, Nearlan looks at the programs that have opened a port (`src/core/game-scan.js`). System and remote administration programs are filtered out.
 - **Friends, files and worlds:** each installation has its own iroh identity (`src/core/peer.js`). Only friends and people in the same room can connect to it, and only items shared with the room are served.
 - **Shared world:** every version carries its history, so Nearlan can tell a newer copy from two copies that were played separately (`src/core/world-info.js`). The previous state is always backed up before a world is replaced.
-- **Mods:** the room shares only mod identifiers. Everyone downloads the files from Modrinth and checks them with SHA-512. The official Forge and NeoForge installers are checked with SHA-256 and run in a temporary folder.
+- **Mods:** the room shares only mod identifiers. Everyone downloads the files from Modrinth and checks them with SHA-512. A mod you downloaded from CurseForge is never sent to others; the room sees only its file name (`src/core/hand-mods.js`). The official Forge and NeoForge installers are checked with SHA-256 and run in a temporary folder.
 - **Modpacks:** only the settings files and mods in known folders of a pack are used, and programs and scripts are skipped (`src/core/modpack.js`). A settings file you already have is backed up before it is replaced.
 - **One-click Minecraft server:** the official server comes from Mojang and is checked with the SHA-1 Mojang publishes. If the PC has no suitable Java, the one Minecraft Launcher uses is downloaded from Mojang and every file is checked the same way. The server runs on a copy of the world and listens only on the room's network (`src/core/mc-server.js`).
 - **Moving the server:** while people play, only the changed 4 KB blocks of the world go to up to two people who agreed to continue it (`src/core/snapshots.js`). When the host is gone, the next person starts from the last backup, and the old host's server stops as soon as it sees the room again (`src/core/mc-handover.js`).
