@@ -33,3 +33,6 @@ export function plainText(markdown, { chars = 3500, most = 50 } = {}) {
   return { parts, cut: left < 0 };
 }
 const trim = (parts) => { while (parts.at(-1)?.k === 'h') parts.pop(); return parts; };
+
+/** Dosya adından aranacak ad: "Jade-1.21.1-Forge-15.10.jar" -> "Jade" */
+export const searchName = (file) => String(file).replace(/\.jar$/i, '').split(/[-_+ .]v?\d|[-_+ ](?=(?:mc|neoforge|forge|fabric)\b)/i)[0].replace(/[-_+]+/g, ' ').trim().slice(0, 60);

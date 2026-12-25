@@ -6,6 +6,7 @@ import path from 'node:path';
 import { downloadVerified, hashFile } from './download.js';
 import { categoriesOf, categoryFilter } from './mod-categories.js';
 import { openPack } from './modpack.js';
+import { misfit } from './mod-file.js';
 import { plainText } from './mod-text.js';
 import { LoaderInstaller, loaderVersions, versionId } from './mod-loaders.js';
 import { LOADERS, MAX_MODS, cleanShare, isLoader, isLoaderVersion, isMcVersion, joinLoader, shareKey, splitLoader } from './mod-list.js';
@@ -59,7 +60,9 @@ export class ModManager extends EventEmitter {
     Object.assign(this, { file: path.join(dataDir, 'modlar.json'), work: path.join(dataDir, 'paket'), backups: path.join(dataDir, 'yedekler', 'minecraft-ayar'), defaultDir, fetcher, download, installer });
     // pack: kurulu mod paketi, extra: paketin içinden gelen modlar, placed: paketin koyduğu ayar dosyaları
     // own: kullanılan kendi paketimizin kimliği (my-packs.js)
-    this.state = { dir: null, mc: null, type: 'fabric', loader: null, mods: [], installed: [], pack: null, extra: [], placed: [], own: null };
+    // hand: CurseForge'dan elle indirilip Nearlan ile eklenen modlar (hand-mods.js). Seçili sürüme uymayan kapatılır, silinmez.
+    this.state = { dir: null, mc: null, type: 'fabric', loader: null, mods: [], installed: [], pack: null, extra: [], placed: [], own: null, hand: [] };
+    this.handOn = new Set(); // elle eklenenlerden şu an açık olanlar
     this.icons = new Map(); // mod -> resim adresi
     this.texts = new Map(); // mod -> kısa açıklama
     this.info = { found: false, launcher: false, local: [], foreign: [] };
@@ -82,6 +85,7 @@ export class ModManager extends EventEmitter {
         mods: ok(s.mods).map((m) => ({ ...m, needs: Array.isArray(m.needs) ? m.needs : [] })), installed: ok(s.installed),
         pack: s.pack && typeof s.pack.version === 'string' ? s.pack : null, extra: ok(s.extra), placed: (Array.isArray(s.placed) ? s.placed : []).filter((p) => typeof p?.path === 'string' && typeof p.sha512 === 'string'),
         own: typeof s.own === 'string' ? s.own : null,
+        hand: ok(s.hand).filter((h) => typeof h.id === 'string' && typeof h.title === 'string' && Array.isArray(h.types)),
       };
     }
     await fs.rm(this.work, { recursive: true, force: true }).catch(() => {});
@@ -98,13 +102,14 @@ export class ModManager extends EventEmitter {
       pack: pack && { project: pack.project, version: pack.version, title: pack.title, number: pack.number }, extra: extra.map((x) => x.file),
       dir: this.dir, ...this.info, mc, type, loader, versionId: loader && versionId(type, mc, loader), versions: this.versions, busy: this.busy, key: this.key(),
       mods: mods.map((m) => this.brief(m)),
+      hand: this.state.hand.map((h) => ({ file: h.file, title: h.title, number: h.number, on: this.handOn.has(h.file), paused: h.paused === true })),
     };
   }
   brief({ project, title, number, auto }) { return { project, title, number, auto, icon: this.icons.get(project) ?? null }; }
   key() { const { mc, type, loader, mods } = this.state; return shareKey({ mc, mods, loader: joinLoader(type, loader) }); }
   share() {
     const { mc, type, loader, mods, pack } = this.state;
-    return cleanShare({ mc, loader: joinLoader(type, loader), mods, other: this.info.foreign, pack });
+    return cleanShare({ mc, loader: joinLoader(type, loader), mods, other: [...this.state.hand.map((h) => h.file).filter((f) => this.handOn.has(f)), ...this.info.foreign], pack });
   }
 
   /** İşler sırayla yapılır; iki tıklama aynı klasörde çakışmaz. */
@@ -127,8 +132,9 @@ export class ModManager extends EventEmitter {
     const has = await Promise.all(['launcher_profiles.json', 'launcher_profiles_microsoft_store.json', 'versions', 'options.txt', 'saves', 'mods', 'minecraftinstance.json'].map((f) => exists(path.join(this.dir, f))));
     const local = [];
     for (const n of await fs.readdir(path.join(this.dir, 'versions')).catch(() => [])) if (isMcVersion(n) && await exists(path.join(this.dir, 'versions', n, `${n}.json`))) local.push(n);
-    const mine = new Set(this.state.installed.map((m) => m.file.toLowerCase()));
-    const files = await fs.readdir(this.modsDir).catch(() => []);
+    const mine = new Set([...this.state.installed, ...this.state.hand].map((m) => m.file.toLowerCase()));
+    const files = await fs.readdir(this.modsDir).catch(() => []), low = new Set(files.map((f) => f.toLowerCase()));
+    this.handOn = new Set(this.state.hand.map((h) => h.file).filter((f) => low.has(f.toLowerCase())));
     this.info = { found: has.some(Boolean), launcher: has[0] || has[1] || has[2], local, foreign: files.filter((f) => /\.jar$/i.test(f) && !mine.has(f.toLowerCase())).slice(0, 300) };
   }
   async setDir(dir) {
@@ -137,7 +143,7 @@ export class ModManager extends EventEmitter {
       if (dir && path.resolve(dir) === path.resolve(this.dir)) return;
       if (path.basename(dir ?? '').toLowerCase() === 'mods') dir = path.dirname(dir);
       // Eski klasördeki modlar yerinde kalır; onları artık Nearlan yönetmez.
-      this.state = { ...old, dir, installed: [], mods: [], pack: null, extra: [], placed: [], own: null };
+      this.state = { ...old, dir, installed: [], mods: [], pack: null, extra: [], placed: [], own: null, hand: [] };
       await this.scan();
       if (!this.info.found) { this.state = old; throw new Error('MC_YOK'); }
       await this.save();
@@ -331,6 +337,7 @@ export class ModManager extends EventEmitter {
     await fs.rename(path.join(this.modsDir, from), path.join(this.modsDir, to)).catch((e) => { throw ['EBUSY', 'EPERM', 'EACCES'].includes(e.code) ? new Error('MC_ACIK', { cause: e }) : e; });
     // Paketin içinden gelen mod da kapatılabilir; listede kalırsa bir sonraki işte yanlış sayılır.
     for (const k of ['installed', 'extra']) this.state[k] = this.state[k].filter((x) => x.file !== from);
+    for (const x of this.state.hand) if (x.file === from.replace(OFF, '')) x.paused = to.endsWith(OFF);
     await this.save();
   }
   /** Sürümü ya da yükleyiciyi değiştirir; ikisi de aynıysa modları günceller. Bulunamayan varsa önce sorar. */
@@ -339,7 +346,7 @@ export class ModManager extends EventEmitter {
       if (this.state.pack) throw new Error('PAKET_VAR');
       const to = await this.target(mc, type, this.state.type), { versions } = to;
       mc = to.mc;
-      if (!this.state.mods.some((m) => !m.auto)) {
+      if (!this.state.mods.some((m) => !m.auto) && !this.state.hand.length) {
         this.state = { ...this.state, mc, type, loader: null };
         this.versions = versions;
         await this.save();
@@ -496,26 +503,92 @@ export class ModManager extends EventEmitter {
       const files = [];
       for (const f of this.info.foreign) if (safeJar(f)) files.push({ file: f, sha512: await hashFile(path.join(this.modsDir, f), 'sha512') });
       if (!files.length) return { added: 0, other: 0 };
-      const found = (await this.fetcher(`${MODRINTH}version_files`, { method: 'POST', body: { hashes: files.map((f) => f.sha512), algorithm: 'sha512' } })) ?? {};
-      const have = new Set(this.state.mods.map((m) => m.project)), fresh = [];
+      const found = await this.known(files.map((f) => f.sha512)), have = new Set(this.state.mods.map((m) => m.project)), fresh = [];
       for (const f of files) {
-        const v = found[f.sha512];
-        if (!v || have.has(v.project_id) || !v.loaders?.includes(this.state.type) || !v.game_versions?.includes(this.state.mc)) continue;
-        const src = v.files.find((x) => x.hashes.sha512 === f.sha512);
+        const v = found.get(f.sha512);
+        if (!v || have.has(v.project_id)) continue;
         have.add(v.project_id);
-        fresh.push({ ...this.toMod({ ...v, files: [{ ...src, primary: true }] }, null, false, this.state.type), file: f.file });
+        fresh.push(this.fromFile(v, f));
       }
       if (!fresh.length) return { added: 0, other: files.length };
-      const names = await this.titles(fresh.map((m) => m.project));
-      for (const m of fresh) m.title = String(names.get(m.project) ?? m.title).slice(0, 80);
-      const missing = [...new Set(fresh.flatMap((m) => m.needs))].filter((p) => !have.has(p));
-      const base = [...this.state.mods, ...fresh];
-      const r = missing.length ? await this.resolve(missing, this.state.mc, this.state.type, base) : { mods: base };
-      for (const m of r.mods) if (missing.includes(m.project)) m.auto = true;
-      this.state.installed.push(...fresh.map(({ file, sha512 }) => ({ file, sha512 })));
-      await this.apply({ ...this.state, mods: r.mods });
+      await this.take(fresh);
       return { added: fresh.length, other: files.length - fresh.length };
     });
+  }
+  /** Dosyası elimizde olan modlardan Modrinth'te bulunan ve seçili sürüme uyanlar: özet -> sürüm */
+  async known(hashes) {
+    const got = (await this.fetcher(`${MODRINTH}version_files`, { method: 'POST', body: { hashes, algorithm: 'sha512' } })) ?? {};
+    return new Map(hashes.filter((x) => got[x]?.loaders?.includes(this.state.type) && got[x].game_versions?.includes(this.state.mc) && got[x].files?.some((f) => f.hashes?.sha512 === x)).map((x) => [x, got[x]]));
+  }
+  fromFile(v, { file, sha512 }) { return { ...this.toMod({ ...v, files: [{ ...v.files.find((x) => x.hashes.sha512 === sha512), primary: true }] }, null, false, this.state.type), file }; }
+  /** Klasörde duran dosyaları gerektirdikleriyle birlikte listeye alır. */
+  async take(fresh) {
+    const have = new Set([...this.state.mods, ...fresh].map((m) => m.project));
+    const names = await this.titles(fresh.map((m) => m.project));
+    for (const m of fresh) m.title = String(names.get(m.project) ?? m.title).slice(0, 80);
+    const missing = [...new Set(fresh.flatMap((m) => m.needs))].filter((p) => !have.has(p));
+    const base = [...this.state.mods, ...fresh];
+    const r = missing.length ? await this.resolve(missing, this.state.mc, this.state.type, base) : { mods: base };
+    for (const m of r.mods) if (missing.includes(m.project)) m.auto = true;
+    this.state.installed.push(...fresh.map(({ file, sha512 }) => ({ file, sha512 })));
+    await this.apply({ ...this.state, mods: r.mods });
+  }
+
+  // ---- elle indirilenler ----
+  /** Kişinin indirip onayladığı dosyayı ekler. it: hand-mods.js'in okuduğu bilgi, force: "yine de ekle" */
+  addFile(it, force = false) {
+    return this.run('Mod ekleniyor', async () => {
+      if (!this.info.found) throw new Error('MC_YOK');
+      if (!safeJar(it.file)) throw new Error('MOD_BOZUK');
+      const { mc, type } = this.state, at = (f) => path.join(this.modsDir, f), busy = (e) => { throw ['EBUSY', 'EPERM', 'EACCES'].includes(e.code) ? new Error('MC_ACIK', { cause: e }) : e; };
+      const v = (await this.known([it.sha512]).catch(() => new Map())).get(it.sha512), old = this.state.hand.find((h) => h.id === it.id);
+      await fs.mkdir(this.modsDir, { recursive: true });
+      // Onaylanan dosya ile konulan dosya aynı olmalı: önce kopyalanır, sonra özeti denetlenir.
+      const tmp = at(`${it.sha512.slice(0, 16)}.nearlan`), was = old && at(old.file + (this.handOn.has(old.file) ? '' : OFF)), aside = old && at(`${old.file}.nearlan-eski`);
+      let file = it.file, moved = false, placed = false;
+      const before = this.state.hand;
+      try {
+        await fs.copyFile(it.full, tmp).catch((e) => { throw e.code === 'ENOENT' ? new Error('ELLE_YOK') : e; });
+        if ((await hashFile(tmp, 'sha512')) !== it.sha512) throw new Error('HASH_UYUSMADI');
+        if (old && await exists(was)) { await fs.rename(was, aside).catch(busy); moved = true; }
+        while (await exists(at(file)) || await exists(at(file + OFF))) file = file.replace(/\.jar$/i, '-2.jar');
+        await fs.rename(tmp, at(file));
+        placed = true;
+        this.state.hand = this.state.hand.filter((h) => h !== old);
+        if (v) {
+          if (this.state.mods.some((m) => m.project === v.project_id)) throw new Error('ELLE_VAR');
+          await this.take([this.fromFile(v, { file, sha512: it.sha512 })]);
+        } else {
+          this.state.hand = [...this.state.hand, { file, sha512: it.sha512, id: it.id, title: it.title, number: it.number, types: it.types, ranges: it.ranges, ...(force ? { forced: `${type} ${mc}` } : {}) }];
+          await this.apply({ ...this.state });
+        }
+        if (moved) await fs.rm(aside, { force: true }).catch(() => {});
+      } catch (e) {
+        // Yarım kalırsa klasör eski hâline döner.
+        Object.assign(this.state, { hand: before, installed: this.state.installed.filter((x) => x.file !== file || !placed) });
+        if (placed) await fs.rm(at(file), { force: true }).catch(() => {});
+        if (moved) await fs.rename(aside, was).catch(() => {});
+        await this.save();
+        throw e;
+      } finally { await fs.rm(tmp, { force: true }).catch(() => {}); }
+    });
+  }
+  removeFile(file) {
+    return this.run('Mod kaldırılıyor', async () => {
+      const h = this.state.hand.find((x) => x.file === file);
+      if (!h) return;
+      for (const f of [h.file, h.file + OFF]) await this.drop({ file: f, sha512: h.sha512 });
+      this.state.hand = this.state.hand.filter((x) => x !== h);
+      await this.save();
+    });
+  }
+  handFits(h, mc, type) { return !h.paused && (h.forced === `${type} ${mc}` || misfit(h, mc, type) === null); }
+  /** Seçili sürüme uymayan elle eklenmiş modu kapatır, uyanı yeniden açar. */
+  async fitHand(mc, type) {
+    for (const h of this.state.hand) {
+      const on = path.join(this.modsDir, h.file), off = on + OFF, [from, to] = this.handFits(h, mc, type) ? [off, on] : [on, off];
+      if (await exists(from) && !(await exists(to))) await fs.rename(from, to).catch((e) => { throw ['EBUSY', 'EPERM', 'EACCES'].includes(e.code) ? new Error('MC_ACIK', { cause: e }) : e; });
+    }
   }
 
   // ---- kurulum ----
@@ -523,10 +596,11 @@ export class ModManager extends EventEmitter {
   async apply({ mc, type, loader, mods, pack = this.state.pack, extra = null, own = this.state.own }) {
     await this.scan();
     if (!this.info.found) throw new Error('MC_YOK');
-    if (mods.length) loader ??= await this.latestLoader(mc, type);
+    const any = mods.length > 0 || this.state.hand.some((h) => this.handFits(h, mc, type));
+    if (any) loader ??= await this.latestLoader(mc, type);
     // Yükleyici modlardan önce kurulur: kurulamazsa eski modlar yerinde kalır.
     let ready = null;
-    if (mods.length && this.info.launcher) {
+    if (any && this.info.launcher) {
       if (type === 'fabric') ready = await this.writeFabric(await this.fabricProfile(mc, loader));
       else ready = await this.installer.ensure({ dir: this.dir, type, mc, loader, name: LOADERS[type], step: (t, p) => this.step(t, p) });
     }
@@ -569,6 +643,7 @@ export class ModManager extends EventEmitter {
         await this.drop(i);
         installed.splice(installed.indexOf(i), 1);
       }
+      await this.fitHand(mc, type);
       if (ready) await this.selectProfile(ready);
       this.state = { ...this.state, mc, type, loader, mods, installed: next, pack: mods.length ? pack : null, extra: bundled, own };
     } finally { await this.save(); }

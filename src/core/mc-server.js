@@ -302,7 +302,15 @@ export class McServer extends EventEmitter {
         await fs.copyFile(src, to);
       }
     }
-    this.left = (share.other ?? []).slice(0, 20);
+    // CurseForge'dan elle eklenenler: listede adı geçen ve bu bilgisayarda olanlar sunucuya da konur.
+    const hand = new Set();
+    for (const x of this.mods.state.hand) {
+      const src = path.join(this.mods.modsDir, x.file);
+      if (!share.other?.includes(x.file) || !this.mods.handOn.has(x.file) || !safeJar(x.file) || !(await exists(src))) continue;
+      hand.add(x.file);
+      if (!this.skip.has(x.file) && await put(src, x.file)) n++;
+    }
+    this.left = (share.other ?? []).filter((x) => !hand.has(x)).slice(0, 20);
     return n;
   }
 
