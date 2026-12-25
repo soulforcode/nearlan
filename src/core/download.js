@@ -96,6 +96,13 @@ export async function readZipFile(fh, en, max = 1024 * 1024) {
   return en.method === 8 ? inflateRawSync(raw, { maxOutputLength: max }) : raw;
 }
 
+/** Dışarıdan gelen göreli yol klasörün dışına çıkamaz; dönüş parçaları. */
+export function safeParts(rel) {
+  const parts = rel.split('/');
+  if (/^[/]|[:*?"<>|\x00-\x1f\\]/.test(rel) || parts.some((x) => !x || x === '.' || x === '..' || /[. ]$/.test(x) || RESERVED.test(x))) throw new Error('ZIP_GUVENSIZ_YOL');
+  return parts;
+}
+
 /** select(ad) -> hedef göreli yol ya da null (atla). */
 export async function unzip(file, destDir, { select = (n) => n, maxTotal = 20 * 1024 ** 3, maxFiles = 50000 } = {}) {
   const root = path.resolve(destDir);
@@ -108,8 +115,7 @@ export async function unzip(file, destDir, { select = (n) => n, maxTotal = 20 * 
       if (en.name.endsWith('/')) continue;
       const rel = select(en.name);
       if (!rel) continue;
-      const parts = rel.split('/');
-      if (/^[/]|[:*?"<>|\x00-\x1f]/.test(rel) || parts.some((x) => !x || x === '.' || x === '..' || /[. ]$/.test(x) || RESERVED.test(x))) throw new Error('ZIP_GUVENSIZ_YOL');
+      const parts = safeParts(rel);
       if (en.flags & 1) throw new Error('ZIP_SIFRELI');
       if (en.madeBy === 3 && ((en.attrs >>> 16) & 0o170000) === 0o120000) throw new Error('ZIP_GUVENSIZ_YOL'); // sembolik bağlantı
       if (en.method !== 0 && en.method !== 8) throw new Error('ZIP_BOZUK');

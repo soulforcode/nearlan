@@ -4,12 +4,13 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { downloadVerified, unzip } from './download.js';
 import { fillTemplate, resolveInside, resolveOptions } from './recipes.js';
 
 const LOG_LINES = 1000;
 const KEEP_BACKUPS = 10;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 
 export class ServerManager extends EventEmitter {
   /** dataDir: sunucular, indirilenler ve yedekler. builtinServer: test sunucusunun betiği. */
@@ -29,6 +30,8 @@ export class ServerManager extends EventEmitter {
   addLog(line) {
     // Renk kodlarını ve denetim karakterlerini temizle.
     const clean = line.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/[^\P{Cc}\t]/gu, '').slice(0, 2000);
+    this.emit('line', clean);
+    if (this.hush?.(clean)) return; // Nearlan'ın kendi sorusunun yanıtı
     this.log.push(clean);
     if (this.log.length > LOG_LINES) this.log.shift();
     this.emit('log', clean);
@@ -226,7 +229,7 @@ export class ServerManager extends EventEmitter {
     const { exited } = this;
     if (recipe.durdur.komut) this.sendCommand(recipe.durdur.komut);
     else this.child?.stdin.end();
-    const clean = await Promise.race([exited.then(() => true), sleep(recipe.durdur.bekle * 1000).then(() => false)]);
+    const clean = await Promise.race([exited.then(() => true), sleep(recipe.durdur.bekle * 1000, null, { ref: false }).then(() => false)]);
     if (!clean) { this.addLog('— zamanında kapanmadı, zorla kapatıldı —'); await this.kill(); }
     if (await this.hasSaves(recipe)) await this.backup(recipe, 'kapanis').catch((e) => this.addLog(`— yedek alınamadı: ${e.message} —`));
     await this.settle(true);

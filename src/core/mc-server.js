@@ -133,6 +133,7 @@ export class McServer extends EventEmitter {
           m.pairs = m.online ? before : [...before, ...(await toOffline(world, [path.join(this.mods.dir, 'usercache.json'), path.join(dir, 'usercache.json')])).filter(([id]) => !known.has(id))];
           await fs.writeFile(path.join(dir, 'nearlan-oyuncu.json'), JSON.stringify(m.pairs));
           const rules = await fs.readFile(path.join(world, 'level.dat')).then(readRules).catch(() => ({ difficulty: DIFFICULTY.includes(o.difficulty) ? o.difficulty : 'normal', gamemode: MODES.includes(o.mode) ? o.mode : 'survival', hardcore: false }));
+          Object.assign(now, { gamemode: rules.gamemode, hardcore: rules.hardcore });
           await fs.writeFile(path.join(dir, 'server.properties'), properties(await fs.readFile(path.join(dir, 'server.properties'), 'utf8').catch(() => ''), {
             'server-ip': bindIp, 'server-port': port, 'level-name': 'world', 'online-mode': m.online, 'enforce-secure-profile': false, 'max-players': 10, motd: `Nearlan: ${m.name}`, 'spawn-protection': 0, 'enable-rcon': false, 'enable-query': false, 'enable-jmx-monitoring': false, 'management-server-enabled': false,
             'white-list': false, 'allow-flight': true, 'sync-chunk-writes': false, 'view-distance': this.pref().view, 'pause-when-empty-seconds': 60, difficulty: rules.difficulty, gamemode: rules.gamemode, hardcore: rules.hardcore, 'level-seed': m.fresh ? String(o.seed ?? '').slice(0, 40) : '',
@@ -323,16 +324,28 @@ export class McServer extends EventEmitter {
     const { session, epoch, id, rev, no, hist, name, mc, type, loader, online } = now.m;
     return { oturum: session, sira: epoch, id, rev, no, hist, name, mc, type, loader, online, atla: [...this.skip], mods: now.share ?? null, anlik: now.snap.view() };
   }
+  saved(ms = 120000) {
+    return new Promise((res, rej) => {
+      const on = (l) => { if (/\bSaved the (game|world)/i.test(l)) end(res); }, t = setTimeout(() => end(() => rej(new Error('ZAMAN_ASIMI'))), ms);
+      const end = (f) => { clearTimeout(t); this.servers.off('line', on); f(); };
+      this.servers.on('line', on);
+    });
+  }
+  /** Harita tazelensin diye dünya diske yazılır; oyun durmaz. */
+  save() {
+    const { now } = this;
+    if (!now?.dir || this.servers.status !== 'calisiyor') return Promise.resolve();
+    if (now.saving) return now.saving;
+    now.light ??= (async () => { const done = this.saved(30000); this.servers.sendCommand('save-all'); await done; })().finally(() => { now.light = null; });
+    return now.light;
+  }
   /** Oyun sürerken yedek: sunucu bir an kaydetmeyi durdurur, değişenler alınır. */
   async backup() {
     const now = this.now;
     if (!now?.snap || this.servers.status !== 'calisiyor') return null;
     now.saving ??= (async () => {
-      const saved = new Promise((res, rej) => {
-        const on = (l) => { if (/\bSaved the (game|world)/i.test(l)) end(res); }, t = setTimeout(() => end(() => rej(new Error('ZAMAN_ASIMI'))), 120000);
-        const end = (f) => { clearTimeout(t); this.servers.off('log', on); f(); };
-        this.servers.on('log', on);
-      });
+      await now.light?.catch(() => {}); // haritanın kaydı sürüyorsa onun "kaydedildi" satırı bizimki sanılmasın
+      const saved = this.saved();
       this.servers.sendCommand('save-off');
       this.servers.sendCommand('save-all flush');
       try { await saved; return await now.snap.take(); } finally { this.servers.sendCommand('save-on'); now.saving = null; }
@@ -370,6 +383,7 @@ export class McServer extends EventEmitter {
     const clean = String(line ?? '').replace(/[\p{Cc}]/gu, ' ').trim().replace(/^\//, '').slice(0, 300);
     if (!this.now || !clean || this.servers.status !== 'calisiyor') return false;
     if (/^stop\b/i.test(clean)) { this.servers.stop(); return true; }
+    this.emit('typed', clean);
     this.servers.addLog(`> ${clean}`);
     return this.servers.sendCommand(clean);
   }

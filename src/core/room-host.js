@@ -359,7 +359,7 @@ export class RoomHost extends EventEmitter {
       case 'canli': {
         const links = {};
         for (const x of this.members.values()) if (x !== m) { const s = cleanSample(msg.hatlar?.[x.id]); if (s) links[x.id] = s; }
-        m.live = { links, net: cleanSample(msg.net) };
+        m.live = { links, net: cleanSample(msg.net), ...(msg.zor === true && this.server.memberId === m.id && this.server.status === 'calisiyor' ? { zor: true } : {}) };
         return;
       }
       case 'ayril':

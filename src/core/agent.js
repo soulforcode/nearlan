@@ -8,6 +8,7 @@ import { fillTemplate, recipePorts, resolveOptions } from './recipes.js';
 import { OWN_ID, OWN_SHA, cleanOwn, isListening, ownRecipe } from './own-server.js';
 import { createScanner, isServer, stableUdp } from './game-scan.js';
 import { cleanSample, fromPeers } from './live.js';
+import { Strain } from './strain.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -28,12 +29,16 @@ export class Agent extends EventEmitter {
    * network: SimpleNetwork ya da FullNetwork, startNet: ağ başlatma değerleri
    * getRecipes: () => [{ recipe, sha, approved }], servers: ServerManager
    */
-  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, getFace = () => null, hasLooks = () => false, peerId = null, liveMs = 4000 }) {
+  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, getFace = () => null, hasLooks = () => false, peerId = null, liveMs = 4000, readLoad }) {
     super();
     Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey, getFace, hasLooks, peerId });
     this.chat = [];
     this.live = null; // oda sahibinden gelen canlı tablo
-    this.liveTimer = setInterval(() => this.reportLive().catch(() => {}), liveMs);
+    this.load = new Strain({ read: readLoad });
+    this.strain = null; // sunucu bizdeyken bilgisayarımızın zorlanma nedeni
+    this.onLine = (l) => this.load.line(l);
+    servers.on('line', this.onLine);
+    this.liveTimer = setInterval(() => { this.checkStrain(); this.reportLive().catch(() => {}); }, liveMs);
     this.self = null;
     this.room = null;
     this.netState = 'kapali';
@@ -130,6 +135,18 @@ export class Agent extends EventEmitter {
   offerFile({ id, name, size }) { this.send({ t: 'dosya', id, ad: name, boyut: size }); }
   shareWorld(w) { this.send({ t: 'dunya', paket: w }); }
   reportWorld(rev) { this.send({ t: 'dunyaDurum', rev }); }
+  /** Yalnızca sunucu bizde açıkken bakılır. Odaya nedeni değil, zorlandığı gider. */
+  checkStrain() {
+    const s = this.room?.server, hosting = Boolean(this.self && s?.status === 'calisiyor' && s.memberId === this.self.id && !this.closing);
+    if (!hosting) this.load.reset();
+    const now = hosting ? this.load.sample() : null;
+    if (now === this.strain) return;
+    const began = now && !this.strain;
+    this.strain = now;
+    this.emit('log', `zorlanma: ${now ?? 'bitti'}`);
+    if (began) this.emit('strain', now);
+    this.emit('state');
+  }
   /** EasyTier'in kendi ölçümleri okunur; ek port açılmaz. Kendi internete yalnız oyun açıkken bakılır. */
   async reportLive() {
     const R = this.room;
@@ -144,7 +161,7 @@ export class Agent extends EventEmitter {
       }
       const n = this.netSamples ?? [], ok = n.filter((x) => x.ms !== null);
       const net = n.length >= 2 ? cleanSample([ok.length ? ok.reduce((s, x) => s + x.ms, 0) / ok.length : null, n.reduce((s, x) => s + x.loss, 0) / n.length]) : null;
-      this.send({ t: 'canli', hatlar: fromPeers(await this.network.peers(), R.members.filter((m) => m.id !== this.self.id)), net });
+      this.send({ t: 'canli', hatlar: fromPeers(await this.network.peers(), R.members.filter((m) => m.id !== this.self.id)), net, zor: this.strain ? true : undefined });
     } finally { this.liveBusy = false; }
   }
 
@@ -506,6 +523,7 @@ export class Agent extends EventEmitter {
   async shutdown() {
     this.closing = true;
     clearInterval(this.liveTimer);
+    this.servers.off('line', this.onLine);
     this.updateWatch();
     await this.stopServer().catch(() => {});
     await this.closeMeasure().catch(() => {});

@@ -17,20 +17,24 @@ export const ENGINE = {
   },
 };
 
-export async function engineReady(dir) {
-  for (const [name, sha] of Object.entries(ENGINE.files)) {
+/** Basit bağlantı ağ kartı kurmaz; Store sürümü sürücü dosyasını hiç almaz. */
+const wanted = (noDriver) => Object.entries(ENGINE.files).filter(([name]) => !noDriver || name !== 'wintun.dll');
+
+export async function engineReady(dir, { noDriver = false } = {}) {
+  for (const [name, sha] of wanted(noDriver)) {
     if ((await sha256File(path.join(dir, name)).catch(() => null)) !== sha) return false;
   }
   return true;
 }
 
-export async function ensureEngine({ dir, cacheDir, onProgress, signal }) {
-  if (await engineReady(dir)) return;
+export async function ensureEngine({ dir, cacheDir, noDriver = false, onProgress, signal }) {
+  if (await engineReady(dir, { noDriver })) return;
+  const names = new Set(wanted(noDriver).map(([name]) => name));
   const zip = path.join(cacheDir, ENGINE.sha256);
   await downloadVerified({ ...ENGINE, dest: zip, onProgress, signal });
   await fs.rm(dir, { recursive: true, force: true });
-  await unzip(zip, dir, { select: (n) => { const b = n.split('/').pop(); return ENGINE.files[b] ? b : null; } });
+  await unzip(zip, dir, { select: (n) => { const b = n.split('/').pop(); return names.has(b) ? b : null; } });
   // Antivirüs dosyayı sessizce silmiş olabilir; yeniden bak.
-  if (!(await engineReady(dir))) throw new Error('AG_DOSYASI_YOK');
+  if (!(await engineReady(dir, { noDriver }))) throw new Error('AG_DOSYASI_YOK');
   await fs.rm(zip, { force: true });
 }
