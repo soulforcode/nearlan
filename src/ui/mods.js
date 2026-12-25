@@ -1,6 +1,8 @@
 // "Minecraft için Modlar" ekranı: modlar, hazır mod paketleri, shader ve doku paketleri, dünya yedekleri. Yalnızca Minecraft içindir.
 import { locale, t, tr } from './i18n.js';
 import { CATEGORIES } from '../core/mod-categories.js';
+import { createModern } from './mods-modern.js';
+import { createHandMods } from './hand-mods.js';
 import { icon } from './icons.js';
 
 const LOADERS = [['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['forge', 'Forge']];
@@ -13,6 +15,9 @@ const st = { tab: 'mod', s: { mod: fresh(), paket: fresh(), shader: fresh(), dok
 /** Ortak yardımcıları app.js verir; böylece ekran parçaları tek yerde kalır. */
 export function createMods({ h, btn, act, say, nf, select, brand, bold, langPicker, getV, render, goBack, confirmRow, ask, confirmed, offList, openPane, closePane, playButton }) {
   let timer = null;
+  const hand = createHandMods({ h, btn, act, say, bold, getV, icon, nameOf, findMod: (q) => search(q) });
+  const modern = () => getV().settings.modView !== 'legacy';
+  const scroller = () => document.querySelector('.raflar, .arama');
   const compact = (n) => new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
   const level6 = (S) => S?.room?.level >= 6;
   const size = (b) => (b >= 1e9 ? `${nf(b / 1e9, 1)} GB` : `${nf(Math.max(1, b / 1e6))} MB`);
@@ -34,17 +39,19 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
     render();
   }
   /** Sürüm ya da yükleyici değişince eski sonuçlar geçersizdir. */
-  function refind() { Object.values(st.s).forEach(forget); Object.values(st.pages).forEach(load); find(); }
+  function refind() { Object.values(st.s).forEach(forget); Object.values(st.pages).forEach(load); M2.forget(); fill(); }
+  /** Açık sekmenin listesi yoksa getirir. Kendi paketimiz iki görünümde de aynı ekranda düzenlenir. */
+  function fill() { if (modern() && st.tab !== 'paketim') M2.load(); else if (st.s[st.tab] && !st.s[st.tab].hits) find(); else render(); }
   function forget(s) { s.seq++; s.searching = false; s.hits = null; s.seen.clear(); }
   const seenKey = (s) => (s.cat ?? '') + '|' + s.q.trim();
   async function open(tab = st.tab) {
     st.tab = tab;
     act('dunyaListe');
-    if (await act('modAc') && !st.s[st.tab]?.hits) find();
+    if (await act('modAc')) fill();
     pictures();
   }
-  function search(q) { forget(st.s.mod); Object.assign(st.s.mod, { q, cat: null }); delete st.pages.mod; open('mod'); }
-  function go(tab) { if (tab === st.tab) delete st.pages[tab]; st.tab = tab; clearTimeout(timer); if (st.s[tab] && !st.s[tab].hits) find(); else render(); if (tab === 'dunya') act('dunyaListe'); if (['modlarim', 'paketim'].includes(tab)) pictures(); scrollTo(0, 0); }
+  function search(q) { forget(st.s.mod); Object.assign(st.s.mod, { q, cat: null }); M2.search(q); delete st.pages.mod; open('mod'); }
+  function go(tab) { if (tab === st.tab) delete st.pages[tab]; st.tab = tab; clearTimeout(timer); fill(); if (tab === 'dunya') act('dunyaListe'); if (['modlarim', 'paketim'].includes(tab)) pictures(); scrollTo(0, 0); }
   /** Kurulu modların resimleri; ekranı bekletmez. */
   const pictures = () => window.nearlan.yap('modResim');
 
@@ -82,7 +89,7 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
           h('div.satir.sar', {}, btn(p.mb ? t`İndir ve eşitle (${nf(p.mb, 1)} MB)` : t`Eşitle`, async () => { if (await act('modEsitle', p.key, 'mod')) { st.preview = null; say(t`Modların odayla aynı.`); refind(); } }, { cls: 'ana', busy: 'mod', disabled: Boolean(M.busy), 'data-k': 'modesitle' }),
             btn(t`Vazgeç`, () => { st.preview = null; render(); })))
           : h('div.satir', {}, btn(t`Farkları gör`, async () => { const r = await act('modOnizle'); if (r) { st.preview = r; render(); } }, { cls: 'ana', busy: 'modOnizle', disabled: Boolean(M.busy), 'data-k': 'modonizle' })),
-      L.other.length > 0 && h('div.uyari', {}, h('p.kucuk', {}, t`Bunlar Modrinth'te yok, kendiliğinden inmez. Paylaşan kişiden nereden indirdiğini öğren:`, ' ', h('b', {}, L.other.join(', ')))),
+      hand.roomRest(L, M),
       h('div.satir.sar', {}, !same && M.key && !mine && share(t`Benimkini paylaş`, 'yazi'), (mine || S.owner) && btn(t`Paylaşımı kaldır`, () => act('modPaylas', false), { cls: 'yazi', 'data-k': 'modkaldir' })));
   }
   function looksRoom(S) {
@@ -105,18 +112,24 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
   }
 
   // ---- modlar ----
+  const playable = (M) => M.key || M.hand.some((x) => x.on);
   function howToPlay(M) {
-    return M.key && h('div.oynama', {}, h('h3', {}, t`Modlarla oynamak için`), h('ol.yapilacak', {},
+    return playable(M) && h('div.oynama', {}, h('h3', {}, t`Modlarla oynamak için`), playList(M), playButton('mcbaslat3'));
+  }
+  /** Aynı adımlar, modern görünümün açılır penceresi için. */
+  const steps = (M) => [h('header', {}, h('h2', { id: 'pencere-baslik' }, t`Modlarla oynamak için`)), playList(M), h('div.satir', {}, playButton('mcbaslat3', 'ana'))];
+  function playList(M) {
+    return h('ol.yapilacak', {},
       h('li', {}, t`Minecraft Launcher açıksa kapatıp yeniden aç.`),
       h('li', {}, bold(M.launcher ? t`Sol alttan **Nearlan** profilini seçip Oyna de.` : t`Sürüm listesinden **${M.versionId}** sürümünü seç.`)),
-      h('li', {}, t`Eski dünyanı modlarla açmadan önce kopyasını al; geri dönüş her zaman mümkün olmaz.`)), playButton('mcbaslat3'));
+      h('li', {}, t`Eski dünyanı modlarla açmadan önce kopyasını al; geri dönüş her zaman mümkün olmaz.`));
   }
   const removePack = () => (confirmed('paketsil') ? confirmRow(t`Paketin modları kaldırılacak. Senin değiştirmediğin ayar dosyaları da eski hâline dönecek.`, async () => { if (await act('paketKaldir', undefined, 'mod')) say(t`Mod paketi kaldırıldı.`); })
     : btn(t`Paketi kaldır`, () => ask('paketsil'), { disabled: Boolean(getV().mods.busy), 'data-k': 'paketkaldir' }));
   const picture = (m) => (m.icon ? h('img', { src: m.icon, alt: '', width: 44, height: 44, loading: 'lazy' }) : h('span.simgesiz', { 'aria-hidden': 'true' }, [...m.title][0] ?? ''));
   /** Modun Nearlan içindeki sayfasını açar. own: kendi paketimiz, back: dönülecek sekme. */
   function visit({ project, title, icon: image = null, text = '', downloads = null, cats = [] }, { kind = 'mod', own = null, back = null } = {}) {
-    const tab = own ? 'paketim' : kind, p = { project, title, icon: image, text, downloads, cats, kind, own: own?.id ?? null, back, at: document.querySelector('.arama')?.scrollTop ?? 0 };
+    const tab = own ? 'paketim' : kind, p = { project, title, icon: image, text, downloads, cats, kind, own: own?.id ?? null, back, at: scroller()?.scrollTop ?? 0 };
     st.pages[tab] = p;
     st.tab = tab;
     load(p);
@@ -133,8 +146,8 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
     const p = st.pages[st.tab];
     delete st.pages[st.tab];
     if (p.back) { go(p.back); return; }
-    if (st.s[st.tab].hits) render(); else find();
-    const list = document.querySelector('.arama');
+    fill();
+    const list = scroller();
     if (list) list.scrollTop = p.at;
   }
   const titleButton = (m, o) => h('button.baslik', { type: 'button', onclick: () => visit(m, o), title: t`Sayfasını aç`, 'data-k': 'sayfa-' + m.project }, m.title);
@@ -148,7 +161,7 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
     h('div.satir', {}, btn(t`Yine de geç`, () => changeVersion(st.ask.mc, st.ask.type, true, pack), { cls: 'ana', 'data-k': 'modzorla' }), btn(t`Vazgeç`, () => { st.ask = null; render(); })));
   /** Modlar sekmesinin sol yanı: hangi sürüm için aranıyor. */
   function modSide(M) {
-    const off = Boolean(M.busy), count = M.mods.filter((m) => !m.auto).length, versions = M.versions ?? (M.mc ? [M.mc] : []), mine = getV().packs.find((p) => p.active);
+    const off = Boolean(M.busy), count = M.mods.filter((m) => !m.auto).length + M.hand.length, versions = M.versions ?? (M.mc ? [M.mc] : []), mine = getV().packs.find((p) => p.active);
     return h('section.adim', {}, h('header', {}, h('h2', {}, t`Oyun sürümün`)),
       mine && h('p.kucuk', {}, bold(t`Kullandığın paket: **${mine.name}**. Eklediğin modlar bu pakete de girer.`)),
       M.pack ? h('div.mododa', {}, h('p', {}, bold(t`Kurulu mod paketi: **${M.pack.title}** ${M.pack.number}`)), h('p.kucuk.soluk', {}, t`${nameOf(M.type)}, Minecraft ${M.mc}. Sürümü değiştirmek için önce paketi kaldır.`), h('div.satir.sar', {}, removePack()))
@@ -161,11 +174,11 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
   /** Modlarım sekmesi: kurulu modlar resimleriyle. */
   function myMods(M) {
     const off = Boolean(M.busy), main = M.mods.filter((m) => !m.auto), extra = M.mods.filter((m) => m.auto), mine = getV().packs.find((p) => p.active);
-    return h('div.zaman', {}, h('div.ic', {}, h('header', {}, h('h2', {}, main.length ? t`Modlarım (${main.length})` : t`Modlarım`), M.mc && h('p.soluk', {}, `${nameOf(M.type)}, Minecraft ${M.mc}`),
+    return h('div.zaman', {}, h('div.ic', {}, h('header', {}, h('h2', {}, main.length + M.hand.length ? t`Modlarım (${main.length + M.hand.length})` : t`Modlarım`), M.mc && h('p.soluk', {}, `${nameOf(M.type)}, Minecraft ${M.mc}`),
       M.pack && h('p', {}, bold(t`Kurulu mod paketi: **${M.pack.title}** ${M.pack.number}`)), mine && h('p', {}, bold(t`Kullandığın paket: **${mine.name}**. Eklediğin modlar bu pakete de girer.`))),
       busyBar(M.busy), askBox(),
-      main.length ? cards(main, { back: 'modlarim' }, (m) => act('modSil', m.project, 'mod'), off) : h('div.satir.sar', {}, h('p.soluk.doldur', {}, t`Henüz mod yok.`), btn(t`Mod ara`, () => go('mod'), { cls: 'ana', 'data-k': 'modbul' })),
-      helpers(extra, { back: 'modlarim' }),
+      main.length ? cards(main, { back: 'modlarim' }, (m) => act('modSil', m.project, 'mod'), off) : !M.hand.length && h('div.satir.sar', {}, h('p.soluk.doldur', {}, t`Henüz mod yok.`), btn(t`Mod ara`, () => go('mod'), { cls: 'ana', 'data-k': 'modbul' })),
+      helpers(extra, { back: 'modlarim' }), hand.list(M),
       M.extra.length > 0 && h('p.kucuk.soluk', {}, t`Paketin kendi içinden gelenler: ${M.extra.join(', ')}`),
       M.foreign.length > 0 && h('div.uyari', {}, h('p.kucuk', {}, t`Mod klasöründe Nearlan'ın kurmadığı ${M.foreign.length} dosya var. Bunlara dokunulmaz ama oyun onları da yükler.`),
         h('div.satir', {}, btn(t`Tanınanları listeye al`, async () => { const r = await act('modTara', undefined, 'mod'); if (r) say(r.added ? t`${r.added} mod listeye alındı.` : t`Bu sürüm için tanınan mod bulunamadı.`); }, { disabled: off, 'data-k': 'modtara' }))),
@@ -232,12 +245,12 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
   }
 
   // ---- hazır mod paketleri ----
-  async function look(project, version) { const r = await act('paketBak', { project, version }, 'mod'); if (r) { st.pack = r; render(); scrollTo(0, 0); } }
-  function packSide(M) {
+  async function look(project, version) { const r = await act('paketBak', { project, version }, 'mod'); if (r) { st.pack = r; render(); scrollTo(0, 0); if (modern()) scroller().scrollTop = 0; } }
+  const packSide = (M) => h('section.adim', {}, h('header', {}, h('h2', {}, t`Hazır mod paketleri`)), busyBar(M.busy), packBox(M), howToPlay(M));
+  /** Bakılan paketin özeti, yoksa kurulu paket. */
+  function packBox(M) {
     const p = st.pack, off = Boolean(M.busy), few = (l) => l.slice(0, 12).join(', ') + (l.length > 12 ? '…' : '');
-    return h('section.adim', {}, h('header', {}, h('h2', {}, t`Hazır mod paketleri`)),
-      busyBar(M.busy),
-      p ? h('div.mododa', { 'data-k': 'paketozet' }, h('h3', {}, p.title), h('p.kucuk.soluk', {}, t`Minecraft ${p.mc}, ${nameOf(p.type)}, ${p.count} mod`),
+    return p ? h('div.mododa', { 'data-k': 'paketozet' }, h('h3', {}, p.title), h('p.kucuk.soluk', {}, t`Minecraft ${p.mc}, ${nameOf(p.type)}, ${p.count} mod`),
         p.versions.length > 1 && h('label.alan', {}, h('span', {}, t`Paket sürümü`), select(p.versions.map((v) => [v.id, `${v.number} (${v.mc}, ${nameOf(v.type)})`]), p.version, (v) => look(p.project, v), off, 'paketsurum')),
         p.drop.length > 0 && h('p.kucuk', {}, h('b', {}, t`Listenden çıkacak`, ` (${p.drop.length}): `), few(p.drop)),
         p.files > 0 && h('p.kucuk.soluk', {}, t`${p.files} ayar dosyası da gelir. Sende aynı adlı dosya varsa önce yedeklenir.`),
@@ -248,24 +261,30 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
         h('div.satir.sar', {}, btn(M.pack?.version === p.version ? t`Kurulu` : t`Kur (${nf(p.mb)} MB)`, async () => { if (await act('paketKur', p.version, 'mod')) { say(t`${p.title} kuruldu.`); st.pack = null; refind(); } }, { cls: 'ana', busy: 'mod', disabled: off || M.pack?.version === p.version, 'data-k': 'paketkur' }), btn(t`Vazgeç`, () => { st.pack = null; render(); }, { disabled: off })))
         : M.pack ? h('div.mododa', {}, h('p', {}, bold(t`Kurulu mod paketi: **${M.pack.title}** ${M.pack.number}`)), h('p.kucuk.soluk', {}, t`Minecraft ${M.mc}, ${nameOf(M.type)}, ${M.mods.length} mod`),
           h('div.satir.sar', {}, btn(t`Yeni sürümüne bak`, () => look(M.pack.project), { disabled: off, 'data-k': 'paketguncel' }), removePack()))
-          : h('p.soluk', {}, t`Bir paket seç; modları, yükleyicisi ve ayarlarıyla birlikte kurulur. Odadayken paylaşırsan herkeste aynısı olur.`),
-      howToPlay(M));
+          : h('p.soluk', {}, t`Bir paket seç; modları, yükleyicisi ve ayarlarıyla birlikte kurulur. Odadayken paylaşırsan herkeste aynısı olur.`);
   }
 
   // ---- shader ve doku paketleri ----
+  const helperOf = (M) => (M.type === 'forge' ? 'Oculus' : 'Iris');
+  const looksWarn = (kind, M, helper = helperOf(M)) => kind === 'shader' && !getV().shaderMod && h('div.uyari', {}, h('p.kucuk', {}, t`Shader'lar ${helper} modu olmadan görünmez.`),
+    h('div.satir', {}, btn(t`${helper} modunu kur`, () => addMod({ title: helper }, null, true), { cls: 'ana', busy: 'mod', disabled: Boolean(M.busy) || !M.found || !M.mc, 'data-k': 'shadermod' })));
+  const looksRows = (list, off) => h('ul.modliste', {}, list.map((x) => h('li', { 'data-k': 'paket-' + x.project }, h('span.doldur', {}, x.title, h('span.kucuk.soluk', {}, ` ${x.number}`)), btn(t`Kaldır`, () => act('gorunumSil', x.project, 'gorunum'), { cls: 'yazi kucuk', disabled: off, 'data-k': 'gsil-' + x.project, title: t`${x.title} paketini kaldır` }))));
+  const looksFolder = (kind) => btn(kind === 'shader' ? t`Shader klasörünü aç` : t`Doku klasörünü aç`, () => act('gorunumKlasor', kind), { disabled: !getV().mods.found, 'data-k': 'gklasor' });
+  /** Modern görünümün sol sütunu için kurulu paketler. */
+  const looksList = (kind) => { const K = getV().looks, list = K.list.filter((x) => x.kind === kind); return list.length > 0 && [h('h3.suzbaslik', {}, kind === 'shader' ? t`Shader'ların` : t`Doku paketlerin`), looksRows(list, Boolean(K.busy))]; };
+  const looksSteps = (kind, M) => [h('header', {}, h('h2', { id: 'pencere-baslik' }, t`Oyunda açmak için`)), looksOrder(kind, M), h('div.satir', {}, looksFolder(kind))];
+  const looksOrder = (kind, M) => h('ol.yapilacak', {}, kind === 'shader'
+    ? [h('li', {}, bold(M.launcher ? t`Sol alttan **Nearlan** profilini seçip Oyna de.` : t`Sürüm listesinden **${M.versionId ?? helperOf(M)}** sürümünü seç.`)), h('li', {}, t`Seçenekler, Görüntü Ayarları, Shader Paketleri bölümüne gir ve paketi seç.`), h('li', {}, t`Oyun yavaşlarsa paketin ayarlarından düşük kaliteyi seç.`)]
+    : [h('li', {}, t`Seçenekler, Kaynak Paketleri bölümüne gir.`), h('li', {}, t`Paketi sağ tarafa al ve Bitti'ye bas.`)]);
   function looksSide(kind, M) {
-    const V = getV(), K = V.looks, list = K.list.filter((x) => x.kind === kind), off = Boolean(K.busy), helper = M.type === 'forge' ? 'Oculus' : 'Iris';
+    const K = getV().looks, list = K.list.filter((x) => x.kind === kind);
     return h('section.adim', {}, h('header', {}, h('h2', {}, kind === 'shader' ? t`Shader'ların` : t`Doku paketlerin`)),
-      kind === 'shader' && !V.shaderMod && h('div.uyari', {}, h('p.kucuk', {}, t`Shader'lar ${helper} modu olmadan görünmez.`),
-        h('div.satir', {}, btn(t`${helper} modunu kur`, () => addMod({ title: helper }, null, true), { cls: 'ana', busy: 'mod', disabled: Boolean(M.busy) || !M.found || !M.mc, 'data-k': 'shadermod' }))),
+      looksWarn(kind, M),
       busyBar(K.busy ?? (kind === 'shader' ? M.busy : null)),
-      list.length ? h('ul.modliste', {}, list.map((x) => h('li', { 'data-k': 'paket-' + x.project }, h('span.doldur', {}, x.title, h('span.kucuk.soluk', {}, ` ${x.number}`)), btn(t`Kaldır`, () => act('gorunumSil', x.project, 'gorunum'), { cls: 'yazi kucuk', disabled: off, 'data-k': 'gsil-' + x.project, title: t`${x.title} paketini kaldır` }))))
+      list.length ? looksRows(list, Boolean(K.busy))
         : h('p.soluk', {}, kind === 'shader' ? t`Henüz shader yok. Sağdan arayıp ekle.` : t`Henüz doku paketi yok. Sağdan arayıp ekle.`),
       !M.pack && versionPicker(M, M.versions ?? (M.mc ? [M.mc] : [])),
-      h('div.oynama', {}, h('h3', {}, t`Oyunda açmak için`), h('ol.yapilacak', {}, kind === 'shader'
-        ? [h('li', {}, bold(M.launcher ? t`Sol alttan **Nearlan** profilini seçip Oyna de.` : t`Sürüm listesinden **${M.versionId ?? helper}** sürümünü seç.`)), h('li', {}, t`Seçenekler, Görüntü Ayarları, Shader Paketleri bölümüne gir ve paketi seç.`), h('li', {}, t`Oyun yavaşlarsa paketin ayarlarından düşük kaliteyi seç.`)]
-        : [h('li', {}, t`Seçenekler, Kaynak Paketleri bölümüne gir.`), h('li', {}, t`Paketi sağ tarafa al ve Bitti'ye bas.`)])),
-      h('div.satir', {}, btn(kind === 'shader' ? t`Shader klasörünü aç` : t`Doku klasörünü aç`, () => act('gorunumKlasor', kind), { disabled: !M.found, 'data-k': 'gklasor' })));
+      h('div.oynama', {}, h('h3', {}, t`Oyunda açmak için`), looksOrder(kind, M)), h('div.satir', {}, looksFolder(kind)));
   }
 
   // ---- mod ekleme: gereken başka modlar varsa önce sorulur ----
@@ -302,17 +321,25 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
     return h('div.kategoriler', { role: 'group', 'aria-label': t`Kategoriler` }, [[null, t`Tümü`], ...Object.keys(CATEGORIES[kind]).map((k) => [k, names[k]])].map(([k, text]) =>
       btn(text, () => pickCat(s, k), { cls: s.cat === k ? 'secili' : '', 'aria-pressed': String(s.cat === k), 'data-k': 'kat-' + (k ?? 'tumu') })));
   }
+  /** Kurulu olanlar; own: kendi paketimizin içindekiler. */
+  function have(kind, own = null) {
+    const { mods: M, looks: K } = getV();
+    return new Set(own ? own.mods.filter((m) => !m.auto).map((m) => m.project) : kind === 'mod' ? M.mods.filter((m) => !m.auto || M.pack).map((m) => m.project) : kind === 'paket' ? [M.pack?.project] : K.list.map((x) => x.project));
+  }
+  /** Listedeki ve mod sayfasındaki düğme: ekler, mod paketinde içine baktırır. */
+  function addButton(m, kind, cls = '', own = null) {
+    const { mods: M, looks: K } = getV(), off = Boolean(M.busy) || Boolean(K.busy), add = [icon('arti', 16), t`Ekle`];
+    if (own) return btn(add, () => addMod(m, own), { cls, disabled: off, busy: 'mod', 'data-k': 'ekle-' + m.project, title: t`${m.title} modunu ekle` });
+    if (kind === 'mod') return btn(add, () => addMod(m), { cls, disabled: off || !M.found, busy: 'mod', 'data-k': 'ekle-' + m.project, title: t`${m.title} modunu ekle` });
+    if (kind === 'paket') return btn(t`Bak`, () => { delete st.pages.paket; look(m.project); }, { cls, disabled: off || !M.found, busy: 'mod', 'data-k': 'bak-' + m.project });
+    return btn(add, async () => { if (await act('gorunumEkle', { kind, project: m.project }, 'gorunum')) say(t`${m.title} kuruldu.`); }, { cls, disabled: off || !M.found, busy: 'gorunum', 'data-k': 'gekle-' + m.project });
+  }
   /** own: kendi paketimiz açıksa arama onun sürümüne göre yapılır ve modlar ona eklenir. */
   function browser(M, kind, own = null) {
-    const at = own ?? M, s = own ? st.s.paketim : st.s[kind], names = catNames(), K = getV().looks, mod = kind === 'mod', off = Boolean(M.busy) || Boolean(K.busy);
-    const have = new Set(own ? own.mods.filter((m) => !m.auto).map((m) => m.project) : mod ? M.mods.filter((m) => !m.auto || M.pack).map((m) => m.project) : kind === 'paket' ? [M.pack?.project] : K.list.map((x) => x.project));
+    const at = own ?? M, s = own ? st.s.paketim : st.s[kind], names = catNames(), mod = kind === 'mod', mine = have(kind, own);
     const place = { mod: t`Mod ara (Modrinth, ${[nameOf(at.type), at.mc].filter(Boolean).join(', ')})`, paket: t`Mod paketi ara (Modrinth)`, shader: t`Shader ara (Modrinth)`, doku: t`Doku paketi ara (Modrinth, ${M.mc ?? ''})` }[kind];
     const hint = { mod: t`Örneğin minimap, voice chat, sodium`, paket: t`Örneğin fabulously optimized, cobblemon`, shader: t`Örneğin complementary, bsl, photon`, doku: t`Örneğin faithful, fresh animations` }[kind];
-    const add = () => [icon('arti', 16), t`Ekle`];
-    const action = (m, cls = '') => (own ? btn(add(), () => addMod(m, own), { cls, disabled: off, busy: 'mod', 'data-k': 'ekle-' + m.project, title: t`${m.title} modunu ekle` }) : mod ? btn(add(), () => addMod(m), { cls, disabled: off || !M.found, busy: 'mod', 'data-k': 'ekle-' + m.project, title: t`${m.title} modunu ekle` })
-      : kind === 'paket' ? btn(t`Bak`, () => look(m.project), { cls, disabled: off || !M.found, busy: 'mod', 'data-k': 'bak-' + m.project })
-        : btn(add(), async () => { if (await act('gorunumEkle', { kind, project: m.project }, 'gorunum')) say(t`${m.title} kuruldu.`); }, { cls, disabled: off || !M.found, busy: 'gorunum', 'data-k': 'gekle-' + m.project }));
-    const right = (m, cls) => (have.has(m.project) && kind !== 'paket' ? h('span.kucuk.iyi', {}, own ? t`Pakette` : t`Kurulu`) : action(m, cls)), where = { kind, own }, page = st.pages[own ? 'paketim' : kind];
+    const right = (m, cls) => (mine.has(m.project) && kind !== 'paket' ? h('span.kucuk.iyi', {}, own ? t`Pakette` : t`Kurulu`) : addButton(m, kind, cls, own)), where = { kind, own }, page = st.pages[own ? 'paketim' : kind];
     if (page && page.own === (own?.id ?? null)) return modPage(page, at, names, right(page, 'ana buyuk'), where);
     return h('section.adim.arama', { 'data-k': 'ara-' + (own ? 'paketim' : kind) },
       h('label.alan', {}, h('span', {}, place),
@@ -324,8 +351,8 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
           picture(m), h('div', {}, titleButton(m, where), h('p.ozet', {}, m.text), h('p.kucuk.soluk', {}, [...m.cats.map((k) => names[k]), t`${compact(m.downloads)} indirme`].join(' · '))),
           right(m)))),
       h('div.satir.sar', {}, s.hits && s.hits.length < s.total && s.hits.length > 0 && btn(t`Daha fazla göster`, () => find({ more: true }), { disabled: s.searching, 'data-k': 'moddaha' }),
-        mod && btn(t`CurseForge'da ara`, () => act('modSite', { site: 'curseforge', query: s.q.trim() }), { cls: 'yazi', 'data-k': 'modcf' })),
-      mod && !own && h('p.kucuk.soluk', {}, t`CurseForge uygulamalara anahtarsız indirme izni vermiyor. Oradan indirdiğin .jar dosyasını mod klasörüne at (${nameOf(M.type)} sürümü olmalı), sonra “Tanınanları listeye al”a bas.`));
+        mod && !own && hand.button(s.q)),
+      mod && !own && hand.hint());
   }
 
   // ---- mod sayfası ----
@@ -379,14 +406,33 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
   }
 
   // ---- ekran ----
+  /** Sayfanın en üstünde durması gereken uyarılar. */
+  const alerts = (S, M) => [!S && getV().notice && h('div.uyari', { role: 'alert' }, tr(getV().notice)),
+    !M.found && h('div.uyari.hata', { role: 'alert' }, h('p', {}, t`Minecraft bulunamadı. Oyunu bir kez açıp kapat ya da Minecraft klasörünü göster.`), h('div.satir', {}, btn(t`Klasörü seç`, () => act('modKlasorSec', undefined, 'mod'), { cls: 'ana' }), btn(t`Yeniden bak`, () => open()))),
+    !M.versions && M.found && h('div.satir', {}, btn(t`Sürüm listesini yeniden al`, () => open(), { busy: 'modAc' })),
+    st.tab === 'mod' && hand.box(M)];
+  const M2 = createModern({ h, btn, act, say, nf, select, getV, render, openPane, closePane, st, LOADERS, nameOf, compact, catNames, picture, titleButton, visit, addButton, modPage, have, changeVersion, removePack, askBox, busyBar, alerts, roomCard, looksRoom, steps, playable, hand, packBox, looksWarn, looksList, looksSteps, pageOf: (tab) => st.pages[tab] });
+  // ---- görünüm seçimi ----
+  const views = () => [['modern', t`Modern`, t`Raflar, resimler ve filtreler`], ['legacy', t`Legacy`, t`Sayfanın eski hâli`]];
+  async function pickView(k) { document.getElementById('gorunumsec')?.hidePopover?.(); if (getV().settings.modView !== k && await act('ayar', { ad: 'modView', deger: k }, 'ayar-modView')) { st.pages = {}; if (document.querySelector('.ust > [data-k=modgeri]')) fill(); } }
+  /** Küçük resmi çizimle anlatır; aynı seçim Ayarlar'da da var. */
+  const viewCards = (where) => h('div.gorunumler', { role: 'group', 'aria-label': t`Modlar sayfasının görünümü` }, views().map(([k, name, text]) => h('button.gorunum', { type: 'button', class: (getV().settings.modView ?? 'modern') === k ? 'secili' : '', 'aria-pressed': (getV().settings.modView ?? 'modern') === k, 'data-k': `${where}-${k}`, onclick: () => pickView(k) },
+    h('span.kucukresim', { class: k, 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, Array.from({ length: k === 'modern' ? 6 : 5 }, () => h('i')))), h('b', {}, name), h('span.kucuk.soluk', {}, text))));
+  const viewButton = (short) => [h('button.gorbtn', { type: 'button', class: short ? 'tek' : '', popovertarget: 'gorunumsec', title: t`Görünüm`, 'aria-label': t`Görünüm`, 'data-k': 'gorunumac' }, icon('sut'), !short && [h('span', {}, views()[0][1]), icon('asagi', 16)]),
+    h('div.gorunumsec', { id: 'gorunumsec', popover: 'auto', 'data-k': 'gorunumsec' }, h('h3', {}, t`Bu sayfa nasıl görünsün?`), viewCards('gorunum'), h('p.kucuk.soluk', {}, t`İstediğin zaman değiştirebilirsin. Modların aynı kalır.`))];
+  function modernScreen() {
+    const V = getV(), M = V.mods, tab = st.tab, own = tab === 'paketim' ? V.packs.find((p) => p.id === st.mine.id) : null, count = M.mods.filter((m) => !m.auto).length + M.hand.length;
+    return [h('header.ust.modernust', {}, btn(t`← Geri`, goBack, { cls: 'yazi', 'data-k': 'modgeri' }), M2.kindBox(go), h('div.itici'), viewButton(false),
+      btn([icon('liste'), h('span', {}, count ? t`Modlarım (${count})` : t`Modlarım`)], () => go('modlarim'), { cls: tab === 'modlarim' ? 'simdi' : '', title: t`Modlarım`, 'data-k': 'modlarimagit' }), playButton('mcbaslat4', 'ana')),
+    tab === 'dunya' ? timeMachine() : tab === 'modlarim' ? myMods(M) : tab === 'paketim' ? own ? h('div.modlar', {}, h('div.modsol', { 'data-k': 'sol-paketim' }, mySide(M, own)), browser(M, 'mod', own)) : myPacks(M, V.packs) : M2.body(M)];
+  }
   function screen() {
+    if (modern()) return modernScreen();
     const V = getV(), M = V.mods, tab = st.tab, S = V.session, own = tab === 'paketim' ? V.packs.find((p) => p.id === st.mine.id) : null;
     const tabs = [['mod', t`Modlar`, 'mod'], ['paket', t`Mod paketleri`, 'paket'], ['shader', t`Shader`, 'gunes'], ['doku', t`Doku paketleri`, 'resim'], ['dunya', t`Dünya yedekleri`, 'saat'], ['modlarim', t`Modlarım`, 'liste'], ['paketim', t`Mod paketlerim`, 'paketim']];
-    return [h('header.ust', {}, btn(t`← Geri`, goBack, { cls: 'yazi', 'data-k': 'modgeri' }), h('nav.sekmeler', { 'aria-label': t`Minecraft için Modlar` }, tabs.map(([k, text, pic]) => btn([icon(pic), text], () => go(k), { cls: tab === k ? 'secili' : '', 'aria-current': tab === k ? 'page' : null, 'data-k': 'sekme-' + k }))), h('div.itici')),
+    return [h('header.ust', {}, btn(t`← Geri`, goBack, { cls: 'yazi', 'data-k': 'modgeri' }), h('nav.sekmeler', { 'aria-label': t`Minecraft için Modlar` }, tabs.map(([k, text, pic]) => btn([icon(pic), text], () => go(k), { cls: tab === k ? 'secili' : '', 'aria-current': tab === k ? 'page' : null, title: text, 'data-k': 'sekme-' + k }))), h('div.itici'), viewButton(true)),
       tab === 'dunya' ? timeMachine() : tab === 'modlarim' ? myMods(M) : tab === 'paketim' ? own ? h('div.modlar', {}, h('div.modsol', { 'data-k': 'sol-paketim' }, mySide(M, own)), browser(M, 'mod', own)) : myPacks(M, V.packs) : h('div.modlar', {}, h('div.modsol', { 'data-k': 'sol-' + tab },
-        !S && V.notice && h('div.uyari', { role: 'alert' }, tr(V.notice)),
-        !M.found && h('div.uyari.hata', { role: 'alert' }, h('p', {}, t`Minecraft bulunamadı. Oyunu bir kez açıp kapat ya da Minecraft klasörünü göster.`), h('div.satir', {}, btn(t`Klasörü seç`, () => act('modKlasorSec', undefined, 'mod'), { cls: 'ana' }), btn(t`Yeniden bak`, () => open()))),
-        !M.versions && M.found && h('div.satir', {}, btn(t`Sürüm listesini yeniden al`, () => open(), { busy: 'modAc' })),
+        alerts(S, M),
         S && (['shader', 'doku'].includes(tab) ? looksRoom(S) : roomCard(S, M)),
         tab === 'mod' ? modSide(M) : tab === 'paket' ? packSide(M) : looksSide(tab, M)), browser(M, tab))];
   }
@@ -398,6 +444,6 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
     K && !me?.looks && h('div.modhaber', {}, h('b.doldur', {}, t`${K.byName} shader ve doku paketlerini paylaştı`), btn(t`Bak ve eşitle`, () => go('shader'), { cls: 'ana', 'data-k': 'gorunumhaber' }))];
   }
   /** Geçişler için: ekranın bölümü ve o bölümde açık olan sayfa. */
-  const scene = () => `${st.tab}|${st.tab === 'paketim' ? st.mine.id : ''}`, part = () => st.pages[st.tab]?.project ?? null;
-  return { open, search, screen, notice, scene, part };
+  const scene = () => `${st.tab}|${st.tab === 'paketim' ? st.mine.id : ''}`, part = () => st.pages[st.tab]?.project ?? (modern() ? M2.part() : null);
+  return { open, search, screen, notice, scene, part, viewCards };
 }

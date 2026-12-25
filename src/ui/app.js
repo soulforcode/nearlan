@@ -141,7 +141,7 @@ const joinLink = () => {
   act('linkKatil', { name: form.name ?? V.settings.name, mode: form.mode ?? V.settings.mode }, 'giris');
 };
 const together = createTogether({ ...shared, joinLink, openTime: () => openMods('dunya') });
-const settings = createSettings({ ...shared, openGuide: () => { ui.page = null; ui.pageFrom = null; firstRun.start(); render(); } });
+const settings = createSettings({ ...shared, modViews: mods.viewCards, openGuide: () => { ui.page = null; ui.pageFrom = null; firstRun.start(); render(); } });
 const settingsButton = () => btn(icon('ayar', 20), () => openPage('ayarlar'), { cls: 'yazi tek', title: t`Ayarlar`, 'aria-label': t`Ayarlar`, 'data-k': 'ayarlar' });
 /** Dar pencerede kısa yazı gösterilir. */
 const twoSizes = (long, short) => [h('span.genis', {}, long), h('span.dar', {}, short)];
@@ -497,7 +497,7 @@ function appear(el) {
 /** Ekranın kendisi ya da içindeki mod sayfası değiştiyse gösterir. */
 function transitions() {
   const S = V.session, scene = ui.page ? `${ui.page}|${ui.page === 'modlar' ? mods.scene() : ''}` : S ? (S.stage === 'kapaniyor' || !S.room ? 'bekle' : 'oda') : firstRun.on ? 'rehber' : 'giris', part = ui.page === 'modlar' ? mods.part() : scene === 'rehber' ? firstRun.step : null;
-  if (lastScene !== null && scene !== lastScene) { for (const x of root.querySelectorAll('.zaman')) x.scrollTop = 0; appear(root.children[1]); } else if (part !== lastPart) appear(root.querySelector(scene === 'rehber' ? '.rehber .icerik' : '.arama'));
+  if (lastScene !== null && scene !== lastScene) { for (const x of root.querySelectorAll('.zaman')) x.scrollTop = 0; appear(root.children[1]); } else if (part !== lastPart) appear(root.querySelector(scene === 'rehber' ? '.rehber .icerik' : '.arama, .raflaric'));
   [lastScene, lastPart] = [scene, part];
 }
 function render() {

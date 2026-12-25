@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 
 const st = { doctor: null, from: null, report: null, reportOpen: false, story: '' };
 
-export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirmed, getV, render, brand, langPicker, goBack, openPage, openGuide, faces }) {
+export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirmed, getV, render, brand, langPicker, goBack, openPage, openGuide, faces, modViews }) {
   const back = () => btn(t`← Geri`, goBack, { cls: 'yazi', 'data-k': 'geri' });
   const themeNames = () => ({ grafit: t`Grafit`, gece: t`Gece mavisi`, orman: t`Orman`, murdum: t`Mürdüm`, kum: t`Kum (açık)`, kar: t`Kar (açık)` });
 
@@ -16,6 +16,7 @@ export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirme
       h('div.zaman', {}, h('div.ic', {},
         h('section.adim', {}, h('h2', {}, t`Tema`), h('div.temalar', { role: 'group', 'aria-label': t`Tema` }, Object.keys(THEMES).map((k) => h('button.tema', { type: 'button', class: s.theme === k ? 'secili' : '', 'aria-pressed': s.theme === k, 'data-tema': k, 'data-k': 'tema-' + k, onclick: () => act('ayar', { ad: 'theme', deger: k }, 'ayar-theme') },
           h('span.ornek', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), themeNames()[k])))),
+        h('section.adim', {}, h('h2', {}, t`Modlar sayfasının görünümü`), modViews('ayargorunum')),
         faces.section(),
         h('section.adim', {}, h('h2', {}, t`Arka planda çalışma`),
           box('tray', t`Pencereyi kapatınca açık kal`, t`Nearlan saatin yanına küçülür, odan sürer ve davetler gelir. Tamamen kapatmak için simgesine sağ tıklayıp Çık de.`),
