@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, session as electronSession, shell, Tray } from 'electron';
 import fs from 'node:fs/promises';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,37 +34,43 @@ import { WorldManager } from '../core/worlds.js';
 import { EULA, McServer, cleanPrefs, freePort } from '../core/mc-server.js';
 import { STORE, choose, findLaunchers, usable } from '../core/launchers.js';
 import { McHandover } from '../core/mc-handover.js';
+import { McConsole } from '../core/mc-console.js';
+import { RoomMap } from '../core/room-map.js';
 import { WorldSync } from '../core/world-sync.js';
 import { MAX_WORLD } from '../core/world-info.js';
 import { REPO, Updater, runSwap } from '../core/updater.js';
-import { isLang, pickLang, setLang, t } from '../ui/i18n.js';
+import { buildReport, withStory } from '../core/report.js';
+import { isLang, lang, pickLang, setLang, t, tr } from '../ui/i18n.js';
 import { ICONS, THEMES, isTheme } from '../ui/themes.js';
 import { FullNetwork } from './full-network.js';
 import { runHelper } from './helper.js';
+import { writesArePrivate } from '../core/store-check.js';
 
 // Davet linkiyle açılışta komut satırı dışarıdan gelir: oda kodundan başka hiçbir şey okunmaz.
 const fromLink = process.argv.includes('--davet');
 const argOf = (n) => (fromLink ? [] : process.argv).find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const APP_DIR = app.getAppPath();
+/** Microsoft Store sürümü (tools/build-store.mjs): yalnız basit bağlantı; yönetici izni, ağ kartı ve kendi güncelleyicisi yoktur. */
+const inStore = JSON.parse(readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).edition === 'store';
 const helperPipe = argOf('yardimci-boru'), updateTarget = argOf('guncelle-hedef');
 
-if (helperPipe) {
+if (helperPipe && !inStore) {
   // Yönetici izinli kopya: pencere açmaz, yalnızca ağı kurar ve temizler.
   app.setPath('userData', path.join(os.tmpdir(), 'nearlan-yardimci'));
   runHelper({ pipe: helperPipe, token: argOf('yardimci-belirtec') });
-} else if (updateTarget && app.isPackaged) {
+} else if (updateTarget && app.isPackaged && !inStore) {
   // Yeni sürümün geçici kopyası: eskisi kapanınca dosyaları değiştirir ve onu yeniden açar.
   app.setPath('userData', path.join(os.tmpdir(), 'nearlan-guncelle'));
   runSwap({ from: path.dirname(process.execPath), to: path.resolve(updateTarget), pid: Number(argOf('guncelle-bekle')) || 0 }).catch(() => {}).finally(() => app.exit());
 } else start();
 
 function start() {
-  const dataDir = process.env.NEARLAN_VERI || path.join(os.homedir(), 'Nearlan-Verileri');
+  const dataDir = process.env.NEARLAN_VERI || path.join(os.homedir(), inStore ? 'Nearlan-Store' : 'Nearlan-Verileri'); // iki sürüm birbirinin dosyalarına dokunmaz
   app.setPath('userData', path.join(dataDir, 'uygulama'));
   const firstCode = codeInArgs(process.argv);
   if (!app.requestSingleInstanceLock({ code: firstCode })) { app.quit(); return; }
-  /** Deneme kopyaları Windows'a hiçbir şey kaydetmez. */
-  const real = app.isPackaged && !process.env.NEARLAN_VERI && !process.env.NEARLAN_GIZLI;
+  /** Deneme kopyaları Windows'a hiçbir şey kaydetmez; Store sürümünün kayıtlarını paketi yapar. */
+  const real = app.isPackaged && !inStore && !process.env.NEARLAN_VERI && !process.env.NEARLAN_GIZLI;
 
   const engineDir = process.env.NEARLAN_AG || path.join(dataDir, 'ag'); // içerik her durumda hash ile doğrulanır
   const recipeDir = path.join(dataDir, 'tarifler');
@@ -83,14 +89,15 @@ function start() {
   const mc = new McServer({ dataDir, mods, worlds, servers, guard: path.join(APP_DIR, 'src', 'core', 'server-guard.cjs'), javaRoots: mods.installer.javaRoots, note: (l) => note(l), prefs: () => settings.mc ?? {},
     onWorld: (w) => { const a = session?.agent; if (a?.room?.level >= 5 && a.room.kind === 'minecraft') a.shareWorld(w); } });
   if (!app.isPackaged && process.env.NEARLAN_SAHTE_MC) import('../../test/fake-mojang.mjs').then((m) => Object.assign(mc, m.fake)); // uçtan uca deneme
+  const con = new McConsole({ mc, servers });
   const crash = new CrashDoctor({ dataDir, mods });
   const stats = new Stats({ dataDir });
   // Gizli denemeler kullanıcının gerçek Discord profiline yazmasın.
   const discord = new Discord(process.env.NEARLAN_DISCORD ? { appId: process.env.NEARLAN_DISCORD } : process.env.NEARLAN_GIZLI ? { appId: '' } : {});
-  const updater = app.isPackaged ? new Updater({ current: app.getVersion(), dataDir, appDir: path.dirname(process.execPath), feed: process.env.NEARLAN_GUNCELLEME }) : null;
+  const updater = app.isPackaged && !inStore ? new Updater({ current: app.getVersion(), dataDir, appDir: path.dirname(process.execPath), feed: process.env.NEARLAN_GUNCELLEME }) : null;
   let update = null; // { version, page, progress, error }
 
-  const logFile = path.join(dataDir, 'uygulama.log');
+  const logFile = path.join(dataDir, 'uygulama.log'), oldLog = path.join(dataDir, 'uygulama.onceki.log');
   const note = (l) => {
     console.log(l);
     try { appendFileSync(logFile, `${new Date().toISOString()} ${String(l).slice(0, 1000)}\n`); } catch { /* günlük yazılamasa da çalış */ }
@@ -101,7 +108,7 @@ function start() {
 
   let leavingRoom = null, tray = null, leaving = false, link = firstCode, started = 0;
   let win = null, session = null, recipes = [], recipeErrors = [], quitting = false, joining = false;
-  let settings = { name: '', mode: 'tam', lang: null, kind: 'minecraft', approved: [], relayUrls: [], theme: 'grafit', icon: ICONS[0], tray: true, trayTold: false, autostart: false, links: true, presence: true, standby: false, mc: null, launcher: null, launcherFile: null, face: null, faceName: null };
+  let settings = { name: '', mode: 'tam', lang: null, kind: 'minecraft', approved: [], relayUrls: [], theme: 'grafit', icon: ICONS[0], tray: true, trayTold: false, autostart: false, links: true, presence: true, standby: false, mc: null, launcher: null, launcherFile: null, face: null, faceName: null, mapName: null, mapHide: false, guide: false };
   // Seçilmediyse Windows'un dili kullanılır.
   const langNow = () => [settings.lang, process.env.NEARLAN_DIL].find(isLang) ?? pickLang(app.getPreferredSystemLanguages());
   let engine = { ready: false, progress: null, error: null };
@@ -109,17 +116,20 @@ function start() {
 
   // ---- arkadaşlar, dosyalar, dünya ----
   const roomPeers = () => (session?.agent?.room?.members ?? []).filter((m) => m.id !== session.agent.self?.id && m.peer).map((m) => m.peer);
+  /** Oyun sürerken hattın en çok dörtte biri (bayt/sn). */
+  function calmRate() { const up = session?.agent?.room?.ranking?.find((r) => r.id === session.agent.self?.id)?.upload; return up ? Math.max(300e3, (up * 1e6) / 8 / 4) : 1e6; }
   /** Bizden dosya isteyen kişi; yalnızca o an aynı odadaysa ve yalnızca odaya verileni alabilir. */
   async function serve(peer, req) {
     if (!roomPeers().includes(peer)) throw new Error('YOK');
     if (req.t === 'dosya') return files.serve(String(req.id));
     if (req.t === 'dunya' && (session.agent.room.world?.id === req.id || session.agent.room.mcs?.id === req.id)) return worlds.offer(req.id, req.rev);
     if (req.t === 'mcsYama' || req.t === 'mcsTam') {
-      const R = session.agent.room, up = R.ranking?.find((r) => r.id === session.agent.self?.id)?.upload;
+      const R = session.agent.room;
       if (!R.members.some((m) => m.peer === peer && m.standby)) throw new Error('YOK'); // dünya yalnız gönüllülere gider
       const f = await mc.offer(String(req.oturum), req.t === 'mcsTam' ? null : Number(req.no));
-      return { ...f, rate: handover.passing ? 0 : up ? Math.max(300e3, (up * 1e6) / 8 / 4) : 1e6 }; // oyun sürerken hattın en çok dörtte biri
+      return { ...f, rate: handover.passing ? 0 : calmRate() };
     }
+    if (typeof req.t === 'string' && req.t.startsWith('harita')) return map.serve(peer, req, calmRate());
     throw new Error('YOK');
   }
   const friends = new Friends({ dataDir, roomPeers, myName: () => settings.name || 'Oyuncu',
@@ -130,6 +140,7 @@ function start() {
     fetchFrom: (peer, R, dest, onProgress) => friends.node.fetch(peer, { t: 'dunya', id: R.id, rev: R.rev }, { dest, maxSize: Math.min(R.size, MAX_WORLD), onProgress }) });
   const handover = new McHandover({ dataDir, mc, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), consent: () => settings.standby === true && settings.eula === true,
     everyMs: Number(process.env.NEARLAN_YEDEK_MS) || undefined, fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o) });
+  const map = new RoomMap({ dataDir, mc, con, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), me: () => ({ ad: settings.mapName ?? settings.faceName, gizli: settings.mapHide === true }), fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o) });
   handover.on('took', () => attention(t`Sunucu artık sende`, t`Minecraft sunucusu bilgisayarında sürüyor. Nearlan ve bilgisayarın açık kalsın.`));
   handover.on('taken', () => attention(t`Sunucun kapatıldı`, t`Sen yokken sunucuyu başka biri devraldı. Senin bilgisayarındaki hâli yedeklendi.`));
   const opened = Math.floor(Date.now() / 1000);
@@ -156,12 +167,19 @@ function start() {
   setInterval(follow, 15000);
 
   // ---- görünüm ----
-  function view() {
+  /** Oyundaki adı odadakinden farklı olanın da yüzü görünsün. */
+function panelView() {
+  const P = con.view(), R = map.room;
+  if (!P || !R) return P;
+  const look = map.match(R);
+  return { ...P, people: P.people.map((p) => ({ ...p, u: look(p.name).id })) };
+}
+function view() {
     const a = session?.agent;
     return {
-      app: { version: app.getVersion(), dataDir },
-      settings: { name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
-      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}) }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
+      app: { version: app.getVersion(), dataDir, store: inStore },
+      settings: { first: settings.guide !== true && !settings.name, name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
+      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView() }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
       update, friends: friends.node ? friends.view() : null, worlds: worlds.view(),
       engine, notice, joining,
       recipes: [describeOwn(), ...recipes.map(describeRecipe)], recipeErrors,
@@ -170,7 +188,7 @@ function start() {
         self: a?.self?.id ?? null, net: a?.netState ?? 'kapali', netError: a?.netError ?? null, mode: a?.network.tun ? 'tam' : 'basit',
         room: a?.room ?? null, connect: a?.connect ?? null, isHost: Boolean(a?.isHost),
         found: a?.found ?? [], watching: a?.watching ?? null,
-        chat: a?.chat ?? [], live: a?.live ?? null, files: files.view(), mine: [...files.mine.keys()], world: worldSync.status,
+        chat: a?.chat ?? [], live: a?.live ?? null, strain: a?.strain ?? null, files: files.view(), mine: [...files.mine.keys()], world: worldSync.status,
       },
       mods: mods.view(), packs: packs.view(),
       localServer: { status: servers.status, log: servers.log.slice(-300) },
@@ -180,7 +198,7 @@ function start() {
   const push = () => { pushTimer ??= setTimeout(() => { pushTimer = null; if (win && !win.isDestroyed()) win.webContents.send('durum', view()); }, 40); };
   servers.on('log', push);
   servers.on('status', push);
-  for (const x of [packs, friends, files, worlds, worldSync, looks, time, stats, crash, mc, handover]) x.on('change', push);
+  for (const x of [packs, friends, files, worlds, worldSync, looks, time, stats, crash, mc, handover, con]) x.on('change', push);
   crash.on('crash', (c) => { note(`çökme: ${c.kind} ${c.suspects.map((x) => x.file).join(', ')}`); attention(t`Minecraft çöktü`, c.suspects.length ? t`Nedeni büyük olasılıkla ${c.suspects[0].title}. Kapatmak için Nearlan'ı aç.` : t`Nedenini görmek için Nearlan'ı aç.`); });
   looks.on('change', () => session?.agent?.reportLooks());
   friends.on('alert', (name) => attention('Nearlan', name && t`${name} seni odasına çağırıyor.`));
@@ -213,7 +231,7 @@ function start() {
       try {
         engine = { ready: false, progress: 0, error: null };
         push();
-        await ensureEngine({ dir: engineDir, cacheDir: path.join(dataDir, 'indirilen'), onProgress: (p) => { engine.progress = Math.floor(p * 100); push(); } });
+        await ensureEngine({ dir: engineDir, noDriver: inStore, cacheDir: path.join(dataDir, 'indirilen'), onProgress: (p) => { engine.progress = Math.floor(p * 100); push(); } });
         engine = { ready: true, progress: null, error: null };
       } catch (e) {
         engine = { ready: false, progress: null, error: e.message === 'AG_DOSYASI_YOK' || e.message === 'HASH_UYUSMADI'
@@ -248,20 +266,20 @@ function start() {
     showWindow();
     return win && !win.isDestroyed() && win.isVisible() ? String(win.getNativeWindowHandle().readUInt32LE(0)) : null;
   }
-  const createNetwork = (mode) => (mode === 'tam'
+  const createNetwork = (mode) => (mode === 'tam' && !inStore
     ? new FullNetwork({ binDir: engineDir, front: windowHandle, launch: { exe: process.execPath, args: app.isPackaged ? [] : [APP_DIR] } })
     : new SimpleNetwork({ binDir: engineDir, workDir: path.join(dataDir, 'gecici') }));
 
   async function begin({ name, mode }, action) {
     if (session || joining) throw new Error('Zaten bir odadasın.');
     settings.name = cleanName(name);
-    settings.mode = mode === 'basit' ? 'basit' : 'tam';
+    settings.mode = mode === 'basit' || inStore ? 'basit' : 'tam';
     await saveSettings();
     joining = true;
     notice = null;
     push();
     try {
-      if (!(await engineReady(engineDir))) await prepareEngine();
+      if (!(await engineReady(engineDir, { noDriver: inStore }))) await prepareEngine();
       const s = new Session({
         name: settings.name, mode: settings.mode, servers, createNetwork, describePath, relayUrls: settings.relayUrls,
         getRecipes: () => recipes, modKey: () => mods.key(), getFace: () => cleanFace(settings.face), hasLooks: (items) => looks.covers(items), peerId: friends.node?.id, hostOptions: { kind: settings.kind, icon: settings.icon },
@@ -273,6 +291,8 @@ function start() {
       s.on('state', () => { push(); if (session === s) follow(); });
       s.on('log', note);
       s.on('chat', (l) => { if (l.length) attention(); });
+      let told = 0;
+      s.on('strain', () => { if (Date.now() - told < 600000) return; told = Date.now(); attention(t`Sunucu takılabilir`, t`Bilgisayarın zorlanıyor. Ne yapabileceğin Nearlan'da yazıyor.`); });
       s.on('ended', (why) => {
         if (session !== s) return;
         setSession(null);
@@ -322,6 +342,7 @@ function start() {
     DUNYA_KAYNAK_YOK: 'Dünyanın bu hâli şu an odadaki kimseden alınamıyor.',
     PAKET_BOZUK: 'Bu mod paketi okunamadı ya da güvenli görünmüyor, hiçbir şey kurulmadı.', PAKET_YUKLEYICI: 'Bu mod paketinin Fabric, Forge ya da NeoForge için uygun bir sürümü yok.', PAKET_VAR: 'Önce kurulu mod paketini kaldır.',
     LAUNCHER_ACILMADI: 'Launcher açılamadı. Bir kez kendin aç ya da başka bir launcher seç.', LAUNCHER_OLMAZ: 'Bu dosya açılamaz. Launcher\'ın .exe, .jar ya da kısayol dosyasını seç.',
+    OYUNCU_YOK: 'Bu oyuncu artık oyunda değil.', HARITA_YOK: 'Haritanın bu kısmı şu an alınamıyor.', ISARET_COK: 'Çok fazla yer işaretlendi. Eskilerden birkaçını sil.', ISARET_BASKASININ: 'Bu yeri yalnızca işaretleyen, oda sahibi ya da sunucuyu açan silebilir.', GECERSIZ: 'Geçersiz istek.',
     DEVIR_YOK: 'Sunucuyu devralmaya hazır kimse yok.',
     MOD_SAYFA_YOK: 'Bu sayfa Modrinth\'te artık yok.', SKIN_AD: 'Minecraft adı en çok 16 harf olur; yalnızca İngilizce harf, rakam ve alt çizgi içerir.', SKIN_YOK: 'Bu adla orijinal bir Minecraft hesabı yok. Aşağıdan hazır bir yüz seçebilirsin.', SKIN_HAZIR: 'Bu hesabın kendi görünüşü yok, oyunun hazır görünüşünü kullanıyor. Aşağıdan bir yüz seçebilirsin.',
     SKIN_BAGLANTI: 'Minecraft\'a ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', SKIN_BOZUK: 'Bu resim bir Minecraft görünüşü değil. 64x64 ya da 64x32 piksellik .png dosyası seç.',
@@ -338,6 +359,30 @@ function start() {
     for (let i = 0; i < rgba.length; i += 4) [rgba[i], rgba[i + 2]] = [rgba[i + 2], rgba[i]];
     return { width, height, rgba };
   }
+  // ---- sorun bildirme ----
+  let report = null; // ekranda gösterilen rapor; kopyalanan da budur
+  /** Rapordan silinecek adlar ve yerler. */
+  function whoIsWho() {
+    const people = (session?.agent?.room?.members ?? []).filter((m) => m.id !== session.agent.self?.id), F = friends.node ? friends.view() : null, W = worlds.view();
+    return { app: APP_DIR, home: os.homedir(), user: os.userInfo().username, host: os.hostname(), me: [settings.name, settings.faceName, settings.mapName],
+      friends: [...people, ...(F ? [...F.list, ...F.requests, ...F.invites] : []), ...stats.view().people.filter((p) => !p.me), ...(con.view()?.people ?? [])].map((p) => p.name),
+      worlds: [...W.saves.flatMap((w) => [w.name, w.folder]), ...W.known.flatMap((w) => [w.name, w.folder]), session?.agent?.room?.world?.name] };
+  }
+  async function makeReport() {
+    const read = (f) => fs.readFile(f, 'utf8').then((x) => x.slice(-200000), () => ''), a = session?.agent, R = a?.room, build = Number(os.release().split('.')[2]);
+    // Denetim birkaç saniye sürer, o sırada odadan çıkılabilir: oda ve silinecek adlar önceden alınır.
+    const room = R ? { people: R.members.length, owner: session.owner, host: a.isHost, net: a.netState, netError: a.netError, server: R.server.status, serverError: R.server.status === 'hata' ? R.server.message : null } : null, kind = R?.kind ?? settings.kind, was = whoIsWho();
+    const [check, log, before] = await Promise.all([actions.teshis().catch(() => null), read(logFile), read(oldLog)]);
+    const facts = {
+      version: app.getVersion(), store: inStore, windows: `Windows ${build >= 22000 ? 11 : 10} (${os.release()})`, ramGb: Math.round(os.totalmem() / 2 ** 30), lang: langNow(), kind, mode: settings.mode,
+      engine: engine.ready ? 'ready' : engine.error ? 'failed' : 'not downloaded',
+      room,
+      mods: { type: mods.state.type, mc: mods.state.mc, count: mods.state.mods.length }, crash: crash.last && { kind: crash.last.kind, files: crash.last.suspects.map((x) => x.file) }, check, log, before,
+    }, now = lang(), who = whoIsWho();
+    setLang('en'); // rapor ekranın dilinden bağımsız olarak İngilizcedir
+    try { return buildReport(facts, { who: { ...who, friends: [...was.friends, ...who.friends], worlds: [...was.worlds, ...who.worlds] }, en: tr }); } finally { setLang(now); }
+  }
+
   servers.friendly = FRIENDLY; // sunucu hatalarının açıklaması odaya da gider
   const actions = {
     durum: () => view(),
@@ -360,6 +405,14 @@ function start() {
       push();
     },
     linkSil: () => { link = null; push(); },
+    /** İlk açılış rehberi bitti ya da geçildi; bir daha kendiliğinden açılmaz. */
+    rehberBitti: async (o) => {
+      settings.guide = true;
+      if (typeof o?.name === 'string' && o.name.trim()) settings.name = cleanName(o.name);
+      if (!inStore && ['tam', 'basit'].includes(o?.mode)) settings.mode = o.mode;
+      push();
+      await saveSettings();
+    },
     ayar: async ({ ad, deger }) => {
       if (ad === 'theme' ? !isTheme(deger) : !['tray', 'autostart', 'links', 'presence'].includes(ad) || typeof deger !== 'boolean') throw new Error('Geçersiz istek.');
       settings[ad] = deger;
@@ -404,6 +457,16 @@ function start() {
           blocked: seen.program ? await isBlocked(seen.program) : null, mods: R.kind === 'minecraft' && R.mods ? R.mods.key === mods.key() : null };
       }
       return explain({ internet: Number.isFinite(net?.ms), meeting, engine: engine.ready ? 'hazir' : engine.error ? 'hata' : 'yok', room });
+    },
+    /** Raporu hazırlar ve ekranda gösterilsin diye döndürür; hiçbir yere göndermez. */
+    rapor: async () => { report = await makeReport(); return report; },
+    /** Yalnızca panoya kopyalar. ac: GitHub'ın boş bildirim sayfası da açılır; raporun kendisi adrese yazılmaz, kişi yapıştırır. */
+    raporKopyala: async (o) => {
+      report ??= await makeReport();
+      const text = withStory(o?.text, report, whoIsWho()), page = o?.ac === true ? `https://github.com/${REPO}/issues/new?${new URLSearchParams({ body: '<!-- Press Ctrl+V here to paste the report. -->\n' })}` : null;
+      if (process.env.NEARLAN_GIZLI) return { text, page }; // gizli deneme kimsenin panosunu değiştirmez, tarayıcısını açmaz
+      clipboard.writeText(text);
+      if (page) await shell.openExternal(page);
     },
     ayril: (o) => leave({ close: o?.close === true }),
     /** Gönüllü: sunucuyu açan giderse sunucu bu bilgisayarda sürer. */
@@ -530,6 +593,19 @@ function start() {
       return true;
     },
     mcKomut: (line) => mc.command(line),
+    /** Sunucu panelinin düğmeleri; yalnız sunucu bu bilgisayarda açıkken çalışır. */
+    mcPanel: (o) => con.press(o ?? {}),
+    haritaBak: (have) => map.see(have ?? {}),
+    haritaKaro: (o) => map.tile(o ?? {}),
+    haritaIsaret: (o) => map.mark(o ?? {}),
+    /** Oyundaki ad ve konumu gizleme; ikisi de yalnızca sunucuyu açana gider. */
+    haritaAyar: async (o) => {
+      if ('ad' in (o ?? {})) settings.mapName = /^\w{1,16}$/.test(o.ad ?? '') ? o.ad : null;
+      if (typeof o?.gizli === 'boolean') settings.mapHide = o.gizli;
+      map.told = null;
+      map.tell().catch(() => {});
+      await saveSettings();
+    },
     mcModKapat: (file) => mc.skipMod(String(file)),
     mcKosul: () => shell.openExternal(EULA),
     sunucuDur: () => { const s = need(); return s.agent.isHost ? s.agent.stopServer() : needOwner().requestStop(); },
@@ -757,22 +833,24 @@ function start() {
     showWindow();
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => { mods.installer.stop(); discord.stop(); time.stop(); crash.stop(); handover.stop(); mc.stopTimers(); }); // yarım kalan kurulum arkada çalışmasın
+  app.on('will-quit', () => { mods.installer.stop(); discord.stop(); time.stop(); crash.stop(); handover.stop(); map.stop(); con.stop(); mc.stopTimers(); }); // yarım kalan kurulum arkada çalışmasın
 
-  app.setAppUserModelId('Nearlan');
+  if (!inStore) app.setAppUserModelId('Nearlan'); // Store'da kimliği paket verir
   app.whenReady().then(async () => {
     electronSession.defaultSession.setPermissionRequestHandler((_, __, cb) => cb(false));
     try { settings = { ...settings, ...JSON.parse(await fs.readFile(settingsFile, 'utf8')) }; } catch { /* ilk açılış */ }
     if (!KINDS.includes(settings.kind)) settings.kind = 'minecraft';
     if (!isTheme(settings.theme)) settings.theme = 'grafit';
     if (!ICONS.includes(settings.icon)) settings.icon = ICONS[0];
+    if (inStore) settings.mode = 'basit';
     setLang(langNow());
     if (!Array.isArray(settings.approved)) settings.approved = [];
     if (!Array.isArray(settings.relayUrls)) settings.relayUrls = [];
     await fs.rm(path.join(dataDir, 'gecici'), { recursive: true, force: true }); // çökmeden kalan ayar dosyası
-    await fs.rm(logFile, { force: true }).catch(() => {}); // yalnızca son açılışın günlüğü tutulur
+    await fs.rename(logFile, oldLog).catch(() => {}); // bir önceki açılışın günlüğü "Sorun bildir" için durur, daha eskisi silinir
     await reloadRecipes();
     await mods.load().catch((e) => note(`modlar: ${e.message}`));
+    if (inStore) writesArePrivate(mods.dir).then((p) => note(`appdata: ${p === null ? '?' : p ? 'private' : 'real'}`), () => {});
     await packs.load();
     modKey = mods.key();
     await worlds.load().catch((e) => note(`dünyalar: ${e.message}`));
@@ -791,7 +869,7 @@ function start() {
     if (settings.links) links();
     if (settings.autostart) autostart();
     await createWindow();
-    engine.ready = await engineReady(engineDir);
+    engine.ready = await engineReady(engineDir, { noDriver: inStore });
     push();
     if (updater) {
       const look = () => updater.check().then((r) => { if (r && (!update || update.version !== r.version) && !(update?.progress >= 0 && update.progress !== null)) { update = { version: r.version, page: r.page, progress: null }; push(); } }, (e) => note(`güncelleme: ${e.message}`));
