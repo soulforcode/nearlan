@@ -3,9 +3,9 @@ import { locale, t, tr } from './i18n.js';
 import { THEMES } from './themes.js';
 import { icon } from './icons.js';
 
-const st = { doctor: null, from: null };
+const st = { doctor: null, from: null, report: null, reportOpen: false, story: '' };
 
-export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirmed, getV, render, brand, langPicker, goBack, openPage, faces }) {
+export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirmed, getV, render, brand, langPicker, goBack, openPage, openGuide, faces }) {
   const back = () => btn(t`← Geri`, goBack, { cls: 'yazi', 'data-k': 'geri' });
   const themeNames = () => ({ grafit: t`Grafit`, gece: t`Gece mavisi`, orman: t`Orman`, murdum: t`Mürdüm`, kum: t`Kum (açık)`, kar: t`Kar (açık)` });
 
@@ -19,11 +19,11 @@ export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirme
         faces.section(),
         h('section.adim', {}, h('h2', {}, t`Arka planda çalışma`),
           box('tray', t`Pencereyi kapatınca açık kal`, t`Nearlan saatin yanına küçülür, odan sürer ve davetler gelir. Tamamen kapatmak için simgesine sağ tıklayıp Çık de.`),
-          box('autostart', t`Windows ile birlikte aç`, t`Bilgisayar açılınca pencere göstermeden saatin yanında başlar.`)),
+          !V.app.store && box('autostart', t`Windows ile birlikte aç`, t`Bilgisayar açılınca pencere göstermeden saatin yanında başlar.`)),
         h('section.adim', {}, h('h2', {}, t`Davet ve görünürlük`),
-          box('links', t`Davet linklerini Nearlan'da aç`, t`Linke tıklayınca oda sorulur, sen onaylamadan girilmez.`),
+          !V.app.store && box('links', t`Davet linklerini Nearlan'da aç`, t`Linke tıklayınca oda sorulur, sen onaylamadan girilmez.`),
           s.discordReady && box('presence', t`Discord profilimde göster`, t`Oynadığın oyun ve odadaki kişi sayısı görünür. Oda kodu ve arkadaşların görünmez.`)),
-        h('div.satir.sar', {}, btn(t`Grup istatistikleri`, () => openPage('istatistik'), { 'data-k': 'istatistik' }), btn(t`Kullanım kılavuzu`, () => act('kilavuz'), { 'data-k': 'kilavuz' }), h('span.kucuk.soluk', {}, `Nearlan ${V.app.version}`))))];
+        h('div.satir.sar', {}, btn(t`Grup istatistikleri`, () => openPage('istatistik'), { 'data-k': 'istatistik' }), btn(t`Kullanım kılavuzu`, () => act('kilavuz'), { 'data-k': 'kilavuz' }), btn(t`Sorun bildir`, openReport, { 'data-k': 'rapor' }), !V.session && btn(t`Rehberi yeniden aç`, openGuide, { 'data-k': 'rehber' }), h('span.kucuk.soluk', {}, `Nearlan ${V.app.version}`))))];
   }
 
   // ---- istatistik ----
@@ -51,7 +51,27 @@ export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirme
     return h('section.doktor', { 'data-k': 'doktor' },
       btn([icon('yardim'), busy ? t`Bakılıyor, birkaç saniye sürer…` : d ? t`Yeniden denetle` : t`Neden bağlanamıyorum?`], () => check(where), { busy: 'teshis', 'data-k': 'teshis' }),
       d && !busy && h('div.sonuc', { role: 'status', class: d.ok ? 'tamam' : '' }, h('b', {}, tr(d.text)), h('p', {}, tr(d.fix)),
-        h('ul', {}, d.steps.map((s) => h('li', {}, h('span.im', { class: s.state, 'aria-hidden': 'true' }, mark[s.state]), tr(s.name), h('span.gizli', {}, s.state === 'iyi' ? t`sorun yok` : s.state === 'atla' ? t`bakılamadı` : t`sorun var`))))));
+        h('ul', {}, d.steps.map((s) => h('li', {}, h('span.im', { class: s.state, 'aria-hidden': 'true' }, mark[s.state]), tr(s.name), h('span.gizli', {}, s.state === 'iyi' ? t`sorun yok` : s.state === 'atla' ? t`bakılamadı` : t`sorun var`)))),
+        h('div.satir', {}, btn(t`Sorun bildir`, openReport, { 'data-k': 'doktorrapor' }))));
   }
-  return { screen, statsScreen, doctor };
+
+  // ---- sorun bildir ----
+  async function openReport() { st.report = null; openPage('rapor'); const r = await act('rapor'); if (typeof r === 'string') { st.report = r; render(); } }
+  async function copyReport(open) {
+    if (open && !st.story.trim()) { say(t`Önce ne olduğunu kısaca yaz.`); document.querySelector('[data-k=raporyazi]')?.focus(); return; }
+    if (await act('raporKopyala', { text: st.story, ac: open })) say(open ? t`Rapor kopyalandı. Açılan sayfada yazı alanına tıklayıp Ctrl+V'ye bas.` : t`Rapor kopyalandı.`);
+  }
+  function reportScreen() {
+    const ready = st.report !== null;
+    return [h('header.ust', {}, back(), h('b', {}, t`Sorun bildir`), h('div.itici')),
+      h('div.zaman', {}, h('div.ic.rapor', {},
+        h('label.alan', {}, h('h2', {}, t`Ne oldu?`), h('textarea', { rows: 5, maxLength: 4000, value: st.story, 'data-k': 'raporyazi', placeholder: t`Ne yapıyordun, ne oldu? Örneğin: Arkadaşım odaya girdi ama sunucuyu göremedi.`, oninput: (e) => { st.story = e.target.value; } })),
+        h('section.adim', {},
+          h('p', {}, t`Nearlan yazdıklarına kısa bir teknik rapor ekler. Hiçbir şey kendiliğinden gönderilmez.`),
+          h('div.satir.sar', {}, btn(t`Kopyala ve GitHub'ı aç`, () => copyReport(true), { cls: 'ana', disabled: !ready, busy: 'raporKopyala', 'data-k': 'raporgithub' }), btn(t`Raporu kopyala`, () => copyReport(false), { disabled: !ready, busy: 'raporKopyala', 'data-k': 'raporkopya' }), !ready && h('span.kucuk.soluk', { role: 'status' }, t`Rapor hazırlanıyor, birkaç saniye sürer…`)),
+          h('p.kucuk.soluk', {}, t`GitHub'a yazdıklarını herkes görür ve ücretsiz bir GitHub hesabı gerekir. Hesabın yoksa raporu kopyalayıp Nearlan'ı sana öneren arkadaşına gönderebilirsin.`)),
+        ready && h('details', { open: st.reportOpen, ontoggle: (e) => { st.reportOpen = e.target.open; } }, h('summary', { 'data-k': 'raporbak' }, t`Eklenen raporu gör`),
+          h('div.adim', {}, h('p.kucuk.soluk', {}, t`Bilinen adlar, oda kodu, IP adresleri ve klasör yolları silindi. Yine de göndermeden önce göz at. Kendi yazdığın adlar silinmez.`), h('div.gunluk', { tabindex: 0 }, st.report)))))];
+  }
+  return { screen, statsScreen, reportScreen, doctor };
 }

@@ -11,11 +11,12 @@ export function createTogether({ h, btn, act, say, nf, select, bold, getV, rende
   const modern = (S) => S.room?.level >= 5;
 
   // ---- üstte çıkan davet ve istekler ----
-  function banners() {
-    const V = getV(), F = V.friends;
-    if (!V.link && !F?.invites.length && !F?.requests.length) return null;
+  /** quiet: davet linkini rehberin son adımı kendisi gösterir. */
+  function banners(quiet) {
+    const V = getV(), F = V.friends, link = V.link && !quiet;
+    if (!link && !F?.invites.length && !F?.requests.length) return null;
     return h('div.davetler', { role: 'alert', 'data-k': 'davetler' },
-      V.link && h('div.davet', { 'data-k': 'link' }, h('p.doldur', {}, t`Bir davet linki açtın. Odaya katılmak ister misin?`, V.session && [' ', h('span.kucuk.soluk', {}, t`Katılmak için önce bu odadan ayrıl.`)]),
+      link && h('div.davet', { 'data-k': 'link' }, h('p.doldur', {}, t`Bir davet linki açtın. Odaya katılmak ister misin?`, V.session && [' ', h('span.kucuk.soluk', {}, t`Katılmak için önce bu odadan ayrıl.`)]),
         !V.session && btn(V.joining ? t`Bağlanıyor…` : t`Katıl`, joinLink, { cls: 'ana', busy: 'giris', disabled: V.joining, 'data-k': 'link-katil' }), btn(t`Yok say`, () => act('linkSil'), { cls: 'yazi', 'data-k': 'link-sil' })),
       F?.requests.map((r) => h('div.davet', { 'data-k': 'istek-' + r.id }, h('p.doldur', {}, bold(t`**${r.name}** seni arkadaş eklemek istiyor.`)),
         btn(t`Kabul et`, () => act('arkadasYanit', { id: r.id, yes: true }), { cls: 'ana', 'data-k': 'istek-evet' }), btn(t`Yok say`, () => act('arkadasYanit', { id: r.id, yes: false }), { cls: 'yazi', 'data-k': 'istek-hayir' }))),
@@ -133,7 +134,7 @@ export function createTogether({ h, btn, act, say, nf, select, bold, getV, rende
     else if (s?.state === 'catal') {
       kids.push(h('div.uyari', {}, h('p.kucuk', {}, t`Bu dünya iki bilgisayarda ayrı ayrı oynanmış; ikisi birleştirilemez. Hangisi kalsın?`),
         h('div.satir.sar', {}, take(t`Odadakini al`), owner ? btn(t`Benimki kalsın`, () => act('dunyaPaylas', { over: true }, 'dunya'), { busy: 'dunya', disabled: Boolean(W.busy), 'data-k': 'dunyabenim' }) : h('span.kucuk.soluk', {}, t`Seninkinin kalması için oda sahibi önce paylaşımı kaldırmalı.`)),
-        h('p.kucuk.soluk', {}, t`Odadakini alırsan seninki silinmez, Nearlan-Verileri\\dunyalar klasöründe yedeklenir.`)));
+        h('p.kucuk.soluk', {}, t`Odadakini alırsan seninki silinmez, ${getV().app.dataDir.split('\\').pop()}\\dunyalar klasöründe yedeklenir.`)));
     }
     if (s?.error && !W.busy) kids.push(h('p.kucuk.kotu', { role: 'alert' }, errors()[s.error] ?? t`Dünya eşitlenemedi, birazdan yeniden denenecek.`));
     return h('section.mododa', { 'data-k': 'dunya' }, h('div.satir', {}, h('h3.doldur', {}, t`Ortak dünya: ${w.name}`), h('span.kucuk.soluk', {}, t`${w.no}. sürüm`)),

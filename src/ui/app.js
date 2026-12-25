@@ -1,9 +1,12 @@
 import { createMods } from './mods.js';
 import { createTogether } from './together.js';
 import { createSettings } from './settings.js';
+import { createFirstRun } from './first-run.js';
 import { createCrash } from './crash.js';
 import { createMcServer } from './mc-server.js';
 import { createPlay } from './play.js';
+import { createMap } from './map.js';
+import { createServerPanel } from './server-panel.js';
 import { createFaces } from './faces.js';
 import { icon } from './icons.js';
 import { FACES } from '../core/face.js';
@@ -24,6 +27,7 @@ function h(tag, props = {}, ...kids) {
   const el = document.createElement(name || 'div');
   if (cls.length) el.className = cls.join(' ');
   for (const [k, v] of Object.entries(props)) {
+    if (typeof v === 'boolean' && k.startsWith('aria-')) { el.setAttribute(k, String(v)); continue; } // boş değer "seçili" sayılmaz
     if (v === undefined || v === null || v === false) continue;
     if (k.startsWith('on')) { (el._on ??= {})[k.slice(2)] = v; el.addEventListener(k.slice(2), dispatch); }
     else if (k === 'style') Object.assign(el.style, v);
@@ -40,6 +44,7 @@ function dispatch(e) { return e.currentTarget.isConnected && e.currentTarget._on
 /** Eski ekranı yenisine dönüştürür: odak, kaydırma ve geçişler bozulmaz. */
 function morph(old, now) {
   if (old.nodeType !== now.nodeType || old.nodeName !== now.nodeName || old.dataset?.k !== now.dataset?.k) { old.replaceWith(now); return; }
+  if (now.dataset?.sabit !== undefined) return; // içini kendi yöneten parça (harita tuvali)
   if (old.nodeType === Node.TEXT_NODE) { if (old.data !== now.data) old.data = now.data; return; }
   for (const { name } of [...old.attributes]) if (name !== 'style' && !now.hasAttribute(name)) old.removeAttribute(name);
   for (const { name, value } of now.attributes) if (name !== 'style' && old.getAttribute(name) !== value) old.setAttribute(name, value);
@@ -122,10 +127,11 @@ function drawPane() {
 }
 
 // ---- Minecraft modları ----
-const goBack = () => { ui.page = ui.page === 'istatistik' && ui.pageFrom === 'ayarlar' ? 'ayarlar' : null; ui.pageFrom = null; ui.confirm = null; render(); };
+const goBack = () => { ui.page = ['istatistik', 'rapor'].includes(ui.page) && ui.pageFrom === 'ayarlar' ? 'ayarlar' : ['ayarlar', 'modlar'].includes(ui.page) && ui.pageFrom === 'harita' ? 'harita' : null; ui.pageFrom = null; ui.confirm = null; render(); };
 const openPage = (p) => { ui.pageFrom = ui.page; ui.page = p; render(); scrollTo(0, 0); };
 const shared = { h, btn, act, say, nf, initial, select, brand, bold, langPicker, getV: () => V, render: () => render(), goBack, openPage, openPane, closePane, confirmRow, ask, confirmed: (k) => ui.confirm === k };
 const faces = shared.faces = createFaces(shared);
+const worldMap = createMap({ ...shared, morph }), panel = createServerPanel(shared);
 const crash = createCrash({ ...shared, searchMod: (q) => { openPage('modlar'); mods.search(q); } });
 const mcServer = createMcServer({ ...shared, reason: crash.reason });
 const play = createPlay(shared);
@@ -135,7 +141,7 @@ const joinLink = () => {
   act('linkKatil', { name: form.name ?? V.settings.name, mode: form.mode ?? V.settings.mode }, 'giris');
 };
 const together = createTogether({ ...shared, joinLink, openTime: () => openMods('dunya') });
-const settings = createSettings(shared);
+const settings = createSettings({ ...shared, openGuide: () => { ui.page = null; ui.pageFrom = null; firstRun.start(); render(); } });
 const settingsButton = () => btn(icon('ayar', 20), () => openPage('ayarlar'), { cls: 'yazi tek', title: t`Ayarlar`, 'aria-label': t`Ayarlar`, 'data-k': 'ayarlar' });
 /** Dar pencerede kısa yazı gösterilir. */
 const twoSizes = (long, short) => [h('span.genis', {}, long), h('span.dar', {}, short)];
@@ -156,15 +162,16 @@ function updateBar() {
 function openMods(tab) { openPage('modlar'); mods.open(typeof tab === 'string' ? tab : undefined); }
 
 // ---- karşılama ----
+function enter(what) {
+  if (!form.name.trim()) { say(t`Önce adını yaz.`); document.querySelector('[data-k=ad]')?.focus(); return; }
+  act(what, { name: form.name, mode: form.mode, code: form.code }, 'giris');
+}
+/** Sanal ağ dosyalarının ilk indirilişi ve hatası. */
+const setupInfo = () => [V.engine.progress !== null && h('div.bolum', {}, h('p.kucuk.soluk', {}, t`Sanal ağ dosyaları ilk kez indiriliyor (40 MB)… %${V.engine.progress}`), h('progress', { max: 100, value: V.engine.progress })),
+  V.engine.error && h('div.uyari.hata', { role: 'alert' }, tr(V.engine.error))];
+const firstRun = createFirstRun({ ...shared, form, map, isMc, setupInfo, enter, joinLink });
 function welcome() {
-  form.name ??= V.settings.name;
-  form.mode ??= V.settings.mode;
-  const go = (what) => {
-    if (!form.name.trim()) { say(t`Önce adını yaz.`); document.querySelector('[data-k=ad]').focus(); return; }
-    act(what, { name: form.name, mode: form.mode, code: form.code }, 'giris');
-  };
   const busy = V.joining || ui.busy.has('giris');
-  const dl = V.engine.progress !== null;
   return [h('header.ust', {}, brand(), h('div.itici'), guideButton(), settingsButton(), langPicker()), h('div.giris', {}, V.update && h('div.tamsatir', {}, updateBar()), V.crash?.last && h('div.tamsatir', {}, crash.card()),
     h('section.tanit', {},
       map(DEMO, { ranking: DEMO_MS, hostId: '0' }),
@@ -174,16 +181,15 @@ function welcome() {
       V.notice && h('div.uyari', { role: 'alert' }, tr(V.notice)),
       h('div.adsatir', {}, isMc() && faces.button('yuzum'), h('label.alan.doldur', {}, h('span', {}, t`Adın`),
         h('input', { type: 'text', maxLength: 20, value: form.name, 'data-k': 'ad', placeholder: t`Arkadaşların bunu görecek`, oninput: (e) => { form.name = e.target.value; } }))),
-      h('div.bolum', {}, h('div.alan', {}, h('span.kucuk.soluk', {}, t`Ne oynayacaksınız?`), kindPicker(V.settings.kind, busy)), btn(busy ? t`Hazırlanıyor…` : t`Oda aç`, () => go('odaAc'), { cls: 'ana buyuk', disabled: busy, 'data-k': 'odaac' })),
+      h('div.bolum', {}, h('div.alan', {}, h('span.kucuk.soluk', {}, t`Ne oynayacaksınız?`), kindPicker(V.settings.kind, busy)), btn(busy ? t`Hazırlanıyor…` : t`Oda aç`, () => enter('odaAc'), { cls: 'ana buyuk', disabled: busy, 'data-k': 'odaac' })),
       h('div.bolum', {},
         h('label.kucuk.soluk', { htmlFor: 'kodgir' }, t`Bir odan var mı? Kodu yaz`),
         h('div.satir.sar', {},
           h('input.kodgir', { id: 'kodgir', type: 'text', maxLength: 400, value: form.code, 'data-k': 'kod', placeholder: 'XXXX-XXXX-XXXX-XXXX', spellcheck: false, autocomplete: 'off',
-            oninput: (e) => { form.code = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') go('katil'); } }),
-          btn(t`Odaya katıl`, () => go('katil'), { disabled: busy, 'data-k': 'katil' })), settings.doctor('giris', ui.busy.has('teshis'))),
-      dl && h('div.bolum', {}, h('p.kucuk.soluk', {}, t`Sanal ağ dosyaları ilk kez indiriliyor (40 MB)… %${V.engine.progress}`), h('progress', { max: 100, value: V.engine.progress })),
-      V.engine.error && h('div.uyari.hata', { role: 'alert' }, tr(V.engine.error)),
-      h('details', { open: ui.modeOpen, ontoggle: (e) => { ui.modeOpen = e.target.open; } },
+            oninput: (e) => { form.code = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') enter('katil'); } }),
+          btn(t`Odaya katıl`, () => enter('katil'), { disabled: busy, 'data-k': 'katil' })), settings.doctor('giris', ui.busy.has('teshis'))),
+      setupInfo(),
+      !V.app.store && h('details', { open: ui.modeOpen, ontoggle: (e) => { ui.modeOpen = e.target.open; } },
         h('summary', {}, form.mode === 'tam' ? t`Bağlantı: tam yerel ağ` : t`Bağlantı: basit`),
         h('div.kipler', {},
           modeOption('tam', t`Tam yerel ağ (önerilen)`, t`Hamachi gibi geçici bir ağ kartı kurar. Windows bir kez yönetici izni sorar; oda kapanınca kart silinir.`),
@@ -223,8 +229,14 @@ function topbar(S) {
     btn([S.code, icon('kopya', 16)], () => { window.nearlan.yap('kopyala', S.code); say(t`Kod kopyalandı. Yalnızca arkadaşlarına ver.`); }, { cls: 'kod', 'data-k': 'kopya', title: t`Oda kodunu kopyala` }),
     h('span.kucuk.soluk.ipucu', {}, t`Kodu kopyalamak için tıkla`), h('div.itici'),
     together.chatButton(S),
+    isMc() && worldMap.button(openMap),
     isMc() && btn([icon('mod'), t`Modlar`], openMods, { cls: 'yazi', 'data-k': 'modlar' }),
     btn([icon('cikis'), twoSizes(closes(S) ? t`Odayı kapat` : t`Odadan ayrıl`, closes(S) ? t`Kapat` : t`Ayrıl`)], () => ask('ayril'), { cls: 'yazi', 'data-k': 'ayril' }), settingsButton(), langPicker());
+}
+function openMap() { openPage('harita'); }
+function mapScreen() {
+  const S = V.session;
+  return worldMap.screen(h('header.ust', {}, brand(), worldMap.back(), h('div.itici'), together.chatButton(S), worldMap.button(goBack, true), btn([icon('mod'), t`Modlar`], openMods, { cls: 'yazi', 'data-k': 'modlar' }), settingsButton()), together.chatPanel(S));
 }
 function sidebar(S, R) {
   return h('aside.sahne', {},
@@ -364,6 +376,7 @@ function serverStep(S, R) {
   if (R.mcs?.devir && !running) return mcServer.moving(S, R);
   if (server.status === 'calisiyor') {
     kids.push(h('div.satir.sar', {}, h('h3', { class: 'doldur' }, recipe?.own ? (server.game?.options?.program ? t`${tr(server.game.name)} odaya açık` : t`Sunucu odaya açık`) : t`${own(recipe, server.game?.name) ?? t`Oyun`} açık`, h('span.soluk', {}, ` · ${host?.name ?? ''}`)), S.isHost || S.owner ? stopButton(recipe?.own && !managed) : null));
+    kids.push(mcServer.strain(S, R, host));
     if (S.connect?.error) kids.push(h('p.kotu', {}, tr(S.connect.error)));
     else if (S.connect) {
       if (isMc() && !S.connect.address.startsWith('http')) kids.push(h('div.satir.sar', {}, play.button('mcbaslat2', 'ana buyuk')));
@@ -374,7 +387,7 @@ function serverStep(S, R) {
         S.connect.udp ? h('p.kucuk.soluk', {}, t`Bu sunucu UDP kullanıyor; ulaşılıp ulaşılmadığı ancak oyunda anlaşılır.`) : S.connect.reachable === true ? h('p.kucuk.iyi', {}, t`Bu bilgisayardan sunucuya ulaşılıyor.`)
           : S.connect.reachable === false ? h('p.kucuk.kotu', {}, t`Sunucuya ulaşılamadı. Biraz bekleyip dene; olmazsa sunucu yeniden açılsın.`) : h('p.kucuk.soluk', {}, t`Bağlantı deneniyor…`));
     } else kids.push(h('p.soluk', {}, S.net === 'hazir' ? t`Adres hazırlanıyor…` : t`Bağlanmak için önce “Hazırım”a bas.`));
-    if (S.isHost && V.mc.active) kids.push(mcServer.tools());
+    if (S.isHost && V.mc.active) kids.push(panel.panel(S), mcServer.tools());
   } else if (running) {
     kids.push(h('div.satir.sar', {}, h('h3', { class: 'doldur' }, serverText()[server.status]), S.isHost && ['hazirlaniyor', 'basliyor'].includes(server.status) ? btn(t`Vazgeç`, () => act('sunucuDur'), { busy: 'sunucuDur', 'data-k': 'vazgec' }) : null),
       h('p.soluk', {}, tr(server.message) ?? ''), server.progress ? h('progress', { max: 100, value: server.progress }) : null);
@@ -483,21 +496,26 @@ function appear(el) {
 }
 /** Ekranın kendisi ya da içindeki mod sayfası değiştiyse gösterir. */
 function transitions() {
-  const S = V.session, scene = ui.page ? `${ui.page}|${ui.page === 'modlar' ? mods.scene() : ''}` : S ? (S.stage === 'kapaniyor' || !S.room ? 'bekle' : 'oda') : 'giris', part = ui.page === 'modlar' ? mods.part() : null;
-  if (lastScene !== null && scene !== lastScene) { for (const x of root.querySelectorAll('.zaman')) x.scrollTop = 0; appear(root.children[1]); } else if (part !== lastPart) appear(root.querySelector('.arama'));
+  const S = V.session, scene = ui.page ? `${ui.page}|${ui.page === 'modlar' ? mods.scene() : ''}` : S ? (S.stage === 'kapaniyor' || !S.room ? 'bekle' : 'oda') : firstRun.on ? 'rehber' : 'giris', part = ui.page === 'modlar' ? mods.part() : scene === 'rehber' ? firstRun.step : null;
+  if (lastScene !== null && scene !== lastScene) { for (const x of root.querySelectorAll('.zaman')) x.scrollTop = 0; appear(root.children[1]); } else if (part !== lastPart) appear(root.querySelector(scene === 'rehber' ? '.rehber .icerik' : '.arama'));
   [lastScene, lastPart] = [scene, part];
 }
 function render() {
   if (!V) return;
   document.documentElement.dataset.tema = V.settings.theme;
   if (V.settings.lang !== lang()) { setLang(V.settings.lang); document.documentElement.lang = locale(); }
+  form.name ??= V.settings.name;
+  form.mode ??= V.settings.mode; // Store sürümünde hep basit
   // Günlük ve sohbet en alttaysa yeni satırla birlikte aşağıda kalır.
   const held = new Set([...document.querySelectorAll('[data-scroll]')].filter((x) => x.scrollHeight - x.scrollTop - x.clientHeight >= 30).map((x) => x.dataset.scroll));
   const next = root.cloneNode(false);
   if (ui.page === 'modlar' && !isMc()) ui.page = null;
-  const pages = { modlar: mods.screen, ayarlar: settings.screen, istatistik: settings.statsScreen };
-  next.append(...[pages[ui.page] && V.session?.stage !== 'kapaniyor' ? pages[ui.page]() : V.session ? roomScreen(V.session) : welcome(), together.banners()].flat().filter(Boolean));
+  if (ui.page === 'harita' && !(V.session?.room && isMc())) ui.page = null;
+  if (worldMap.on !== (ui.page === 'harita')) worldMap.on ? worldMap.close() : worldMap.open();
+  const pages = { modlar: mods.screen, ayarlar: settings.screen, istatistik: settings.statsScreen, rapor: settings.reportScreen, harita: mapScreen };
+  next.append(...[pages[ui.page] && V.session?.stage !== 'kapaniyor' ? pages[ui.page]() : V.session ? roomScreen(V.session) : firstRun.on ? firstRun.screen() : welcome(), together.banners(firstRun.on && !ui.page)].flat().filter(Boolean));
   morph(root, next);
+  if (ui.page === 'harita') worldMap.after();
   transitions();
   drawPane();
   for (const x of document.querySelectorAll('[data-scroll]')) if (!held.has(x.dataset.scroll)) x.scrollTop = x.scrollHeight;
@@ -506,11 +524,14 @@ function render() {
   if (step !== lastStep) { lastStep = step; scrollTo(0, 0); }
 }
 
+/** Uygulama ilk kez açıldıysa rehberle başlar. */
+function receive(v) { if (!V && v.settings.first) firstRun.start(); V = v; }
 window.nearlan.durumDinle((v) => {
   const was = V?.session;
-  V = v;
+  receive(v);
+  if (v.session) firstRun.stop();
   if (!was && v.session) ui.page = null; // odaya girildi: ayarlarda ya da modlardayken de oda görünsün
   if (was && !v.session) Object.assign(ui, { game: null, confirm: null, consent: false, backups: null, backupsFor: null });
   render();
 });
-window.nearlan.yap('durum').then((r) => { V = r.value; render(); });
+window.nearlan.yap('durum').then((r) => { receive(r.value); render(); });
