@@ -47,7 +47,7 @@ const PLAIN = ['Java oyunu', 'Oyunun kendi sunucusu', 'Tarifte sorun var: {0}', 
 const CORE = ['src/main/main.js', ...['agent', 'room-host', 'server-manager', 'session', 'mods', 'my-packs', 'mod-loaders', 'own-server', 'game-scan', 'worlds', 'world-sync', 'friends', 'file-share', 'looks', 'modpack', 'time-machine', 'diagnose', 'stats', 'discord', 'invite', 'java', 'mc-server', 'skin'].map((f) => `src/core/${f}.js`)];
 export function neededKeys() {
   const keys = new Set();
-  for (const f of ['src/ui/app.js', 'src/ui/mods.js', 'src/ui/together.js', 'src/ui/settings.js', 'src/ui/crash.js', 'src/ui/play.js', 'src/ui/mc-server.js', 'src/ui/map.js', 'src/ui/server-panel.js', 'src/ui/faces.js', 'src/ui/first-run.js', 'src/ui/i18n.js', 'src/main/main.js']) for (const x of literals(read(f))) if (x.tagged) keys.add(x.text);
+  for (const f of ['src/ui/app.js', 'src/ui/mods.js', 'src/ui/mods-modern.js', 'src/ui/hand-mods.js', 'src/ui/together.js', 'src/ui/settings.js', 'src/ui/crash.js', 'src/ui/play.js', 'src/ui/mc-server.js', 'src/ui/map.js', 'src/ui/server-panel.js', 'src/ui/faces.js', 'src/ui/first-run.js', 'src/ui/i18n.js', 'src/main/main.js']) for (const x of literals(read(f))) if (x.tagged) keys.add(x.text);
   for (const f of CORE) for (const { text } of literals(read(f))) if ((/[çğıöşüÇĞİÖŞÜ]/.test(text) || /^\p{Lu}.* .*\.$/u.test(text) || /^\{0\} .*\p{L}{4}/u.test(text) || PLAIN.includes(text)) && !NOT_SHOWN.has(text) && !text.startsWith('^')) keys.add(text);
   const r = JSON.parse(read('recipes/test-server.json'));
   for (const x of [r.ad, r.aciklama, r.surumler[0].ad, r.ayarlar[0].ad]) keys.add(x);
@@ -78,7 +78,7 @@ test('her yazının her dilde karşılığı var', () => {
 });
 
 test('arayüzde sarılmamış Türkçe yazı kalmadı', () => {
-  for (const f of ['src/ui/app.js', 'src/ui/mods.js', 'src/ui/together.js', 'src/ui/settings.js', 'src/ui/crash.js', 'src/ui/play.js', 'src/ui/mc-server.js', 'src/ui/map.js', 'src/ui/server-panel.js', 'src/ui/faces.js', 'src/ui/first-run.js']) assert.deepEqual(literals(read(f)).filter((x) => !x.tagged && /[çğıöşüÇĞİÖŞÜ]/.test(x.text)).map((x) => x.text), [], f);
+  for (const f of ['src/ui/app.js', 'src/ui/mods.js', 'src/ui/mods-modern.js', 'src/ui/hand-mods.js', 'src/ui/together.js', 'src/ui/settings.js', 'src/ui/crash.js', 'src/ui/play.js', 'src/ui/mc-server.js', 'src/ui/map.js', 'src/ui/server-panel.js', 'src/ui/faces.js', 'src/ui/first-run.js']) assert.deepEqual(literals(read(f)).filter((x) => !x.tagged && /[çğıöşüÇĞİÖŞÜ]/.test(x.text)).map((x) => x.text), [], f);
 });
 
 test('odadan gelen hazır yazılar herkesin kendi dilinde görünür', () => {
