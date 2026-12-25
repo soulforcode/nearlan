@@ -1,33 +1,34 @@
 https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 
 > [!WARNING]
-> **This version is new and not stable.** It passed automated tests, but nobody has played with friends on it yet. If you want the safer choice, stay on [v0.5](https://github.com/soulforcode/nearlan/releases/tag/v0.5-beta).
+> **This version is new and not stable.** It passed automated tests, but nobody has played with friends on it yet.
 >
-> Not tried yet: opening real launchers with **Start Minecraft** (only tested without actually starting them), the administrator prompt changes on other people's PCs, and choosing a skin file by hand. Keep your own backup of worlds you care about.
+> Not tried yet: opening real launchers with **Start Minecraft**, the administrator prompt changes on other people's PCs, choosing a skin file by hand, and the lag warning on a PC that is really overloaded. The map and server panel were tried with the official Minecraft server (26.4.1 and 1.21.1), but not in a real game with friends. Keep your own backup of worlds you care about.
 
-To update from v0.5 or later, click **Update** on the home screen. If something breaks, please [open an issue](https://github.com/soulforcode/nearlan/issues).
+To update from v0.5 or later, click **Update** on the home screen. If something breaks, choose **Settings → Report a problem** or [open an issue](https://github.com/soulforcode/nearlan/issues).
 
 ## New
 
-- **New look:** thinner lines, line icons, more space between texts and short, soft transitions on every screen and in all six themes.
-- **Minecraft faces:** choose your face next to your name. Find it with your Minecraft name, pick one of eight ready-made faces or use your own skin file. Friends on v0.8 see it on the map, in the lists and in chat. It doesn't change your skin in the game.
-- **Mod pages:** click a mod, shader, resource pack or modpack to see its pictures and description, who needs it and what is installed with it.
-- **Required mods are shown first:** if a mod needs other mods, Nearlan shows them with their pictures and sizes and asks before downloading.
-- **Mod categories:** browse by adventure, magic, technology, performance and more.
-- **My mods and My modpacks:** see everything you installed in one place, make your own modpacks and switch between them with one click.
-- **Start Minecraft from Nearlan:** opens your launcher. If you have more than one, you choose it once.
-- **Server settings:** choose how much RAM the one-click server gets and how far players can see. Nearlan suggests an amount.
+- **World map:** open **Map** at the top of a Minecraft room to see your world from above, where your friends are and how far away they are. It covers the Overworld, the Nether and the End, and nobody needs a mod.
+- **Marked places:** mark your home, mine or portal, and everyone in the room sees it. The map also shows where you last died.
+- **Hide your location:** clear one box and only you can see where you are.
+- **Server panel:** while the one-click server is running, the person who runs it can change the difficulty, game mode, time and weather, kick players or make them operators, all with buttons.
+- **Lag warning:** if the PC running the server struggles for a while, or the Minecraft server falls behind, the person running it sees what to do and everyone else sees where the lag may be coming from. Friends never see which programs are open.
+- **First-run intro:** new users get a few short steps for their name, game and connection, a warning that Windows will ask for permission, and then go straight to opening or joining a room. Someone who arrives through an invite link can join that room in the last step.
+- **Report a problem:** a new button in the settings and under **Why can't I connect?** prepares a report you can paste into a GitHub issue or send to a friend. You see it first, names, room codes, IP addresses and folder paths are removed, and nothing is sent automatically.
+
+The map updates when Minecraft saves the world, so it is a little behind. Player locations appear only when Nearlan runs the server. Blocks added by mods can have the wrong colour.
 
 ## Fixed
 
-- If the Windows administrator prompt was hidden behind other windows, the app looked stuck on "connecting to the virtual network". It now tells you where to find the prompt, and you can continue with the simple connection.
-- Texts no longer jump when you change the mod category.
+- **Everyone has an official Minecraft account** could turn itself back on after you cleared it, so friends without an account couldn't join the one-click server.
+- Nearlan now downloads Java from Mojang, the same place Minecraft Launcher gets it. The site used before is temporarily offline, so people without a suitable Java couldn't start the one-click server or install Forge and NeoForge.
 
-Friends on different versions from v0.4 on can still share a room.
+Friends on different versions from v0.4 on can still share a room. The map needs v0.9 on your PC and on the PC that runs the server.
 
 ## Install
 
-Download `Nearlan-beta-v0.8-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
+Download `Nearlan-beta-v0.9-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
 
 ## Good to know
 

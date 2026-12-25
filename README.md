@@ -11,7 +11,7 @@ Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LA
 **Guide in your language:** [English](docs/guide/en.md) · [Türkçe](docs/guide/tr.md) · [Español](docs/guide/es.md) · [Português (Brasil)](docs/guide/pt.md) · [Deutsch](docs/guide/de.md) · [Français](docs/guide/fr.md) · [Italiano](docs/guide/it.md) · [Русский](docs/guide/ru.md) · [日本語](docs/guide/ja.md) · [한국어](docs/guide/ko.md) · [简体中文](docs/guide/zh.md)
 
 > [!WARNING]
-> **v0.8 is new and not stable.** It passed automated tests, but nobody has played with friends on it yet. The safer choice is [v0.5](https://github.com/soulforcode/nearlan/releases/tag/v0.5-beta), which doesn't have everything listed below.
+> **v0.9 is new and not stable.** It passed automated tests, but nobody has played with friends on it yet. Keep your own backup of worlds you care about.
 
 **Beta.** The chosen person starts the server inside the game, and Nearlan finds it and opens it only to the room. For Minecraft Java, Nearlan can also run the server itself. It has been used to play Minecraft Java between two homes. Other games haven't been tried yet.
 
@@ -23,10 +23,12 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 
 - Ranks who should host by latency, packet loss and upload speed. The room owner decides.
 - Opens only the ports of the chosen game. File sharing, remote desktop and everything else stay closed.
-- Shows the live connection between everyone in the room, and whose internet is likely causing lag.
+- Shows the live connection between everyone in the room, and whose internet is likely causing lag. Warns the room when the PC running the server is struggling.
 - Has a friends list with invitations, room chat, and file sharing up to 4 GB.
 - Finds out why you can't connect and tells you what to do.
 - Runs a Minecraft Java server with one click. If the host leaves or loses their connection, the server continues on a friend's PC, and so does the room.
+- Draws a live map of the Minecraft world with your friends and the places you mark. Nobody needs a mod, and anyone can hide their location.
+- Gives the person running the one-click server a panel for difficulty, game mode, time, weather and players, without typing commands.
 - Reads Minecraft crash reports and turns off the mod that most likely caused the crash.
 - For Minecraft Java rooms: finds, installs and syncs mods (Fabric, NeoForge, Forge), modpacks, shaders and resource packs. Each has a page with pictures and a description, and mods that need other mods show them first. It also hands the shared world over so anyone can host it next, and takes a world back to an earlier moment.
 - Opens your Minecraft launcher, lets you make your own modpacks, and shows everyone's Minecraft face in the room.
@@ -42,9 +44,10 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 - **Shared world:** every version carries its history, so Nearlan can tell a newer copy from two copies that were played separately (`src/core/world-info.js`). The previous state is always backed up before a world is replaced.
 - **Mods:** the room shares only mod identifiers. Everyone downloads the files from Modrinth and checks them with SHA-512. The official Forge and NeoForge installers are checked with SHA-256 and run in a temporary folder.
 - **Modpacks:** only the settings files and mods in known folders of a pack are used, and programs and scripts are skipped (`src/core/modpack.js`). A settings file you already have is backed up before it is replaced.
-- **One-click Minecraft server:** the official server comes from Mojang and is checked with the SHA-1 Mojang publishes. Java comes from Eclipse Temurin and is checked with SHA-256. The server runs on a copy of the world and listens only on the room's network (`src/core/mc-server.js`).
+- **One-click Minecraft server:** the official server comes from Mojang and is checked with the SHA-1 Mojang publishes. If the PC has no suitable Java, the one Minecraft Launcher uses is downloaded from Mojang and every file is checked the same way. The server runs on a copy of the world and listens only on the room's network (`src/core/mc-server.js`).
 - **Moving the server:** while people play, only the changed 4 KB blocks of the world go to up to two people who agreed to continue it (`src/core/snapshots.js`). When the host is gone, the next person starts from the last backup, and the old host's server stops as soon as it sees the room again (`src/core/mc-handover.js`).
 - **Moving the room:** the room's identity comes from its code, so another member can continue it at the same address (`src/core/session.js`).
+- **World map:** the host's computer draws it from the saved region files of the server's world (`src/core/region.js`, `src/core/map-worker.js`), and the others get small PNG tiles directly from the host. A location is sent only if its owner allows it (`src/core/room-map.js`).
 - **World time machine:** each file version is stored once, so a new backup only takes the space of what changed (`src/core/time-machine.js`).
 - **Faces:** only the 64 colours of the face are shared, never a picture file or an address (`src/core/face.js`). The skin is looked up at Mojang when you ask for it.
 - **Invite links:** a static page in `docs` opens `nearlan://` links. The room code is after the `#`, so it never reaches the web server. The app asks before joining.

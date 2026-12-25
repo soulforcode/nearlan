@@ -8,6 +8,6 @@
 | Wintun | Wintun binary license, https://www.wintun.net | Comes in EasyTier's official archive |
 | Packet.dll | Npcap/Nmap license, https://npcap.com | Comes in EasyTier's official archive |
 | NeoForge, Forge | LGPL-2.1, https://github.com/neoforged/NeoForge, https://github.com/MinecraftForge/MinecraftForge | Not in the package. The official installer is downloaded if you choose it |
-| Eclipse Temurin (Java) | GPL-2.0 with Classpath Exception, https://adoptium.net | Not in the package. Downloaded if a Forge or NeoForge installation or the Minecraft server needs it |
+| Java runtime for Minecraft | OpenJDK builds: GPL-2.0 with Classpath Exception. Java 8: Oracle license. The license files come with each download | Not in the package. Downloaded from Mojang, where Minecraft Launcher gets it, if a Forge or NeoForge installation or the Minecraft server needs it |
 | Minecraft server | Minecraft EULA, https://aka.ms/MinecraftEULA | Not in the package. Downloaded from Mojang if you accept the EULA in the app and start a server |
 | Fabric loader | Apache-2.0, https://github.com/FabricMC/fabric-loader | Not in the package. Downloaded from Fabric's servers if you choose it |
