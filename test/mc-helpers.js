@@ -44,6 +44,8 @@ export function net() {
   return { fetcher, download, text: async (u) => h('sha256', files.get(u.replace(/\.sha256$/, ''))), share: (...n) => ({ mc: '26.4.1', loader: '0.20.1', mods: n.map((x) => ({ project: x.padEnd(8, '0'), version: `v${x}`.padEnd(8, '0') })), other: [] }) };
 }
 
+/** Aynı anda çalışan test süreçleri aynı boş portu seçmesin: her sürecin kendi aralığı var. */
+const PORT = 10000 + ((process.pid >> 2) % 1500) * 20;
 /** Kendi Minecraft klasörü ve sunucusu olan oyuncu. */
 export async function mcPlayer(name, hub, N = net(), opts = {}) {
   const p = await makePlayer(name, { bridge: hub, ...opts });
@@ -63,7 +65,7 @@ export async function mcPlayer(name, hub, N = net(), opts = {}) {
   server.on('change', () => server.view());
   await fs.mkdir(server.root, { recursive: true });
   await fs.writeFile(path.join(server.root, 'yeni-level.dat'), level('world')); // gerçek sunucu da yeni dünyaya bu adı verir
-  const start = (o) => p.session.agent.startManaged(freePort, (n) => server.start({ eula: true, ...o }, { ...n, announce: false, room: p.session.agent.room, take: async () => { throw new Error('DUNYA_KAYNAK_YOK'); } }));
+  const start = (o) => p.session.agent.startManaged((host) => freePort(host, PORT), (n) => server.start({ eula: true, ...o }, { ...n, announce: false, room: p.session.agent.room, take: async () => { throw new Error('DUNYA_KAYNAK_YOK'); } }));
   return { ...p, session: p.session, get state() { return p.state; }, mc, saves, mods, worlds, server, prefs, sent, start, N };
 }
 const FAST = { heirMs: 500, heirStepMs: 700, retryMs: 4000, claimMs: 300, hostOptions: { graceMs: 4000, vaultMs: 20, takeoverMs: 800 } };

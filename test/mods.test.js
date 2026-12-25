@@ -318,6 +318,29 @@ test('yükleyici: yeterince yeni Java seçilir, yoksa resmîsi iner', async () =
   await put('delta/windows-x64/delta', '21.0.7');
   assert.equal(await findJava([base, path.join(base, 'yok')], 21), path.join(base, 'delta/windows-x64/delta/bin/java.exe'));
   assert.equal(await findJava([base], 25), null);
-  const i = new LoaderInstaller({ dataDir: base, fetcher: async () => [{ binary: { package: { link: 'https://ornek.com/java.zip', checksum: 'a'.repeat(64), size: 5 } } }] });
-  await assert.rejects(i.java('26.4.1', base, () => {}), /JAVA_YOK/, 'yalnız resmî adresten');
+  const sha = (b) => createHash('sha1').update(b).digest('hex'), files = { release: 'JAVA_VERSION="25.0.5"\n', 'bin/java.exe': 'java', 'lib/bos': '' }, web = new Map(), asked = [];
+  let bad = null, drop = 0;
+  const body = (o = files, host = 'https://piston-data.mojang.com/') => JSON.stringify({ files: { bin: { type: 'directory' }, ...Object.fromEntries(Object.entries(o).map(([n, b]) => { web.set(`${host}${n}`, b); return [n, { type: 'file', downloads: { raw: { url: `${host}${n}`, sha1: sha(b), size: b.length } } }]; })) } });
+  const list = (b) => { web.set('https://piston-meta.mojang.com/m.json', b); return { 'windows-x64': { 'minecraft-java-exe': [{ version: { name: '25' }, manifest: {} }], 'java-runtime-epsilon': [{ version: { name: '25.0.5.1-1' }, manifest: { url: 'https://piston-meta.mojang.com/m.json', sha1: sha(b), size: b.length } }] } }; };
+  const download = async ({ url, sha1, dest }) => {
+    asked.push(url);
+    if (url.endsWith('java.exe') && drop-- > 0) throw new Error('INDIRME_BAGLANTI');
+    const b = url === bad ? 'bozuk' : web.get(url);
+    if (sha(b) !== sha1) throw new Error('HASH_UYUSMADI');
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+    await fs.writeFile(dest, b);
+  };
+  const i = new LoaderInstaller({ dataDir: base, download, fetcher: async () => { throw new Error('MOD_BAGLANTI'); } }), get = () => i.java('26.4.1', path.join(base, 'mc'), () => {});
+  await assert.rejects(get(), /JAVA_YOK/, 'Java listesi alınamazsa mod sitesi suçlanmaz');
+  for (const [why, b] of [['klasörün dışına yazılmaz', body({ ...files, '../kotu.exe': 'x' })], ['ters bölüyle de yazılmaz', body({ ...files, '..\\kotu.exe': 'x' })], ['yalnız Mojang adresinden', body(files, 'https://ornek.com/')], ['boş liste', '{}']]) { asked.length = 0; i.fetcher = async () => list(b); await assert.rejects(get(), /JAVA_YOK/, why); assert.equal(asked.length, 1, why); }
+  i.fetcher = async () => list(body());
+  bad = 'https://piston-data.mojang.com/bin/java.exe';
+  await assert.rejects(get(), /HASH_UYUSMADI/, 'değiştirilmiş dosya kullanılmaz');
+  assert.equal(await findJava([path.join(base, 'java')], 25), null, 'yarım kurulum kalmaz');
+  bad = null;
+  drop = 1; // bir kopma bütün indirmeyi bozmaz
+  assert.equal(await get(), path.join(base, 'java', 'java-25', 'bin', 'java.exe'));
+  asked.length = 0;
+  await get();
+  assert.equal(asked.length, 0, 'ikinci kez inmez');
 });
