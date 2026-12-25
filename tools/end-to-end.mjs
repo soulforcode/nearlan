@@ -184,23 +184,30 @@ class App {
   }
 }
 
+/** Mod sayfasının iki görünümü de denenir: --gorunum=legacy eskisi, verilmezse modern. */
+const legacy = arg('gorunum', 'modern') === 'legacy', LIST = legacy ? '.modsonuc:not(.bekliyor)' : '.izgara ul:not(.bekliyor)';
+const oldLook = async () => { if (legacy) for (const x of [a, b]) await x.js("window.nearlan.yap('ayar',{ad:'modView',deger:'legacy'})"); };
+const openTab = (x, tab) => (legacy ? x.click('sekme-' + tab) : x.until(`(() => { const s = document.querySelector('[data-k=modsec]'); if (!s) return false; s.value = '${tab}'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`, 'sekme ' + tab));
+
 /** Gerçek Modrinth ve Fabric ile: biri mod ekler ve paylaşır, diğeri görüp eşitler. */
 async function modScenario() {
+  await oldLook();
   const jars = async (x) => (await fs.readdir(path.join(x.mc, 'mods')).catch(() => [])).sort();
   const add = async (x, q) => {
     await x.type('modara', q);
     await sleep(2500);
-    const id = await x.until("document.querySelector('.modsonuc:not(.bekliyor) [data-k^=ekle-]')?.dataset.k", q);
+    const id = await x.until(`document.querySelector('${LIST} [data-k^=ekle-]')?.dataset.k`, q);
     const asked = await x.addMod(id);
     if (asked.length) check('gereken modlar ekranda soruldu', !(await x.js("document.querySelector('dialog').open")), asked.map(([n]) => n).join(', '));
     await x.until("window.nearlan.yap('durum').then(r=>!r.value.mods.busy&&r.value.mods.mods.some(m=>m.project==='" + id.slice(5) + "'))", q + ' kuruldu', 150000);
   };
   await a.click('modlar');
-  await a.until("document.querySelectorAll('.modsonuc li').length > 5", 'mod listesi');
+  await a.until("document.querySelectorAll('.modsonuc li, [data-k^=kart-], [data-k^=ufak-]').length > 5", 'mod listesi');
   check('modlar listelendi', true, (await a.state()).mods.mc);
   if (modType !== 'fabric') {
-    await a.until(`(() => { const s = document.querySelector('[data-k=modtur]'); if (!s || s.disabled) return false; s.value = '${modType}'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`, 'yükleyici seçimi');
-    await a.has(`(Modrinth, ${modType === 'forge' ? 'Forge' : 'NeoForge'}`, 'yükleyici seçildi');
+    if (legacy) await a.until(`(() => { const s = document.querySelector('[data-k=modtur]'); if (!s || s.disabled) return false; s.value = '${modType}'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`, 'yükleyici seçimi');
+    else { await a.click('suzac-yukleyici'); await a.click('yukleyici-' + modType); }
+    await a.until(`window.nearlan.yap('durum').then(r=>r.value.mods.type==='${modType}'&&!r.value.mods.busy)`, 'yükleyici seçildi');
     await sleep(1500);
   } else await add(a, 'lithium');
   await add(a, modType === 'neoforge' ? 'jei' : 'xaero minimap'); // her mod her yükleyicide yok
@@ -226,7 +233,7 @@ async function modScenario() {
   await a.click('ayril');
   await a.click('onay-kapat');
   await b.has('Oda sahibi odayı kapattı', 'haber mod ekranında da görünür');
-  await b.click('sekme-modlarim');
+  await openTab(b, 'modlarim');
   await b.has('Kaldır', 'modlar oda kapanınca da duruyor');
 }
 
@@ -339,8 +346,9 @@ async function freshScenario(code) {
   const dir = path.join(a.mc, 'saves', 'Köy'), region = path.join(dir, 'region', 'r.0.0.mca');
   const play = async (text) => { await fs.mkdir(path.dirname(region), { recursive: true }); await fs.writeFile(path.join(dir, 'level.dat'), gzipSync(tag(10, '', tag(10, 'Data', tag(8, 'LevelName', str('Köy')), tag(8, 'x', str(text)), end), end))); await fs.writeFile(region, text.repeat(1000)); };
   await play('ilk');
+  await oldLook();
   await a.click('modlar');
-  await a.click('sekme-dunya');
+  await openTab(a, 'dunya');
   await a.until("window.nearlan.yap('dunyaListe').then(()=>document.querySelector('[data-k=\"koru-Köy\"]'))", 'dünya listede');
   await a.click('koru-Köy');
   await a.until("document.querySelectorAll('[data-k=don]').length===1", 'ilk yedek');
@@ -354,7 +362,7 @@ async function freshScenario(code) {
 
   // Mod paketi ve shader: biri kurar, diğeri eşitler.
   await fs.mkdir(path.join(b.mc, 'config'), { recursive: true });
-  const search = async (x, tab, q, first) => { await x.click('sekme-' + tab); await sleep(1500); await x.type('modara', q); await sleep(2500); const k = await x.until(`document.querySelector('.modsonuc:not(.bekliyor) [data-k^=${first}-]')?.dataset.k`, q); await x.click(k); };
+  const search = async (x, tab, q, first) => { await openTab(x, tab); await sleep(1500); await x.type('modara', q); await sleep(2500); const k = await x.until(`document.querySelector('${LIST} [data-k^=${first}-]')?.dataset.k`, q); await x.click(k); };
   await search(a, 'paket', 'fabulously optimized', 'bak');
   await a.until("document.querySelector('[data-k=paketkur]')", 'paket özeti', 60000);
   check('pakete bakmak hiçbir şey kurmadı', !(await ls(a, 'mods')).length);
@@ -366,7 +374,7 @@ async function freshScenario(code) {
   await a.until("window.nearlan.yap('durum').then(r=>r.value.looks.list.some(x=>x.kind==='shader')&&!r.value.looks.busy)", 'shader kuruldu', 60000);
   await fs.writeFile(path.join(b.mc, 'config', conf.find((f) => /^[^\\/]+\.\w+$/.test(f))), 'benim ayarım');
   await a.click('gorunumpaylas');
-  await a.click('sekme-mod');
+  await openTab(a, 'mod');
   await a.click('modpaylas');
   await b.click('modhaber');
   await b.click('modonizle');
@@ -375,11 +383,11 @@ async function freshScenario(code) {
   await b.until("window.nearlan.yap('durum').then(r=>!r.value.mods.busy&&!r.value.looks.busy)", 'ayar dosyaları yerleşti', 60000);
   check('eşitleyende aynı modlar ve ayarlar var', (await ls(b, 'mods')).join() === mods.join() && (await ls(b, 'config')).join() === conf.join(), `${(await ls(b, 'mods')).length} mod, ${(await ls(b, 'config')).length} ayar`);
   check('eşitleyenin kendi ayarı yedeklendi', (await fs.readdir(path.join(b.data, 'yedekler', 'minecraft-ayar'), { recursive: true })).some((f) => /\.\w+$/.test(f)));
-  await b.click('sekme-shader');
+  await openTab(b, 'shader');
   if (await b.js("Boolean(document.querySelector('[data-k=gorunumonizle]'))")) { await b.click('gorunumonizle'); await b.click('gorunumesitle'); }
   await b.has('Odadaki herkeste aynı paketler var', 'shader eşitlendi', 60000);
   check('shader iki tarafta aynı', (await ls(b, 'shaderpacks')).join() === (await ls(a, 'shaderpacks')).join() && (await ls(b, 'shaderpacks')).length > 0, (await ls(b, 'shaderpacks')).join());
-  await b.click('sekme-paket');
+  await openTab(b, 'paket');
   await b.click('paketkaldir');
   await b.click('onay-evet');
   await b.until("window.nearlan.yap('durum').then(r=>!r.value.mods.pack&&!r.value.mods.busy)", 'paket kalktı', 60000);
@@ -713,7 +721,7 @@ async function playScenario() {
   try {
     // Rastgele mod: hem sunucuda hem oyuncuda gereken, içinde eşya olan bir Fabric modu.
     await a.click('modlar');
-    await a.until("document.querySelectorAll('.modsonuc li').length > 5", 'mod listesi');
+    await a.until("document.querySelectorAll('.modsonuc li, [data-k^=kart-], [data-k^=ufak-]').length > 5", 'mod listesi');
     const mc = (await a.state()).mods.mc, seed = arg('mod', null);
     const facets = JSON.stringify([['categories:fabric'], [`versions:${mc}`], ['client_side:required'], ['server_side:required'], ['project_type:mod']]);
     const found = seed ? [{ title: seed }] : (await (await fetch(`https://api.modrinth.com/v2/search?limit=60&facets=${encodeURIComponent(facets)}`)).json()).hits.filter((h) => !/library|api|lib$|^better(nether|end)$/i.test(h.title.replace(/\s/g, ''))).sort(() => Math.random() - 0.5);
@@ -721,7 +729,7 @@ async function playScenario() {
     for (const h of found.slice(0, 5)) {
       await a.type('modara', h.title);
       await sleep(2500);
-      const id = await a.until(`[...document.querySelectorAll('.modsonuc:not(.bekliyor) li')].find(l=>l.innerText.includes(${JSON.stringify(h.title)}))?.querySelector('[data-k^=ekle-]')?.dataset.k`, h.title, 15000).catch(() => null);
+      const id = await a.until(`[...document.querySelectorAll('.modsonuc:not(.bekliyor) li, .izgara ul:not(.bekliyor) li')].find(l=>l.innerText.includes(${JSON.stringify(h.title)}))?.querySelector('[data-k^=ekle-]')?.dataset.k`, h.title, 15000).catch(() => null);
       if (!id) { log('   aramada çıkmadı:', h.title); continue; }
       await a.addMod(id);
       await a.until("window.nearlan.yap('durum').then(r=>!r.value.mods.busy&&r.value.mods.mods.some(m=>m.project==='" + id.slice(5) + "'))", h.title + ' kuruldu', 150000);
