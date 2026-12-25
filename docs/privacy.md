@@ -8,6 +8,8 @@ Nearlan has no accounts, no ads and no analytics. The developer doesn't run a se
 
 Your settings, friends list, statistics, world backups and logs are stored in a folder in your user folder: `Nearlan-Store` (Microsoft Store version) or `Nearlan-Verileri` (GitHub version). Uninstalling the app doesn't delete this folder, so your world backups aren't lost. You can delete it yourself at any time.
 
+If you choose **Add from CurseForge** (version 0.9.1 and later on GitHub), Nearlan looks for new `.jar` files in your Downloads folder for up to 30 minutes, or until you stop it. It reads only those files, on your PC.
+
 ## What the people in your room see
 
 - The name you type and, if you choose one, your Minecraft face.
@@ -27,7 +29,8 @@ These services see your IP address, as with any internet connection. Their own p
 | [n0 (iroh)](https://www.iroh.computer) | While the app is open | Finding your friends' computers and, if a direct connection isn't possible, relaying encrypted traffic. n0 can't read it |
 | Google and Cloudflare STUN servers | In a room, or when you check your connection | Finding out how your connection is reachable and how fast it answers |
 | GitHub | On first use, and for updates in the GitHub version | Downloading the network component EasyTier and new versions |
-| Modrinth | When you use mods, modpacks, shaders or resource packs | Searching and downloading. Your search text is sent |
+| Modrinth | When you use mods, modpacks, shaders or resource packs | Searching and downloading. Your search text is sent. For a mod file you downloaded yourself, its checksum is sent to see if Modrinth knows it |
+| CurseForge | Only when you choose to open it | It opens in your own browser with your search text, Minecraft version and mod loader. The app itself doesn't contact it |
 | Mojang (Microsoft) | When you start a one-click server, install a mod loader or look up a Minecraft name | Downloading the server and Java, and finding the face of the name you typed |
 | Adoptium | Only in GitHub version 0.8 and earlier, when you start a one-click server | Downloading Java |
 | Fabric, Forge and NeoForge | When you install that mod loader | Downloading it |
