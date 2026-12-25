@@ -13,6 +13,8 @@ LAN-Spiele mit Freunden spielen, als wärt ihr im selben Haus. Ohne Router-Einst
 
 Die App öffnet sich in der Sprache deines Windows, oben rechts kannst du sie ändern. Im Raum sieht jede Person ihre eigene Sprache.
 
+Beim ersten Start fragt eine kurze Einführung nach deinem Namen, deinem Spiel und der Verbindungsart und hilft dir, einen Raum zu öffnen oder einem beizutreten. Mit **Einstellungen → Einführung erneut anzeigen** siehst du sie noch einmal.
+
 ## Spielen
 
 1. Wähle **Minecraft** oder **Ein anderes Spiel**. Mods und die gemeinsame Welt gibt es nur bei Minecraft. Der Rest ist bei allen Spielen gleich.
@@ -45,6 +47,8 @@ Klicke **Freund hinzufügen** neben einer Person im Raum. Nach der Annahme seht 
 ## Live-Verbindung
 
 Jede Person hat einen farbigen Punkt: Grün ist gut, Gelb mittel, Rot schlecht. Der Satz unter der Liste sagt, wessen Internet wahrscheinlich das Ruckeln verursacht. In einem Raum zu zweit lässt sich die Seite nicht immer bestimmen.
+
+Ist der PC mit dem Server eine Weile stark ausgelastet, erscheint im Raum ein Hinweis. Wer den Server betreibt, sieht, was hilft: aufwendige Programme schließen oder einen von Nearlan gestarteten Minecraft-Server an jemanden übergeben, der bereit ist. Die anderen sehen nur, dass der PC ausgelastet ist, nicht welche Programme laufen.
 
 ## Mods für Minecraft (Java)
 
@@ -87,6 +91,15 @@ Du musst die Welt nicht im Spiel öffnen. Nearlan kann den offiziellen Minecraft
 - **Server am Laufen halten:** Kreuze **Bei Bedarf auf meinem PC weiterführen** an. Geht der Host, wird die Welt gespeichert und der Server wechselt zu einer Person, die das angekreuzt hat. Fällt Internet oder PC des Hosts aus, geht es nach ein bis zwei Minuten vom letzten Backup weiter. Backups gibt es alle 5 Minuten, die letzten Minuten können also verloren gehen.
 - Geht die Raumleitung, läuft der Raum mit demselben Code bei jemand anderem weiter. Zum Beenden wähle **Für alle schließen**.
 
+## Weltkarte und Serverpanel (Java)
+
+**Karte** oben im Raum zeigt die Welt von oben, solange der Minecraft-Server offen ist. Niemand braucht eine Mod.
+
+- Mit **Ort markieren** fügst du euer Zuhause oder eure Mine hinzu. Alle im Raum sehen es. Klicke auf eine Person oder einen Ort, um Entfernung und Richtung zu sehen.
+- Die Karte wird aktualisiert, wenn Minecraft die Welt speichert, und hinkt deshalb etwas hinterher. Blöcke aus Mods können die falsche Farbe haben.
+- Spielerpositionen erscheinen nur, wenn Nearlan den Server betreibt. Um deine zu verbergen, schalte **Meinen Standort im Raum zeigen** aus.
+- Das **Serverpanel** erscheint nur, solange der Server läuft, und nur bei der Person, die ihn betreibt. Es ändert Schwierigkeit, Spielmodus, Uhrzeit und Wetter, wirft Spieler vom Server und macht sie zu Operatoren, ganz ohne Befehle.
+
 ## Wenn Minecraft abstürzt
 
 Ist Nearlan offen, liest es den Absturzbericht und zeigt die wahrscheinlich schuldige Mod. **Diese Mod ausschalten** löscht nichts, und du kannst sie an derselben Stelle wieder einschalten. Die Vermutung kann falsch sein. Stürzt es wieder ab, sieh dir den neuen Bericht an.
@@ -121,6 +134,7 @@ Gibt es eine neue Version, erscheint auf der Startseite eine Leiste. Klicke **Ak
 | Freunde kommen nicht auf den Spielserver | Wer den Server startet, muss bei der Windows-Frage zu Java oder zum Spiel **Zulassen** wählen. Die Versionen müssen gleich sein. |
 | Das virtuelle Netzwerk startet nicht | Wähle **Einfach** als Verbindungsart. |
 | Dein Virenschutz warnt | Das kommt bei nicht signierten Netzwerkprogrammen vor. Schalte ihn nicht aus. Bist du unsicher, nutze die App nicht. |
+| Es geht immer noch nicht | Wähle **Einstellungen → Problem melden**. Schreib, was passiert ist, sieh dir den Bericht an und schick ihn ab. Es wird nichts automatisch gesendet. Bekannte Namen, der Raumcode, IP-Adressen und Ordnerpfade werden aus dem Bericht entfernt. |
 
 ## Deine Daten
 
@@ -136,7 +150,7 @@ Weltsicherungen liegen in `Nearlan-Verileri\zaman` und belegen höchstens 10 GB.
 - Personen im Raum und deine Freunde können deine IP-Adresse sehen. Freunde sehen auch, ob du online und in einem Raum bist, aber nicht in welchem.
 - Server von Google und Cloudflare werden nach deiner Verbindungsart gefragt und sehen deine IP-Adresse. Für Aktualisierungen wird GitHub gefragt.
 - Um dein Spiel zu finden, werden nur auf dem Computer mit dem Server Programme mit offenen Ports geprüft. Der Raum erhält nur Namen und Ports des Spiels.
-- Mods kommen von Modrinth und den Servern des Loaders. Forge und NeoForge brauchen eventuell Dateien von Mojang und Adoptium. Teilst du deine Liste, sieht der Raum deine Mods und deine Version.
+- Mods kommen von Modrinth und den Servern des Loaders. Forge und NeoForge brauchen eventuell Dateien von Mojang. Teilst du deine Liste, sieht der Raum deine Mods und deine Version.
 - Windows behält die Firewall-Freigaben, nach denen es gefragt hat. Du kannst sie in der Windows-Sicherheit entfernen.
 - Hinzugefügte Spielrezepte laufen nicht ohne deine Zustimmung. Nimm sie nur von Leuten an, denen du vertraust.
 - Die Einladungsseite liegt auf GitHub. Der Raumcode steht im Teil des Links nach `#`, den Browser nicht an GitHub senden. Wer den Link hat, kann in den Raum.

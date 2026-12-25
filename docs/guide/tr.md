@@ -13,6 +13,8 @@ Arkadaşlarınla aynı evdeymiş gibi yerel ağda oynamak için. Modem ayarı ve
 
 Uygulama Windows'unun dilinde açılır, sağ üstten değiştirebilirsin. Odada herkes kendi dilini görür.
 
+İlk açılışta kısa bir rehber adını, oyununu ve bağlantı türünü sorar, sonra oda açmana ya da bir odaya girmene yardım eder. Yeniden görmek için **Ayarlar → Rehberi yeniden aç** de.
+
 ## Oynamak
 
 1. **Minecraft** ya da **Başka bir oyun** seç. Mod ve dünya bölümleri yalnızca Minecraft'ta görünür, gerisi her oyunda aynıdır.
@@ -45,6 +47,8 @@ Odanın üstündeki **Sohbet** düğmesiyle açılır. **＋** ile 4 GB'a kadar 
 ## Canlı bağlantı
 
 Herkesin yanında renkli bir nokta vardır: yeşil iyi, sarı orta, kırmızı kötü. Listenin altındaki cümle takılmanın kimin internetinden gelebileceğini söyler. İki kişilik odada tarafı her zaman ayırt edemez.
+
+Sunucuyu açan bilgisayar bir süre zorlanırsa odada bir uyarı çıkar. Açan kişi ne yapabileceğini görür: ağır programları kapatmak ya da Nearlan'ın açtığı Minecraft sunucusunu hazır bekleyen birine devretmek. Diğerleri yalnızca o bilgisayarın zorlandığını görür, hangi programların açık olduğunu görmez.
 
 ## Minecraft için modlar (Java)
 
@@ -87,6 +91,15 @@ Dünyayı oyunda açman gerekmez. Nearlan, resmî Minecraft sunucusunu arka plan
 - **Sunucu kapanmasın:** **Gerekirse benim bilgisayarımda sürsün** seçeneğini işaretle. Sunucuyu açan kişi ayrılırsa dünya kaydedilir ve sunucu, işaretleyenlerden birine geçer. İnterneti ya da bilgisayarı giderse sunucu bir iki dakika sonra son yedekten sürer. Yedek 5 dakikada bir alınır, yani son birkaç dakika kaybolabilir.
 - Oda sahibi ayrılırsa oda aynı kodla başka birinde sürer. Odayı bitirmek için **Herkes için kapat** de.
 
+## Dünya haritası ve sunucu paneli (Java)
+
+Odanın üstündeki **Harita**, Minecraft sunucusu açıkken dünyayı yukarıdan gösterir. Kimsenin mod kurması gerekmez.
+
+- **Yer işaretle** ile evinizi ya da madeninizi ekleyin; odadaki herkes görür. Birine ya da bir yere tıklayınca uzaklığını ve yönünü görürsün.
+- Harita, Minecraft dünyayı kaydettikçe yenilenir; bu yüzden biraz geriden gelir. Modların eklediği bloklar yanlış renkte görünebilir.
+- Oyuncuların yeri yalnızca sunucuyu Nearlan açtığında görünür. Yerini gizlemek için **Yerimi odadakilere göster** kutusunu kapat.
+- **Sunucu paneli** yalnızca sunucu açıkken ve yalnızca sunucuyu açan kişide görünür. Zorluğu, oyun türünü, saati ve havayı değiştirir, oyuncu atar ya da yetki verir; komut yazmak gerekmez.
+
 ## Minecraft çökerse
 
 Nearlan açıkken çökme raporunu okur ve büyük olasılıkla neden olan modu gösterir. **Bu modu kapat** hiçbir şeyi silmez, modu aynı yerden geri açabilirsin. Tahmin yanlış olabilir. Yine çökerse yeni rapora bak.
@@ -121,6 +134,7 @@ Yeni sürüm çıkınca ana ekranda bir satır belirir, **Güncelle** de. Nearla
 | Arkadaşların oyundaki sunucuya giremiyor | Sunucuyu açan kişi, Windows Java ya da oyun için sorduğunda **İzin ver** demeli. Oyun sürümleri aynı olmalı. |
 | Sanal ağ kurulamıyor | Bağlantı türünü **Basit** yap. |
 | Antivirüs uyarıyor | İmzasız ağ programlarında olabilir. Antivirüsünü kapatma; emin değilsen uygulamayı kullanma. |
+| Sorun çözülmedi | **Ayarlar → Sorun bildir** de. Ne olduğunu yaz, raporu gözden geçir ve gönder. Hiçbir şey kendiliğinden gönderilmez; bilinen adlar, oda kodu, IP adresleri ve klasör yolları rapordan silinir. |
 
 ## Kayıtların
 
@@ -136,7 +150,7 @@ Dünya yedekleri `Nearlan-Verileri\zaman` klasöründedir ve en fazla 10 GB yer 
 - Odadakiler ve arkadaşların IP adresini görebilir. Arkadaşların ayrıca çevrim içi olduğunu ve bir odada olduğunu görür, hangi oda olduğunu görmez.
 - Bağlantı türünü anlamak için Google ve Cloudflare sunucularına sorulur, IP adresini görürler. Güncelleme için GitHub'a bakılır.
 - Oyununu bulmak için, yalnızca sunucuyu açan kişinin bilgisayarında, port açmış programlara bakılır. Odaya yalnızca açılan oyunun adı ve portları gider.
-- Modlar Modrinth'ten ve yükleyicinin kendi sunucularından gelir. Forge ve NeoForge için Mojang ve Adoptium'dan da dosya inebilir. Listeni paylaşınca oda modlarını ve sürümünü görür.
+- Modlar Modrinth'ten ve yükleyicinin kendi sunucularından gelir. Forge ve NeoForge için Mojang'dan da dosya inebilir. Listeni paylaşınca oda modlarını ve sürümünü görür.
 - Windows'un sorduğu güvenlik duvarı izinlerini Windows tutar. Windows Güvenliği'nden kaldırabilirsin.
 - Sonradan eklenen oyun tarifleri onayın olmadan çalışmaz. Yalnızca güvendiğin kişiden al.
 - Davet sayfası GitHub'dadır. Oda kodu linkin `#` işaretinden sonraki kısmındadır, tarayıcılar bu kısmı GitHub'a göndermez. Linki elinde olan herkes odaya girebilir.

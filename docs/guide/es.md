@@ -13,6 +13,8 @@ Juega en red local con tus amigos como si estuvierais en la misma casa. Sin toca
 
 La aplicación se abre en el idioma de tu Windows y puedes cambiarlo arriba a la derecha. En la sala, cada uno ve su propio idioma.
 
+La primera vez que la abres, una breve introducción te pide tu nombre, tu juego y el tipo de conexión, y te ayuda a abrir una sala o a unirte a una. Para verla de nuevo, elige **Ajustes → Ver la introducción otra vez**.
+
 ## Jugar
 
 1. Elige **Minecraft** u **Otro juego**. Los mods y el mundo compartido solo aparecen con Minecraft. Lo demás es igual en todos los juegos.
@@ -45,6 +47,8 @@ Abre **Chat** en la parte superior de la sala. El botón **＋** envía un archi
 ## Conexión en directo
 
 Cada persona tiene un punto de color: verde es bien, amarillo es regular y rojo es mal. La frase bajo la lista dice de quién es el internet que probablemente causa los tirones. En una sala de dos no siempre se puede distinguir el lado.
+
+Si el PC que ejecuta el servidor va muy cargado durante un rato, aparece un aviso en la sala. Quien lo ejecuta ve qué puede hacer: cerrar programas pesados o pasar un servidor de Minecraft abierto por Nearlan a alguien que esté listo. Los demás solo ven que ese PC va cargado, no qué programas están abiertos.
 
 ## Mods para Minecraft (Java)
 
@@ -87,6 +91,15 @@ No hace falta abrir el mundo en el juego. Nearlan puede ejecutar el servidor ofi
 - **Que el servidor no se cierre:** marca **Continuar en mi PC si hace falta**. Si quien tiene el servidor sale, el mundo se guarda y el servidor pasa a alguien que lo marcó. Si falla su internet o su PC, sigue uno o dos minutos después desde la última copia. Se hace una copia cada 5 minutos, así que pueden perderse los últimos minutos.
 - Si sale el dueño de la sala, esta sigue con otra persona y el mismo código. Para terminarla, elige **Cerrar para todos**.
 
+## Mapa del mundo y panel del servidor (Java)
+
+**Mapa**, arriba en la sala, muestra el mundo desde el cielo mientras el servidor de Minecraft está abierto. Nadie necesita un mod.
+
+- Usa **Marcar un lugar** para añadir tu casa o tu mina. Lo ven todos en la sala. Haz clic en una persona o un lugar para ver a qué distancia y en qué dirección está.
+- El mapa se actualiza cuando Minecraft guarda el mundo, así que va un poco por detrás. Los bloques de los mods pueden tener un color incorrecto.
+- La ubicación de los jugadores solo aparece cuando Nearlan abre el servidor. Para ocultar la tuya, desmarca **Mostrar mi ubicación a la sala**.
+- **Panel del servidor** aparece solo mientras el servidor funciona y solo a quien lo abre. Cambia la dificultad, el modo de juego, la hora y el clima, expulsa jugadores y los hace operadores sin escribir comandos.
+
 ## Si Minecraft se cierra por un error
 
 Con Nearlan abierto, se lee el informe del fallo y se muestra el mod que probablemente lo causó. **Desactivar este mod** no borra nada y puedes activarlo de nuevo en el mismo sitio. La suposición puede ser incorrecta. Si vuelve a fallar, mira el nuevo informe.
@@ -121,6 +134,7 @@ Cuando sale una versión nueva aparece una barra en la pantalla inicial. Pulsa *
 | Tus amigos no pueden entrar al servidor | Quien abre el servidor debe elegir **Permitir** cuando Windows pregunte por Java o el juego. Las versiones deben coincidir. |
 | No se puede crear la red virtual | Elige **Simple** como tipo de conexión. |
 | Tu antivirus avisa | Puede pasar con programas de red sin firmar. No lo desactives. Si dudas, no uses la aplicación. |
+| Sigue sin funcionar | Elige **Ajustes → Informar de un problema**. Escribe qué ha pasado, revisa el informe y envíalo. No se envía nada automáticamente. Se quitan del informe los nombres conocidos, el código de la sala, las direcciones IP y las rutas de carpetas. |
 
 ## Tus datos
 
@@ -136,7 +150,7 @@ Las copias de mundos están en `Nearlan-Verileri\zaman` y pueden ocupar hasta 10
 - La gente de tu sala y tus amigos pueden ver tu dirección IP. Tus amigos también ven si estás en línea y en una sala, pero no en cuál.
 - Se consulta a servidores de Google y Cloudflare sobre tu tipo de conexión y ven tu IP. Se contacta con GitHub para buscar actualizaciones.
 - Para encontrar tu juego se miran los programas con puertos abiertos solo en el ordenador que abre el servidor. La sala recibe únicamente el nombre y los puertos del juego.
-- Los mods vienen de Modrinth y de los servidores del cargador. Forge y NeoForge pueden necesitar archivos de Mojang y Adoptium. Al compartir tu lista, la sala ve tus mods y tu versión.
+- Los mods vienen de Modrinth y de los servidores del cargador. Forge y NeoForge pueden necesitar archivos de Mojang. Al compartir tu lista, la sala ve tus mods y tu versión.
 - Windows conserva los permisos del firewall que te pidió. Puedes quitarlos en Seguridad de Windows.
 - Las recetas de juegos añadidas no se ejecutan sin tu aprobación. Acéptalas solo de gente de confianza.
 - La página de invitación está en GitHub. El código va en la parte del enlace después de `#`, que los navegadores no envían a GitHub. Quien tenga el enlace puede entrar en la sala.

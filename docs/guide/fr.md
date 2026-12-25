@@ -13,6 +13,8 @@ Jouer en réseau local avec des amis comme si vous étiez dans la même maison. 
 
 L'application s'ouvre dans la langue de ton Windows, modifiable en haut à droite. Dans le salon, chacun voit sa propre langue.
 
+Au premier lancement, une courte introduction te demande ton nom, ton jeu et le type de connexion, puis t'aide à ouvrir ou à rejoindre un salon. Pour la revoir, choisis **Paramètres → Revoir l'introduction**.
+
 ## Jouer
 
 1. Choisis **Minecraft** ou **Un autre jeu**. Les mods et le monde commun n'apparaissent que pour Minecraft. Le reste est identique pour tous les jeux.
@@ -45,6 +47,8 @@ Ouvre **Discussion** en haut du salon. Le bouton **＋** envoie un fichier de 4 
 ## Connexion en direct
 
 Chaque personne a un point de couleur : vert pour bon, jaune pour moyen, rouge pour mauvais. La phrase sous la liste indique quel internet cause probablement les saccades. Dans un salon à deux, on ne peut pas toujours savoir de quel côté.
+
+Si le PC qui fait tourner le serveur est surchargé pendant un moment, un avertissement apparaît dans le salon. La personne concernée voit quoi faire : fermer les programmes lourds, ou transmettre un serveur Minecraft lancé par Nearlan à quelqu'un de prêt. Les autres voient seulement que ce PC est surchargé, pas quels programmes sont ouverts.
 
 ## Mods pour Minecraft (Java)
 
@@ -87,6 +91,15 @@ Pas besoin d'ouvrir le monde dans le jeu. Nearlan peut faire tourner le serveur 
 - **Garder le serveur ouvert :** coche **Continuer sur mon PC si besoin**. Si la personne qui ouvre le serveur part, le monde est enregistré et le serveur passe chez quelqu'un qui a coché la case. Si son internet ou son PC lâche, il reprend une ou deux minutes plus tard depuis la dernière sauvegarde. Une sauvegarde est faite toutes les 5 minutes, les dernières minutes peuvent donc être perdues.
 - Si l'hôte du salon part, le salon continue chez quelqu'un d'autre avec le même code. Pour y mettre fin, choisis **Fermer pour tout le monde**.
 
+## Carte du monde et panneau du serveur (Java)
+
+**Carte**, en haut du salon, montre le monde vu du ciel tant que le serveur Minecraft est ouvert. Personne n'a besoin d'un mod.
+
+- Avec **Marquer un lieu**, ajoute ta maison ou ta mine. Tout le salon le voit. Clique sur une personne ou un lieu pour voir la distance et la direction.
+- La carte est mise à jour quand Minecraft enregistre le monde ; elle a donc un peu de retard. Les blocs ajoutés par des mods peuvent avoir une mauvaise couleur.
+- La position des joueurs n'apparaît que si Nearlan ouvre le serveur. Pour cacher la tienne, décoche **Montrer ma position au salon**.
+- Le **Panneau du serveur** n'apparaît que lorsque le serveur tourne, et seulement chez la personne qui l'a ouvert. Il change la difficulté, le mode de jeu, l'heure et la météo, exclut des joueurs et les nomme opérateurs, sans taper de commandes.
+
 ## Si Minecraft plante
 
 Quand Nearlan est ouvert, il lit le rapport de plantage et montre le mod probablement en cause. **Désactiver ce mod** n'efface rien et tu peux le réactiver au même endroit. La supposition peut être fausse. Si ça plante encore, regarde le nouveau rapport.
@@ -121,6 +134,7 @@ Quand une nouvelle version sort, une barre apparaît sur l'écran d'accueil. Cli
 | Tes amis ne peuvent pas rejoindre le serveur du jeu | La personne qui ouvre le serveur doit choisir **Autoriser** quand Windows pose la question pour Java ou le jeu. Les versions doivent être identiques. |
 | Le réseau virtuel ne démarre pas | Choisis **Simple** comme type de connexion. |
 | Ton antivirus t'avertit | Cela arrive avec les programmes réseau non signés. Ne le désactive pas. En cas de doute, n'utilise pas l'application. |
+| Ça ne marche toujours pas | Choisis **Paramètres → Signaler un problème**. Écris ce qui s'est passé, relis le rapport et envoie-le. Rien n'est envoyé automatiquement. Les noms connus, le code du salon, les adresses IP et les chemins de dossiers sont retirés du rapport. |
 
 ## Tes données
 
@@ -136,7 +150,7 @@ Les sauvegardes des mondes sont dans `Nearlan-Verileri\zaman` et peuvent occuper
 - Les personnes du salon et tes amis peuvent voir ton adresse IP. Tes amis voient aussi si tu es en ligne et dans un salon, mais pas lequel.
 - Des serveurs de Google et Cloudflare sont interrogés sur ton type de connexion et voient ton adresse IP. GitHub est contacté pour les mises à jour.
 - Pour trouver ton jeu, les programmes ayant des ports ouverts sont examinés seulement sur l'ordinateur qui ouvre le serveur. Le salon ne reçoit que le nom et les ports du jeu.
-- Les mods viennent de Modrinth et des serveurs du chargeur. Forge et NeoForge peuvent avoir besoin de fichiers de Mojang et d'Adoptium. En partageant ta liste, tu montres tes mods et ta version au salon.
+- Les mods viennent de Modrinth et des serveurs du chargeur. Forge et NeoForge peuvent avoir besoin de fichiers de Mojang. En partageant ta liste, tu montres tes mods et ta version au salon.
 - Windows garde les autorisations de pare-feu qu'il t'a demandées. Tu peux les retirer dans Sécurité Windows.
 - Les recettes de jeux ajoutées ne s'exécutent pas sans ton accord. N'accepte que celles de gens de confiance.
 - La page d'invitation est sur GitHub. Le code du salon est dans la partie du lien après `#`, que les navigateurs n'envoient pas à GitHub. Toute personne qui a le lien peut entrer dans le salon.

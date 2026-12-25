@@ -13,6 +13,8 @@ Giocare in rete locale con gli amici come se foste nella stessa casa. Senza impo
 
 L'app si apre nella lingua del tuo Windows e puoi cambiarla in alto a destra. Nella stanza ognuno vede la propria lingua.
 
+Al primo avvio una breve introduzione ti chiede il nome, il gioco e il tipo di connessione, poi ti aiuta ad aprire una stanza o a entrarci. Per rivederla scegli **Impostazioni → Rivedi l'introduzione**.
+
 ## Giocare
 
 1. Scegli **Minecraft** o **Un altro gioco**. Mod e mondo condiviso compaiono solo per Minecraft. Il resto è uguale per tutti i giochi.
@@ -45,6 +47,8 @@ Apri **Chat** in alto nella stanza. Il pulsante **＋** invia un file fino a 4 G
 ## Connessione in tempo reale
 
 Ogni persona ha un punto colorato: verde è buono, giallo è medio, rosso è scarso. La frase sotto l'elenco dice di chi è l'internet che probabilmente causa gli scatti. In una stanza da due non sempre si può distinguere il lato.
+
+Se il PC che esegue il server resta sovraccarico per un po', nella stanza appare un avviso. Chi lo esegue vede cosa può fare: chiudere i programmi pesanti oppure passare un server Minecraft avviato da Nearlan a qualcuno che è pronto. Gli altri vedono solo che quel PC è sovraccarico, non quali programmi sono aperti.
 
 ## Mod per Minecraft (Java)
 
@@ -87,6 +91,15 @@ Non serve aprire il mondo nel gioco. Nearlan può far girare il server ufficiale
 - **Tieni aperto il server:** spunta **Se serve, continua sul mio PC**. Se chi ospita esce, il mondo viene salvato e il server passa a qualcuno che ha spuntato la casella. Se il suo internet o il suo PC si blocca, continua dopo uno o due minuti dall'ultima copia. Si fa una copia ogni 5 minuti, quindi gli ultimi minuti possono andare persi.
 - Se il proprietario esce, la stanza continua con qualcun altro e lo stesso codice. Per chiuderla scegli **Chiudi per tutti**.
 
+## Mappa del mondo e pannello del server (Java)
+
+**Mappa**, in alto nella stanza, mostra il mondo dall'alto mentre il server di Minecraft è aperto. Nessuno ha bisogno di una mod.
+
+- Con **Segna un luogo** aggiungi la tua casa o la miniera. Lo vedono tutti nella stanza. Fai clic su una persona o un luogo per vedere distanza e direzione.
+- La mappa si aggiorna quando Minecraft salva il mondo, quindi è un po' in ritardo. I blocchi aggiunti dalle mod possono avere il colore sbagliato.
+- La posizione dei giocatori appare solo quando il server lo apre Nearlan. Per nascondere la tua, disattiva **Mostra la mia posizione alla stanza**.
+- Il **Pannello del server** appare solo mentre il server è attivo e solo a chi lo ha aperto. Cambia difficoltà, modalità di gioco, ora e meteo, espelle i giocatori e li rende operatori senza scrivere comandi.
+
 ## Se Minecraft va in crash
 
 Con Nearlan aperto, il rapporto viene letto e compare la mod che probabilmente ha causato il crash. **Disattiva questa mod** non cancella nulla e puoi riattivarla nello stesso posto. L'ipotesi può essere sbagliata. Se va ancora in crash, guarda il nuovo rapporto.
@@ -121,6 +134,7 @@ Quando esce una nuova versione compare una barra nella schermata iniziale. Fai c
 | Gli amici non entrano nel server del gioco | Chi apre il server deve scegliere **Consenti** quando Windows chiede di Java o del gioco. Le versioni devono coincidere. |
 | La rete virtuale non si avvia | Scegli **Semplice** come tipo di connessione. |
 | L'antivirus ti avvisa | Può succedere con i programmi di rete non firmati. Non disattivarlo. Se hai dubbi, non usare l'app. |
+| Non funziona ancora | Scegli **Impostazioni → Segnala un problema**. Scrivi cosa è successo, controlla il rapporto e invialo. Non viene inviato nulla automaticamente. I nomi noti, il codice della stanza, gli indirizzi IP e i percorsi delle cartelle vengono rimossi dal rapporto. |
 
 ## I tuoi dati
 
@@ -136,7 +150,7 @@ Le copie dei mondi sono in `Nearlan-Verileri\zaman` e possono occupare fino a 10
 - Le persone nella stanza e i tuoi amici possono vedere il tuo indirizzo IP. Gli amici vedono anche se sei online e in una stanza, ma non quale.
 - Server di Google e Cloudflare vengono interrogati sul tipo di connessione e vedono il tuo IP. GitHub viene contattato per gli aggiornamenti.
 - Per trovare il gioco si guardano i programmi con porte aperte solo sul computer che apre il server. La stanza riceve solo il nome e le porte del gioco.
-- Le mod arrivano da Modrinth e dai server del loader. Forge e NeoForge possono richiedere file da Mojang e Adoptium. Condividendo l'elenco, la stanza vede le tue mod e la tua versione.
+- Le mod arrivano da Modrinth e dai server del loader. Forge e NeoForge possono richiedere file da Mojang. Condividendo l'elenco, la stanza vede le tue mod e la tua versione.
 - Windows conserva i permessi del firewall che ti ha chiesto. Puoi toglierli in Sicurezza di Windows.
 - Le ricette di gioco aggiunte non partono senza la tua approvazione. Accettale solo da persone fidate.
 - La pagina d'invito è su GitHub. Il codice della stanza è nella parte del link dopo `#`, che i browser non inviano a GitHub. Chi ha il link può entrare nella stanza.

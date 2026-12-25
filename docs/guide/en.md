@@ -13,6 +13,8 @@ Play LAN games with friends as if you were in the same house. No router settings
 
 The app opens in your Windows language. You can change it at the top right. Everyone in a room sees their own language.
 
+The first time you open it, a short intro asks for your name, your game and how to connect, then helps you open or join a room. To see it again, choose **Settings → Show the intro again**.
+
 ## Play
 
 1. Choose **Minecraft** or **Another game**. Mods and world sharing appear only for Minecraft. The rest is the same for every game.
@@ -45,6 +47,8 @@ Open **Chat** at the top of the room. The **＋** button sends a file of up to 4
 ## Live connection
 
 Each person has a coloured dot: green is good, yellow is fair, red is poor. The sentence below the list tells you whose internet is likely causing the lag. In a room of two it can't always tell the sides apart.
+
+If the PC running the server struggles for a while, a warning appears in the room. The person running it sees what they can do: close heavy programs, or hand over a Minecraft server started by Nearlan to someone who is ready. Everyone else only sees that the PC is struggling, not which programs are open.
 
 ## Mods for Minecraft (Java)
 
@@ -87,6 +91,15 @@ You don't have to open the world in the game. Nearlan can run the official Minec
 - **Keep the server running:** tick **Continue on my PC if needed**. If the host leaves, the world is saved and the server moves to one of the people who ticked it. If the host's internet or PC fails, it continues after one or two minutes from the last backup. Backups are made every 5 minutes, so the last few minutes can be lost.
 - If the room owner leaves, the room continues with someone else under the same code. To end it, choose **Close for everyone**.
 
+## World map and server panel (Java)
+
+**Map** at the top of the room shows the world from above while the Minecraft server is open. Nobody needs a mod.
+
+- Use **Mark a place** to add your home or mine. Everyone in the room sees it. Click a person or a place to see how far away it is and in which direction.
+- The map updates when Minecraft saves the world, so it is a little behind. Blocks added by mods can have the wrong colour.
+- Player locations appear only when Nearlan runs the server. To hide yours, clear **Show my location to the room**.
+- **Server panel** appears only while the server is running, and only for the person who runs it. It changes the difficulty, game mode, time and weather, kicks players and makes them operators, without typing commands.
+
 ## If Minecraft crashes
 
 Nearlan reads the crash report while it's open and shows the mod that most likely caused it. **Turn this mod off** doesn't delete anything, and you can turn the mod back on in the same place. The guess can be wrong. If it still crashes, look at the new report.
@@ -121,6 +134,7 @@ When a new version is out, a bar appears on the home screen. Click **Update**. N
 | Friends can't join the game server | The host should choose **Allow** when Windows asks about Java or the game. The game versions must match. |
 | The virtual network can't be set up | Choose **Simple** as the connection type. |
 | Your antivirus warns you | This can happen with unsigned network programs. Don't turn it off. If you aren't sure, don't use the app. |
+| It still doesn't work | Choose **Settings → Report a problem**. Write what happened, look through the report and send it. Nothing is sent automatically. Known names, the room code, IP addresses and folder paths are removed from the report. |
 
 ## Your data
 
@@ -136,7 +150,7 @@ World backups are in `Nearlan-Verileri\zaman` and can use up to 10 GB.
 - People in your room and your friends can see your IP address. Friends also see when you are online and whether you are in a room, but not which room.
 - Google and Cloudflare servers are asked about your connection type and see your IP address. GitHub is contacted to check for updates.
 - To find your game, the list of programs with open ports is checked on the host's computer only. The room receives just the name and ports of the opened game.
-- Mods come from Modrinth and the loader's own servers. Forge and NeoForge may also need files from Mojang and Adoptium. Sharing your list tells the room your mods and version.
+- Mods come from Modrinth and the loader's own servers. Forge and NeoForge may also need files from Mojang. Sharing your list tells the room your mods and version.
 - Windows keeps the firewall permissions it asked you about. You can remove them in Windows Security.
 - Added game recipes don't run without your approval. Accept them only from people you trust.
 - The invite page is on GitHub. The room code is in the part of the link after `#`, which browsers don't send to GitHub. Anyone who has the link can enter the room.
