@@ -39,12 +39,12 @@ export function createHandMods({ h, btn, act, say, bold, getV, icon, nameOf, fin
       h('ul.modkartlar', {}, M.hand.map((x) => h('li', { 'data-k': 'elle-' + x.file }, h('span.simgesiz', { 'aria-hidden': 'true' }, [...x.title][0] ?? ''),
         h('div', {}, h('b', {}, x.title), h('p.kucuk.soluk', { title: x.file }, x.on ? x.number || x.file : x.paused ? t`Kapalı` : t`Kapalı, ${nameOf(M.type)} ${M.mc} sürümüne uymuyor`)),
         btn(t`Kaldır`, () => act('elleSil', x.file, 'mod'), { cls: 'yazi kucuk', disabled: Boolean(M.busy), 'data-k': 'ellesil-' + x.file, title: t`${x.title} modunu kaldır` })))),
-      h('p.kucuk.soluk', {}, t`Bunlar kendiliğinden güncellenmez ve odadakilere gönderilmez; arkadaşların da indirmeli.`));
+      h('p.kucuk.soluk', {}, t`Bunlar kendiliğinden güncellenmez. Odadaki arkadaşlarına Sohbet'ten gönderebilirsin.`));
   }
   /** Odanın listesinde olup Modrinth'te bulunmayanlar. Bu bilgisayarda olanlar sorulmaz. */
   function roomRest(L, M) {
     const here = new Set([...M.foreign, ...M.hand.filter((x) => x.on).map((x) => x.file)].map((x) => x.toLowerCase())), rest = L.other.filter((x) => !here.has(x.toLowerCase()));
-    return rest.length > 0 && h('div.uyari', {}, h('p.kucuk', {}, t`Bunlar Modrinth'te yok, kendiliğinden inmez. CurseForge'da bulup indir, Nearlan ekler:`),
+    return rest.length > 0 && h('div.uyari', {}, h('p.kucuk', {}, t`Bunlar Modrinth'te yok, kendiliğinden inmez. Modları olan arkadaşın Sohbet'ten gönderebilir ya da CurseForge'dan kendin indirirsin, Nearlan ekler:`),
       h('ul.modliste', {}, rest.map((x) => h('li', { 'data-k': 'eksik-' + x }, h('span.doldur', {}, x), btn(t`CurseForge'da ara`, () => open(searchName(x)), { cls: 'kucuk', 'data-k': 'eksikara-' + x })))));
   }
   return { open, button, hint, box, list, roomRest };

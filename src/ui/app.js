@@ -140,7 +140,7 @@ const joinLink = () => {
   if (!(form.name ?? V.settings.name).trim()) { say(t`Önce adını yaz.`); ui.page = null; render(); document.querySelector('[data-k=ad]')?.focus(); return; }
   act('linkKatil', { name: form.name ?? V.settings.name, mode: form.mode ?? V.settings.mode }, 'giris');
 };
-const together = createTogether({ ...shared, joinLink, openTime: () => openMods('dunya') });
+const together = createTogether({ ...shared, joinLink, openTime: () => openMods('dunya'), findMod: (q) => { openPage('modlar'); mods.search(q); }, isBusy: (k) => ui.busy.has(k) });
 const settings = createSettings({ ...shared, modViews: mods.viewCards, openGuide: () => { ui.page = null; ui.pageFrom = null; firstRun.start(); render(); } });
 const settingsButton = () => btn(icon('ayar', 20), () => openPage('ayarlar'), { cls: 'yazi tek', title: t`Ayarlar`, 'aria-label': t`Ayarlar`, 'data-k': 'ayarlar' });
 /** Dar pencerede kısa yazı gösterilir. */

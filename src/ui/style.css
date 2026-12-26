@@ -397,7 +397,19 @@ div.alan { display: grid; gap: 8px; }
 .dosya { display: grid; gap: 8px; justify-items: start; white-space: normal; }
 .dosya progress { min-width: 120px; }
 .dosya progress { background-color: var(--zemin); }
-.yaz { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--cizgi); }
+/* CurseForge modları kartı */
+.mesaj:has(.cfkart) { max-width: 100%; width: 100%; }
+.cfkart { width: 100%; justify-items: stretch; gap: 10px; padding: 13px 14px; }
+.mesaj .dosya.cfkart p { background: none; padding: 0; border-radius: 0; }
+.cfkart ul { list-style: none; padding: 0; display: grid; }
+.cfkart li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid color-mix(in srgb, var(--yazi) 12%, transparent); }
+.cfkart li b { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfkart li span { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cfkart progress { grid-column: 1 / -1; min-width: 0; margin-top: 5px; }
+.cfgonder, .cfsor { flex: 1 0 100%; }
+.cfgonder { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.yaz { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; border-top: 1px solid var(--cizgi); }
+.yaz input { flex: 1; min-width: 0; width: auto; }
 .yaz button { padding: 9px 12px; }
 .sayac { display: inline-block; margin-left: 6px; min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--vurgu); color: var(--vurgu-yazi); font-size: 12px; font-weight: 700; line-height: 18px; }
 @media (max-width: 1100px) {

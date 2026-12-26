@@ -4,9 +4,10 @@ import { diagnose, grade, linkOf } from '../core/live.js';
 import { icon } from './icons.js';
 
 const RISKY = /\.(exe|msi|msix|appx|bat|cmd|com|scr|pif|ps1|psm1|vbs|vbe|js|jse|wsf|hta|jar|lnk|url|reg|dll|cpl|iso|img|vhdx?)$/i;
+const LOADERS = { fabric: 'Fabric', neoforge: 'NeoForge', forge: 'Forge' };
 const st = { chat: false, text: '', seen: 0, room: null, world: '', opened: false, ask: null };
 
-export function createTogether({ h, btn, act, say, nf, select, bold, getV, render, confirmRow, ask, confirmed, joinLink, openTime, faces }) {
+export function createTogether({ h, btn, act, say, nf, select, bold, getV, render, confirmRow, ask, confirmed, joinLink, openTime, findMod, isBusy, faces }) {
   const size = (b) => (b >= 1e9 ? `${nf(b / 1e9, 1)} GB` : b >= 1e6 ? `${nf(b / 1e6, b < 1e7 ? 1 : 0)} MB` : `${nf(Math.max(1, b / 1e3))} KB`);
   const modern = (S) => S.room?.level >= 5;
 
@@ -68,6 +69,36 @@ export function createTogether({ h, btn, act, say, nf, select, bold, getV, rende
           : mine ? h('span.kucuk.soluk', {}, there ? t`Sen odadayken indirilebilir.` : t`Artık paylaşılmıyor.`)
             : there ? btn(j?.state === 'hata' ? t`Yeniden dene` : t`İndir`, () => act('dosyaAl', f.id, 'al-' + f.id), { cls: 'ana kucuk', 'data-k': 'al-' + f.id }) : h('span.kucuk.soluk', {}, t`Gönderen odada değil.`));
   }
+  // ---- sohbette CurseForge modları ----
+  /** Gönderenin düğmesi: yalnızca CurseForge'dan eklenmiş açık mod varsa. */
+  function sendMods(S) {
+    const V = getV(), n = V.mods.hand.filter((x) => x.on).length;
+    if (S.room.kind !== 'minecraft' || !n) return null;
+    if (confirmed('cfgonder')) return h('div.cfsor', { 'data-k': 'cfsor' }, confirmRow(t`${n} mod odaya gönderilecek. Bazı mod yapımcıları dosyalarının başkasına verilmesine izin vermez; emin değilsen gönderme.`, () => act('cfGonder')));
+    return btn([icon('mod', 16), isBusy('cfGonder') ? t`Hazırlanıyor…` : t`CurseForge modlarını gönder (${n})`], () => ask('cfgonder'), { cls: 'cfgonder', busy: 'cfGonder', 'data-k': 'cfgonder' });
+  }
+  function modCard(S, c) {
+    const { list, mc, type } = c.mods, key = list[0].id, V = getV(), M = V.mods, j = S.modCards?.[key], mine = c.by === S.self, from = S.room.members.find((m) => m.id === c.by);
+    const there = mine ? S.mine.includes(key) : Boolean(from?.online), want = `${LOADERS[type]} ${mc}`, have = `${LOADERS[M.type]} ${M.mc ?? ''}`.trim();
+    const state = (m) => j?.rows[m.id]?.state, done = !mine && list.every((m) => ['var', 'eklendi', 'uymaz'].includes(state(m))), some = (s) => list.some((m) => state(m) === s);
+    // Hiç modu olmayanın sürümü kendiliğinden ayarlanır, ona söylenmez.
+    const other = !mine && !done && !j?.running && !some('uymaz') && want !== have && (M.mods.length > 0 || M.hand.length > 0 || M.pack);
+    const right = (m) => { const r = j?.rows[m.id];
+      return !r ? h('span.kucuk.soluk', {}, j?.running ? t`Sırada` : size(m.size))
+        : r.state === 'iniyor' ? [h('span.kucuk.soluk', {}, t`%${nf(r.pct)}`), h('progress', { max: 100, value: r.pct, 'aria-label': m.title })]
+          : r.state === 'ekleniyor' ? h('span.kucuk.soluk', {}, t`Ekleniyor…`) : r.state === 'eklendi' ? h('span.kucuk.iyi', {}, t`Eklendi`)
+            : r.state === 'var' ? h('span.kucuk.soluk', {}, t`Sende var`) : r.state === 'uymaz' ? h('span.kucuk.kotu', {}, t`Uymuyor`) : h('span.kucuk.kotu', {}, t`Olmadı`); };
+    return h('div.dosya.cfkart', {}, h('div', {}, h('b', {}, t`CurseForge modları (${list.length})`), h('p.kucuk.soluk', {}, `${want} · ${size(list.reduce((n, m) => n + m.size, 0))}`)),
+      h('ul', {}, list.map((m) => h('li', { 'data-k': 'cf-' + m.id }, h('b', { title: m.file }, m.title), right(m)))),
+      some('uymaz') && !j.running && h('p.kucuk', {}, t`Uymayanlar eklenmedi. Sende ${have} seçili.`),
+      !j?.running && j?.needs.length > 0 && h('div.satir.sar', {}, h('span.kucuk', {}, t`Bunlar da gerekli, yoksa oyun açılmaz:`), j.needs.map((x) => btn([icon('ara', 14), x], () => findMod(x.replace(/[-_]+/g, ' ')), { cls: 'kucuk', 'data-k': `cfgerek-${x}` }))),
+      j?.running ? btn(t`Vazgeç`, () => act('cfIptal', key), { 'data-k': 'cfiptal-' + c.no })
+        : done ? (some('eklendi') && h('p.kucuk.soluk', {}, t`Minecraft açıksa kapatıp yeniden başlat.`))
+          : mine ? h('span.kucuk.soluk', {}, there ? t`Sen odadayken indirilebilir.` : t`Artık paylaşılmıyor.`)
+            : !there ? h('span.kucuk.soluk', {}, t`Gönderen odada değil.`)
+              : [other && h('p.kucuk', {}, t`Bunlar ${want} için, sende ${have} seçili. Uymayanlar eklenmez.`), h('p.kucuk.soluk', {}, t`Modlar bilgisayarında program gibi çalışır. Yalnızca gönderene güveniyorsan ekle.`),
+                btn(some('hata') ? t`Yeniden dene` : t`Hepsini indir ve ekle`, () => act('cfAl', c.no, 'cfal-' + c.no), { cls: 'ana', busy: 'cfal-' + c.no, 'data-k': 'cfal-' + c.no })]);
+  }
   function chatPanel(S) {
     if (!modern(S) || !st.chat) return null;
     const time = (at) => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
@@ -75,9 +106,9 @@ export function createTogether({ h, btn, act, say, nf, select, bold, getV, rende
       h('header', {}, h('h3.doldur', {}, t`Sohbet`), btn('✕', () => { st.chat = false; render(); }, { cls: 'yazi', 'aria-label': t`Sohbeti kapat`, 'data-k': 'sohbetkapat' })),
       h('div.mesajlar', { 'data-scroll': 'sohbet', tabindex: 0, role: 'log' }, S.chat.length ? S.chat.map((c, i) => {
         const same = S.chat[i - 1]?.by === c.by && c.at - S.chat[i - 1].at < 180000;
-        return h('div.mesaj', { class: c.by === S.self ? 'benim' : '', 'data-k': 'm' + c.no }, !same && h('span.kucuk.soluk.kimden', {}, c.by !== S.self && faces.head({ name: c.name, face: S.room.members.find((m) => m.id === c.by)?.face }), h('span', {}, c.by === S.self ? t`sen` : c.name, ' · ', time(c.at))), c.file ? fileRow(S, c) : h('p', {}, c.text));
+        return h('div.mesaj', { class: c.by === S.self ? 'benim' : '', 'data-k': 'm' + c.no }, !same && h('span.kucuk.soluk.kimden', {}, c.by !== S.self && faces.head({ name: c.name, face: S.room.members.find((m) => m.id === c.by)?.face }), h('span', {}, c.by === S.self ? t`sen` : c.name, ' · ', time(c.at))), c.mods ? modCard(S, c) : c.file ? fileRow(S, c) : h('p', {}, c.text));
       }) : h('p.soluk.kucuk', {}, t`Henüz mesaj yok. Buradan yazışabilir, dünya, mod ya da ekran görüntüsü gönderebilirsiniz.`)),
-      h('div.yaz', {}, btn('＋', () => act('dosyaGonder'), { busy: 'dosyaGonder', title: t`Dosya gönder`, 'aria-label': t`Dosya gönder`, 'data-k': 'dosya' }),
+      h('div.yaz', {}, sendMods(S), btn('＋', () => act('dosyaGonder'), { busy: 'dosyaGonder', title: t`Dosya gönder`, 'aria-label': t`Dosya gönder`, 'data-k': 'dosya' }),
         h('input', { type: 'text', maxLength: 500, value: st.text, placeholder: t`Mesaj yaz`, 'aria-label': t`Mesaj yaz`, autocomplete: 'off', 'data-k': 'mesaj', oninput: (e) => { st.text = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) send(); } }),
         btn(t`Gönder`, send, { cls: 'ana', 'data-k': 'gonder' })));
   }
