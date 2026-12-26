@@ -3,27 +3,28 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 > [!WARNING]
 > **This version is new and not stable.** It passed automated tests, but nobody has played with friends on it yet.
 >
-> Not tried yet: downloading from the real CurseForge website with **Add from CurseForge** (it was tested with sample mod files), and playing the game with mods added from the new Mods page. Keep your own backup of worlds you care about.
+> Not tried yet: sending mods between two homes, and playing with mods sent this way (it was tested with sample mod files on one PC), and starting a large modded server on Turkish Windows with the fix below. Keep your own backup of worlds you care about.
 
 To update from v0.5 or later, click **Update** on the home screen. If something breaks, choose **Settings → Report a problem** or [open an issue](https://github.com/soulforcode/nearlan/issues).
 
 ## New
 
-- **New Mods page:** mods are now sorted into 24 categories such as dimensions, furniture, monsters and storage. **Discover** shows a few worth a look, and **All mods** lists everything.
-- **Sort and filter:** sort by downloads, likes, last update or newest. Filter by mod loader, game version and who needs the mod, or hide what you already have.
-- **Can't find a mod?** If it exists for another loader or Minecraft version, Nearlan tells you which one and can switch for you. It asks first if that would remove any of your mods.
-- **Add from CurseForge:** the site opens in your browser and you download the mod there. Nearlan finds the new file in your Downloads folder, checks that it fits your loader and Minecraft version, and asks before adding it.
-- **Modern or Legacy:** if you liked the earlier Mods page, switch back with the button at the top or in the settings.
+- **Send CurseForge mods from the chat:** press **Send CurseForge mods** and everything you added from CurseForge goes to the room as one card. Your friends press **Download and add all**, and the mods arrive one after another.
+- Nearlan checks every file before adding it. It skips mods a friend already has and doesn't add ones that don't fit their loader or Minecraft version. If a mod needs another mod, the card says which.
+- A friend who has no mods yet gets your Minecraft version and mod loader automatically. If they have mods, their choice stays.
 
-Mods that are only on CurseForge aren't sent to your friends. They see the file name and a button to search for it, and download it the same way. These mods don't update by themselves either. If you switch to a version they don't fit, Nearlan turns them off and turns them on again when you switch back.
+Mods go straight from your PC to your friends, so stay in the room until they finish. Some authors don't allow others to pass on their files; if you're not sure, don't send those.
 
-Some categories may still show a mod that doesn't belong there, because Modrinth doesn't sort mods in this much detail.
+Everyone in the room needs v0.9.2 for this. Friends on older versions see only the mod names, and if the room owner has an older version, the mods can't be sent.
 
-Friends on different versions from v0.4 on can still share a room.
+## Fixed
+
+- **Modded servers and games on Turkish Windows:** some mods crash when Windows is in Turkish, because Java then turns the letter "I" into "ı". Nearlan now runs the server's Java in English and adds the same setting to its own **Nearlan** profile in Minecraft Launcher. The game's language doesn't change, and Java options you typed yourself stay.
+- If a mod keeps a failed server open, Nearlan now notices, closes it and shows the error instead of waiting.
 
 ## Install
 
-Download `Nearlan-beta-v0.9.1-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
+Download `Nearlan-beta-v0.9.2-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
 
 ## Good to know
 
