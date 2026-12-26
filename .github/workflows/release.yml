@@ -28,4 +28,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v0.9.2-beta paket/Nearlan-beta-v0.9.2-windows.zip paket/contents-sha256.txt --target ${{ github.sha }} --latest --title "Nearlan beta v0.9.2" --notes-file RELEASE-NOTES.md
+        run: gh release create v0.9.3-beta paket/Nearlan-beta-v0.9.3-windows.zip paket/contents-sha256.txt --target ${{ github.sha }} --latest --title "Nearlan beta v0.9.3" --notes-file RELEASE-NOTES.md
