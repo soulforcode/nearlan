@@ -13,6 +13,7 @@ import { describeRecipe, loadRecipes, resolveOptions } from '../core/recipes.js'
 import { ENGINE, engineReady, ensureEngine } from '../core/engine.js';
 import { OWN_ID, describeOwn } from '../core/own-server.js';
 import { ModManager } from '../core/mods.js';
+import { writeAtomic } from '../core/disk.js';
 import { HandMods } from '../core/hand-mods.js';
 import { ModShare } from '../core/mod-share.js';
 import { ModBrowse } from '../core/mod-browse.js';
@@ -21,6 +22,7 @@ import { OLD_MAX_MODS, shareKey } from '../core/mod-list.js';
 import { LookManager, SHADER_MODS, isLook, looksKey } from '../core/looks.js';
 import { TimeMachine } from '../core/time-machine.js';
 import { CrashDoctor } from '../core/crash.js';
+import { ModCheck, ModFinder } from '../core/mod-finder.js';
 import { SCHEME, codeFrom, codeInArgs, inviteLink } from '../core/invite.js';
 import { Discord } from '../core/discord.js';
 import { Stats } from '../core/stats.js';
@@ -92,11 +94,13 @@ function start() {
   const worlds = new WorldManager({ dataDir, savesDir: () => path.join(mods.dir, 'saves') });
   const looks = new LookManager({ dataDir, mods });
   const time = new TimeMachine({ dataDir, worlds });
-  const mc = new McServer({ dataDir, mods, worlds, servers, guard: path.join(APP_DIR, 'src', 'core', 'server-guard.cjs'), javaRoots: mods.installer.javaRoots, note: (l) => note(l), prefs: () => settings.mc ?? {},
+  const finder = new ModFinder({ mods });
+  const mc = new McServer({ dataDir, mods, finder, worlds, servers, guard: path.join(APP_DIR, 'src', 'core', 'server-guard.cjs'), javaRoots: mods.installer.javaRoots, note: (l) => note(l), prefs: () => settings.mc ?? {},
     onWorld: (w) => { const a = session?.agent; if (a?.room?.level >= 5 && a.room.kind === 'minecraft') a.shareWorld(w); } });
   if (!app.isPackaged && process.env.NEARLAN_SAHTE_MC) import('../../test/fake-mojang.mjs').then((m) => Object.assign(mc, m.fake)); // uçtan uca deneme
   const con = new McConsole({ mc, servers });
-  const crash = new CrashDoctor({ dataDir, mods });
+  const crash = new CrashDoctor({ dataDir, mods, finder });
+  const check = new ModCheck({ mods, finder });
   const stats = new Stats({ dataDir });
   // Gizli denemeler kullanıcının gerçek Discord profiline yazmasın.
   const discord = new Discord(process.env.NEARLAN_DISCORD ? { appId: process.env.NEARLAN_DISCORD } : process.env.NEARLAN_GIZLI ? { appId: '' } : {});
@@ -186,7 +190,7 @@ function view() {
     return {
       app: { version: app.getVersion(), dataDir, store: inStore },
       settings: { first: settings.guide !== true && !settings.name, name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, modView: settings.modView, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
-      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView() }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
+      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), modCheck: check.view(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView() }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
       update, friends: friends.node ? friends.view() : null, worlds: worlds.view(),
       engine, notice, joining,
       recipes: [describeOwn(), ...recipes.map(describeRecipe)], recipeErrors,
@@ -202,12 +206,28 @@ function view() {
     };
   }
   let pushTimer = null;
-  const push = () => { pushTimer ??= setTimeout(() => { pushTimer = null; if (win && !win.isDestroyed()) win.webContents.send('durum', view()); }, 40); };
-  servers.on('log', push);
+  /** Pencere görünmüyorken (oyun oynanırken) ekran boşuna hazırlanmaz; açılınca son hâl gönderilir. */
+  const seen = () => Boolean(process.env.NEARLAN_GIZLI) || (win.isVisible() && !win.isMinimized());
+  let pushAt = 0, stale = false;
+  const later = (ms) => {
+    const at = Date.now() + ms;
+    if (pushTimer && pushAt <= at) return;
+    clearTimeout(pushTimer);
+    pushAt = at;
+    pushTimer = setTimeout(() => {
+      pushTimer = null;
+      if (!win || win.isDestroyed()) return;
+      if (!seen()) { stale = true; return; }
+      stale = false;
+      win.webContents.send('durum', view());
+    }, ms);
+  };
+  const push = () => later(40);
+  servers.on('log', () => later(250)); // modlu sunucu açılırken saniyede yüzlerce satır yazar
   servers.on('status', push);
   hand.on('found', (it) => attention(t`${it.title} indi`, t`Eklemek için Nearlan'ı aç.`));
-  for (const x of [hand, packs, friends, files, modShare, worlds, worldSync, looks, time, stats, crash, mc, handover, con]) x.on('change', push);
-  crash.on('crash', (c) => { note(`çökme: ${c.kind} ${c.suspects.map((x) => x.file).join(', ')}`); attention(t`Minecraft çöktü`, c.suspects.length ? t`Nedeni büyük olasılıkla ${c.suspects[0].title}. Kapatmak için Nearlan'ı aç.` : t`Nedenini görmek için Nearlan'ı aç.`); });
+  for (const x of [hand, packs, friends, files, modShare, worlds, worldSync, looks, time, stats, crash, check, mc, handover, con]) x.on('change', push);
+  crash.on('crash', (c) => { note(`çökme: ${c.kind} ${c.suspects.map((x) => x.file).join(', ')}`); attention(t`Minecraft çöktü`, c.lost ? t`Bir mod eksik. Tamamlamak için Nearlan'ı aç.` : c.suspects.length ? t`Nedeni büyük olasılıkla ${c.suspects[0].title}. Kapatmak için Nearlan'ı aç.` : t`Nedenini görmek için Nearlan'ı aç.`); });
   looks.on('change', () => session?.agent?.reportLooks());
   friends.on('alert', (name) => attention('Nearlan', name && t`${name} seni odasına çağırıyor.`));
   let modKey = null, modHand = '';
@@ -224,8 +244,7 @@ function view() {
   });
 
   const saveSettings = async () => {
-    await fs.mkdir(dataDir, { recursive: true });
-    await fs.writeFile(settingsFile, JSON.stringify(settings, null, 2));
+    await writeAtomic(settingsFile, JSON.stringify(settings, null, 2));
   };
   async function reloadRecipes() {
     await fs.mkdir(recipeDir, { recursive: true });
@@ -395,6 +414,7 @@ function view() {
   }
 
   servers.friendly = FRIENDLY; // sunucu hatalarının açıklaması odaya da gider
+  let screenErrors = 0;
   const actions = {
     durum: () => view(),
     dil: async (code) => {
@@ -632,6 +652,10 @@ function view() {
       await saveSettings();
     },
     mcModKapat: (file) => mc.skipMod(String(file)),
+    mcDuzelt: () => mc.addFix(),
+    /** Odadaki liste bu kişininse eksik mod onun listesine de girer; yoksa yalnız sunucuya. */
+    mcEksik: () => { const a = session?.agent, l = a?.room?.mods; return mc.addLost(!l || l.by === a.self?.id); },
+    mcEksikYine: () => mc.seek(),
     mcKosul: () => shell.openExternal(EULA),
     sunucuDur: () => { const s = need(); return s.agent.isHost ? s.agent.stopServer() : needOwner().requestStop(); },
     yedekler: (id) => servers.listBackups(recipeOf(id).recipe.id),
@@ -669,6 +693,7 @@ function view() {
     modYukleyiciler: () => browse.loaders(),
     modAra: (o) => mods.search(o?.query, o?.offset, o?.kind, o?.category, o?.pack ? packs.get(o.pack) : undefined),
     /** Mod, paket, shader ya da doku paketinin sayfası. */
+    modResimler: (project) => mods.pictures(String(project)),
     modSayfa: (o) => {
       const kind = ['mod', 'paket', 'shader', 'doku'].includes(o?.kind) ? o.kind : 'mod', project = String(o?.project);
       return mods.details(project, { kind, list: o?.pack ? packs.get(o.pack) : undefined, find: isLook(kind) ? () => looks.newest(kind, project) : null });
@@ -748,6 +773,11 @@ function view() {
     cokmeModAc: (id) => crash.turnOn(String(id)),
     cokmeUnut: (id) => crash.forget(String(id)),
     cokmeGizle: () => crash.dismiss(),
+    cokmeEksik: () => crash.install(),
+    cokmeEksikYine: () => crash.seek(),
+    eksikKur: () => check.install(),
+    eksikYine: () => check.again(),
+    eksikGizle: () => check.hide(),
     cokmeRapor: () => { if (crash.last) shell.showItemInFolder(crash.last.file); },
     modSite: (o) => shell.openExternal(`https://modrinth.com/${o?.site === 'proje' ? 'project' : 'mod'}/${encodeURIComponent(String(o?.id).slice(0, 40))}`),
     modPaylas: (on) => {
@@ -769,6 +799,7 @@ function view() {
       return mods.sync(l).then(withLooks);
     },
     bildirimKapat: () => { notice = null; push(); },
+    ekranHatasi: (text) => { if (typeof text === 'string' && screenErrors++ < 5) note(`ekran: ${text.slice(0, 900)}`); }, // sorun bildirirken görülebilsin
   };
   ipcMain.handle('yap', async (e, name, arg) => {
     if (e.senderFrame !== win?.webContents.mainFrame || !Object.hasOwn(actions, name)) return { error: 'Geçersiz istek.' };
@@ -825,6 +856,7 @@ function view() {
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.once('ready-to-show', () => { if (!process.env.NEARLAN_GIZLI && !(tray && process.argv.includes('--arka-planda'))) win.show(); });
     for (const e of ['show', 'hide']) win.on(e, follow);
+    for (const e of ['show', 'restore', 'focus']) win.on(e, () => { if (stale) push(); });
     win.on('focus', () => {
       win.flashFrame(false);
       // Oyunda yeni açılan dünya da seçilebilsin.
@@ -874,7 +906,7 @@ function view() {
     showWindow();
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => { mods.installer.stop(); hand.stop(); discord.stop(); time.stop(); crash.stop(); handover.stop(); map.stop(); con.stop(); mc.stopTimers(); }); // yarım kalan kurulum arkada çalışmasın
+  app.on('will-quit', () => { mods.installer.stop(); hand.stop(); discord.stop(); time.stop(); crash.stop(); check.stop(); handover.stop(); map.stop(); con.stop(); mc.stopTimers(); }); // yarım kalan kurulum arkada çalışmasın
 
   if (!inStore) app.setAppUserModelId('Nearlan'); // Store'da kimliği paket verir
   app.whenReady().then(async () => {
@@ -900,6 +932,7 @@ function view() {
     await looks.load().catch((e) => note(`görünüm: ${e.message}`));
     await time.load().catch((e) => note(`zaman: ${e.message}`));
     await crash.load().catch((e) => note(`çökme: ${e.message}`));
+    check.later();
     await stats.load().catch((e) => note(`istatistik: ${e.message}`));
     await lookForLaunchers().catch((e) => note(`launcher: ${e.message}`));
     await friends.load().catch((e) => note(`arkadaşlar: ${e.message}`));
