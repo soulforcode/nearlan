@@ -57,7 +57,7 @@ Sunucuyu açan bilgisayar bir süre zorlanırsa odada bir uyarı çıkar. Açan 
 3. Minecraft Launcher açıksa kapatıp aç, **Nearlan** profilini seç. **Minecraft'ı başlat** düğmesi launcher'ını açar.
 
 - Sayfanın iki görünümü var: **Modern** (raflar, resimler, 24 kategori ve filtreler) ve **Legacy** (eski hâli). Sağ üstteki düğmeden ya da Ayarlar ekranından değiştirilir. Modern görünümde yükleyici, oyun sürümü ve modun kimde olması gerektiği soldaki **Filtreler** bölümündedir. Aradığın mod sürümünde yoksa hangi sürümde olduğu söylenir.
-- Modlar [Modrinth](https://modrinth.com)'ten gelir. Yalnızca CurseForge'da olan bir mod için **CurseForge'dan ekle**'ye bas: site tarayıcında açılır, dosyayı sen indirirsin, Nearlan onu bulur, yükleyicisine ve Minecraft sürümüne bakar, eklemeden önce sorar. Yalnızca CurseForge'da olan modlar odaya gönderilmez; arkadaşların da aynı şekilde indirir.
+- Modlar [Modrinth](https://modrinth.com)'ten gelir. Yalnızca CurseForge'da olan bir mod için **CurseForge'dan ekle**'ye bas: site tarayıcında açılır, dosyayı sen indirirsin, Nearlan onu bulur, yükleyicisine ve Minecraft sürümüne bakar, eklemeden önce sorar. Bu modlar kendiliğinden eşitlenmez. Odada **Sohbet**'i açıp **CurseForge modlarını gönder**'e bas; arkadaşların karttaki **Hepsini indir ve ekle** ile hepsini alır. İndirme bitene kadar odada kal ve yapımcısının izin vermediği modları gönderme. Bunun için odadaki herkeste son sürüm olmalı.
 - Yükleyiciden emin değilsen Fabric'te kal. Forge ve NeoForge'un kurulumu 1-2 dakika sürebilir.
 - Başka bir launcher kullanıyorsan **Klasörü değiştir** ile onun Minecraft klasörünü göster.
 - Kendi koyduğun dosyalar silinmez. Modlar program gibi çalışır, yalnızca güvendiğin kişilerle eşitle.
