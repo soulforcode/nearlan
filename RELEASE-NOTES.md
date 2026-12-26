@@ -3,28 +3,34 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 > [!WARNING]
 > **This version is new and not stable.** It passed automated tests, but nobody has played with friends on it yet.
 >
-> Not tried yet: sending mods between two homes, playing with mods sent this way (it was tested with sample mod files on one PC), and starting a large modded server on Turkish Windows with the fix below. Keep your own backup of worlds you care about.
+> Not tried yet: starting a real server with more than 100 mods from start to finish, and fixing a real world generation clash with Feature Recycler. Keep your own backup of worlds you care about.
 
 To update from v0.5 or later, click **Update** on the home screen. If something breaks, choose **Settings → Report a problem** or [open an issue](https://github.com/soulforcode/nearlan/issues).
 
 ## New
 
-- **Send CurseForge mods from the chat:** press **Send CurseForge mods** and everything you added from CurseForge goes to the room as one card. Your friends press **Download and add all**, and the mods arrive one after another.
-- Nearlan checks every file before adding it. It skips mods a friend already has and doesn't add ones that don't fit their loader or Minecraft version. If a mod needs another mod, the card says which.
-- A friend who has no mods yet gets your Minecraft version and mod loader automatically. If they have mods, their choice stays.
+- **Missing mods, found for you:** if your mods need another mod that isn't there, Nearlan tells you before you start the game. It also reads the crash report if the game or the server fails to start. One click downloads and installs what is missing.
+- If the missing mod isn't on Modrinth for your version, Nearlan says so by name and offers to search CurseForge.
+- **World generation clashes:** if the server stops with "Feature order cycle found", Nearlan lists the mods that clash and can add the Feature Recycler mod to the server with one click, if it exists for your version. Your friends don't need to install it.
+- **Bigger pictures:** click a mod's picture or icon to enlarge it. Use the arrows to see the rest.
 
-Mods go straight from your PC to your friends, so stay in the room until they finish. Some authors don't allow others to pass on their files; if you're not sure, don't send those.
-
-Everyone in the room needs v0.9.2 for this. Friends on older versions see only the mod names, and if the room owner has an older version, the mods can't be sent.
+Nearlan never installs a missing mod on its own. It looks inside the file for the exact mod ID before offering it, so a mod with a similar name isn't suggested.
 
 ## Fixed
 
-- **Modded servers and games on Turkish Windows:** some mods crash when Windows is in Turkish, because Java then turns the letter "I" into "ı". Nearlan now runs the server's Java in English and adds the same setting to its own **Nearlan** profile in Minecraft Launcher. The game's language doesn't change, and Java options you typed yourself stay.
-- If a mod keeps a failed server open, Nearlan now notices, closes it and shows the error instead of waiting.
+- **Servers that closed because of a missing library:** some libraries are marked "not needed on servers" although other mods require them there. Nearlan now adds them.
+- If you turn a mod off on the server, mods that can't run without it are left out too.
+- Server starts that failed no longer leave about 1 GB behind each time. Worlds you have played are not touched.
+- The same Forge or NeoForge version isn't installed again for every new world.
+- A server that crashes but stays open is now closed, and its world is saved.
+- Downloads continue after short connection drops.
+- Settings, friends and world lists no longer get damaged if the PC shuts down suddenly.
+- Less work in the background while you play, and mod files that didn't change aren't read again.
+- Cut-off tab names and broken names in narrow windows.
 
 ## Install
 
-Download `Nearlan-beta-v0.9.2-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
+Download `Nearlan-beta-v0.9.3-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
 
 ## Good to know
 
