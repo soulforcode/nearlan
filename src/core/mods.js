@@ -9,7 +9,8 @@ import { openPack } from './modpack.js';
 import { misfit } from './mod-file.js';
 import { plainText } from './mod-text.js';
 import { LoaderInstaller, loaderVersions, versionId } from './mod-loaders.js';
-import { LOADERS, MAX_MODS, cleanShare, isLoader, isLoaderVersion, isMcVersion, joinLoader, shareKey, splitLoader } from './mod-list.js';
+import { dotlessI, withEnglish } from './jvm-args.js';
+import { LOADERS, MAX_MODS, cleanShare, isLoader, isLoaderVersion, isMcVersion, joinLoader, safeFile, safeJar, shareKey, splitLoader } from './mod-list.js';
 
 export const MODRINTH = 'https://api.modrinth.com/v2/';
 const FABRIC = 'https://meta.fabricmc.net/v2/versions/loader/';
@@ -28,11 +29,7 @@ export async function writeAtomic(file, data) {
   await fs.writeFile(tmp, data);
   await fs.rename(tmp, file);
 }
-/** Dosya adı dışarıdan gelir; mods klasörünün dışına çıkamaz. */
-export function safeFile(name, ext) {
-  return typeof name === 'string' && name.length <= 180 && !/[\\/:*?"<>|\x00-\x1f]/.test(name) && name.toLowerCase().endsWith(`.${ext}`) && !name.startsWith('.') && !/^(con|prn|aux|nul|com\d|lpt\d)\./i.test(name);
-}
-export const safeJar = (name) => safeFile(name, 'jar');
+export { safeFile, safeJar };
 /** İşleri aynı anda en çok n tane yürütür. İlk hatada yenisi başlamaz, sürenler bitince hata verilir. */
 async function pool(items, n, job, stop) {
   const left = [...items];
@@ -55,13 +52,13 @@ export async function fetchJson(url, { method = 'GET', body } = {}) {
 
 export class ModManager extends EventEmitter {
   /** fetcher ve download testte değiştirilir. */
-  constructor({ dataDir, defaultDir, fetcher = fetchJson, download = downloadVerified, javaRoots, installer = new LoaderInstaller({ dataDir, fetcher, javaRoots }) }) {
+  constructor({ dataDir, defaultDir, fetcher = fetchJson, download = downloadVerified, javaRoots, locales = [Intl.DateTimeFormat().resolvedOptions().locale], installer = new LoaderInstaller({ dataDir, fetcher, javaRoots }) }) {
     super();
-    Object.assign(this, { file: path.join(dataDir, 'modlar.json'), work: path.join(dataDir, 'paket'), backups: path.join(dataDir, 'yedekler', 'minecraft-ayar'), defaultDir, fetcher, download, installer });
+    Object.assign(this, { file: path.join(dataDir, 'modlar.json'), work: path.join(dataDir, 'paket'), backups: path.join(dataDir, 'yedekler', 'minecraft-ayar'), defaultDir, fetcher, download, installer, english: dotlessI(locales) });
     // pack: kurulu mod paketi, extra: paketin içinden gelen modlar, placed: paketin koyduğu ayar dosyaları
     // own: kullanılan kendi paketimizin kimliği (my-packs.js)
     // hand: CurseForge'dan elle indirilip Nearlan ile eklenen modlar (hand-mods.js). Seçili sürüme uymayan kapatılır, silinmez.
-    this.state = { dir: null, mc: null, type: 'fabric', loader: null, mods: [], installed: [], pack: null, extra: [], placed: [], own: null, hand: [] };
+    this.state = { dir: null, mc: null, type: 'fabric', loader: null, mods: [], installed: [], pack: null, extra: [], placed: [], own: null, hand: [], jvm: null };
     this.handOn = new Set(); // elle eklenenlerden şu an açık olanlar
     this.icons = new Map(); // mod -> resim adresi
     this.texts = new Map(); // mod -> kısa açıklama
@@ -72,6 +69,8 @@ export class ModManager extends EventEmitter {
     this.busy = null;
     this.queue = Promise.resolve();
   }
+  /** Windows'un dilleri; Türkçe varsa oyunun Java'sı İngilizce çalıştırılır. */
+  setLocales(locales) { this.english = dotlessI(locales); }
   get dir() { return this.state.dir ?? this.defaultDir; }
   get modsDir() { return path.join(this.dir, 'mods'); }
 
@@ -84,12 +83,13 @@ export class ModManager extends EventEmitter {
         dir: typeof s.dir === 'string' ? s.dir : null, mc: isMcVersion(s.mc) ? s.mc : null, type, loader: isLoaderVersion(s.loader, type) ? s.loader : null,
         mods: ok(s.mods).map((m) => ({ ...m, needs: Array.isArray(m.needs) ? m.needs : [] })), installed: ok(s.installed),
         pack: s.pack && typeof s.pack.version === 'string' ? s.pack : null, extra: ok(s.extra), placed: (Array.isArray(s.placed) ? s.placed : []).filter((p) => typeof p?.path === 'string' && typeof p.sha512 === 'string'),
-        own: typeof s.own === 'string' ? s.own : null,
+        own: typeof s.own === 'string' ? s.own : null, jvm: typeof s.jvm === 'string' ? s.jvm : null, // launcher profiline en son yazdığımız Java seçenekleri
         hand: ok(s.hand).filter((h) => typeof h.id === 'string' && typeof h.title === 'string' && Array.isArray(h.types)),
       };
     }
     await fs.rm(this.work, { recursive: true, force: true }).catch(() => {});
     await this.scan();
+    if (this.english && await this.selectProfile(null).catch(() => false)) await this.save(); // önceki sürümlerin eklediği profil
   }
   async save() {
     await fs.mkdir(path.dirname(this.file), { recursive: true });
@@ -672,19 +672,27 @@ export class ModManager extends EventEmitter {
     if (!(await exists(file))) { await fs.mkdir(dir, { recursive: true }); await writeAtomic(file, JSON.stringify(profile, null, 2)); }
     return profile.id;
   }
-  /** Launcher'daki "Nearlan" profilini bu sürüme çevirir; diğer profillere dokunmaz. */
+  /** Launcher'daki "Nearlan" profilini bu sürüme çevirir; diğer profillere dokunmaz. id null ise sürüm kalır, yalnız Java seçenekleri tamamlanır. */
   async selectProfile(id) {
+    const mine = this.state.jvm;
+    let changed = false;
     for (const n of PROFILE_FILES) {
       const f = path.join(this.dir, n);
       const j = await readJson(f).catch(() => null);
       if (!j || typeof j.profiles !== 'object' || !j.profiles) continue; // başka launcher; sürüm yine listesinde görünür
       const old = j.profiles[PROFILE_KEY];
-      if (old?.lastVersionId === id) continue;
+      const use = id ?? old?.lastVersionId;
+      if (typeof use !== 'string') continue;
+      const args = this.english ? await withEnglish(this.dir, use, old?.javaArgs, mine) : old?.javaArgs;
+      if (old?.lastVersionId === use && old.javaArgs === args) continue;
       const now = new Date().toISOString();
       if (!(await exists(`${f}.nearlan-yedek`))) await fs.copyFile(f, `${f}.nearlan-yedek`);
-      j.profiles[PROFILE_KEY] = { created: now, icon: 'Crafting_Table', type: 'custom', ...old, lastUsed: now, lastVersionId: id, name: 'Nearlan' };
+      j.profiles[PROFILE_KEY] = { created: now, icon: 'Crafting_Table', type: 'custom', ...old, lastUsed: id ? now : old.lastUsed ?? now, lastVersionId: use, name: 'Nearlan', ...(args === undefined ? {} : { javaArgs: args }) };
       await writeAtomic(f, JSON.stringify(j, null, 2));
+      if (this.english && (!old?.javaArgs || old.javaArgs === mine)) this.state.jvm = args;
+      changed = true;
     }
+    return changed;
   }
 }
 

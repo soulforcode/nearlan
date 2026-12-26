@@ -18,9 +18,11 @@ export class HandMods extends EventEmitter {
     super();
     Object.assign(this, { mods, downloads, wait, every, origin, seen: new Map(), found: [], until: 0, timer: null, seq: 0, jars: new Map() });
   }
+  /** Neden eklenemez? null: eklenebilir, 'twin': zaten var, 'loader' ve 'mc': uymuyor. */
+  why(f) { const { mc, type } = this.mods.state; return f.twin ? 'twin' : sure(f, mc, type) ? null : misfit(f, mc, type); }
   view() {
     const { mc, type } = this.mods.state;
-    return { waiting: this.until > 0, found: this.found.map((f) => ({ key: f.key, file: f.file, title: f.title, number: f.number, types: f.types, from: f.from, curse: isCurse(f.from), why: f.twin ? 'twin' : sure(f, mc, type) ? null : misfit(f, mc, type), needs: sure(f, mc, type) ? [] : f.needs })) };
+    return { waiting: this.until > 0, found: this.found.map((f) => ({ key: f.key, file: f.file, title: f.title, number: f.number, types: f.types, from: f.from, curse: isCurse(f.from), why: this.why(f), needs: sure(f, mc, type) ? [] : f.needs })) };
   }
   async list() {
     const dir = this.downloads(), names = await fs.readdir(dir).catch(() => []), out = new Map(), all = new Set(names.map((n) => n.toLowerCase()));

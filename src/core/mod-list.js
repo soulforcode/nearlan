@@ -2,6 +2,12 @@
 // Listeyi alan kişi dosya adını, adresini ve özetini Modrinth'ten kendisi öğrenir.
 import { createHash } from 'node:crypto';
 
+/** Dosya adı dışarıdan gelir; mods klasörünün dışına çıkamaz. */
+export function safeFile(name, ext) {
+  return typeof name === 'string' && name.length <= 180 && !/[\\/:*?"<>|\x00-\x1f]/.test(name) && name.toLowerCase().endsWith(`.${ext}`) && !name.startsWith('.') && !/^(con|prn|aux|nul|com\d|lpt\d)\./i.test(name);
+}
+export const safeJar = (name) => safeFile(name, 'jar');
+
 export const MAX_MODS = 400;
 /** v0.5 ve öncesindeki oda sahipleri daha uzun listeyi kabul etmez. */
 export const OLD_MAX_MODS = 200;
@@ -20,6 +26,37 @@ export function splitLoader(s) {
   const type = s.startsWith('neoforge-') ? 'neoforge' : s.startsWith('forge-') ? 'forge' : 'fabric';
   const loader = type === 'fabric' ? s : s.slice(type.length + 1);
   return isLoaderVersion(loader, type) ? { type, loader } : null;
+}
+
+/** Sohbette gönderilen CurseForge modları. Bir kart, oda mesajının sınırına (256 KB) birkaç tanesi birden sığacak kadar küçüktür. */
+export const MAX_CARDS = 3;
+const CARD_MODS = 50, CARD_BYTES = 40 * 1024, MAX_JAR = 300 * 1024 * 1024;
+const bytes = (x) => new TextEncoder().encode(JSON.stringify(x)).length;
+/** Kart odadan gelir: tek bir satırı bile bozuksa hepsi yok sayılır. */
+export function cleanCard(p) {
+  if (!p || !isMcVersion(p.mc) || !isLoader(p.type) || !Array.isArray(p.list) || !p.list.length || p.list.length > CARD_MODS) return null;
+  const list = [];
+  for (const m of p.list) {
+    const title = typeof m?.title === 'string' ? m.title.replace(/[\p{C}<>]/gu, ' ').trim().slice(0, 80) : '';
+    if (!title || typeof m.id !== 'string' || typeof m.sha512 !== 'string' || !/^[0-9a-f]{32}$/.test(m.id) || !/^[0-9a-f]{128}$/.test(m.sha512) || !safeJar(m.file) || /\p{C}/u.test(m.file) || !Number.isInteger(m.size) || m.size < 1 || m.size > MAX_JAR) return null;
+    list.push({ id: m.id, title, file: m.file, size: m.size, sha512: m.sha512 });
+  }
+  if (new Set(list.map((m) => m.id)).size !== list.length) return null;
+  const card = { mc: p.mc, type: p.type, list };
+  return bytes(card) > CARD_BYTES ? null : card;
+}
+/** Uzun listeyi sığdığı kadar karta böler. */
+export function makeCards({ mc, type, list }) {
+  const out = [];
+  let now = [], size = 200;
+  for (const m of list) {
+    const n = bytes(m) + 1;
+    if (now.length && (now.length >= CARD_MODS || size + n > CARD_BYTES)) { out.push(now); now = []; size = 200; }
+    now.push(m);
+    size += n;
+  }
+  if (now.length) out.push(now);
+  return out.map((l) => ({ mc, type, list: l }));
 }
 
 export function cleanShare(p) {

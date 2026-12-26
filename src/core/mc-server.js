@@ -10,6 +10,7 @@ import path from 'node:path';
 import { downloadVerified, hashFile, unzip } from './download.js';
 import { explainCrash, indexMods, readMod } from './crash.js';
 import { getJava } from './java.js';
+import { ENGLISH } from './jvm-args.js';
 import { fetchText, installerUrl, runInstaller } from './mod-loaders.js';
 import { readLevel, readRules, withName } from './level-dat.js';
 import { LOADERS, isLoaderVersion, shareKey } from './mod-list.js';
@@ -107,7 +108,7 @@ export class McServer extends EventEmitter {
     this.emit('change');
     try {
       await this.servers.run({
-        name: 'Minecraft', ready: 'Done (', readyWait: 900, stop: 'stop', stopWait: 90,
+        name: 'Minecraft', ready: 'Done (', failed: /Failed to start the minecraft server/, readyWait: 900, stop: 'stop', stopWait: 90,
         prepare: async ({ signal, step }) => {
           step('Dünya hazırlanıyor', null);
           await this.recover();
@@ -144,7 +145,7 @@ export class McServer extends EventEmitter {
           m.started = Date.now();
           await this.mark(dir, m);
           const { total, free } = this.specs(), gb = now.gb = this.pref(total).ram ?? memoryFor(total, count, free);
-          return { cwd: dir, args: [this.guard, '90000', java, `-Xmx${gb}G`, '-Xms512M', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-Dlog4j2.formatMsgNoLookups=true', ...run, 'nogui'] };
+          return { cwd: dir, args: [this.guard, '90000', java, `-Xmx${gb}G`, '-Xms512M', ...ENGLISH, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-Dlog4j2.formatMsgNoLookups=true', ...run, 'nogui'] };
         },
         finish: (ok) => this.finish(now, ok),
       });

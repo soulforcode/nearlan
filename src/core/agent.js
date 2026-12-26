@@ -4,6 +4,7 @@ import net from 'node:net';
 import os from 'node:os';
 import { MeasureServices, blast, pingInternet, pingTarget } from './measure.js';
 import { LEVEL, PROTOCOL, cleanText } from './room-host.js';
+import { cleanCard } from './mod-list.js';
 import { fillTemplate, recipePorts, resolveOptions } from './recipes.js';
 import { OWN_ID, OWN_SHA, cleanOwn, isListening, ownRecipe } from './own-server.js';
 import { createScanner, isServer, stableUdp } from './game-scan.js';
@@ -92,7 +93,7 @@ export class Agent extends EventEmitter {
         return this.followServer();
       case 'sohbet': {
         const last = this.chat.at(-1)?.no ?? 0;
-        const fresh = (Array.isArray(m.liste) ? m.liste : []).filter((x) => x?.no > last && typeof x.name === 'string');
+        const fresh = (Array.isArray(m.liste) ? m.liste : []).filter((x) => x?.no > last && typeof x.name === 'string').map(({ mods, ...x }) => { const card = mods && cleanCard(mods); return card ? { ...x, mods: card } : x; });
         if (!fresh.length) return;
         this.chat = [...this.chat, ...fresh].slice(-300);
         this.emit('chat', fresh.filter((x) => x.by !== this.self?.id));
@@ -132,6 +133,7 @@ export class Agent extends EventEmitter {
 
   // ---- sohbet, dünya, canlı ölçüm ----
   say(text) { this.send({ t: 'sohbet', metin: text }); }
+  offerMods(card, text) { this.send({ t: 'modKart', kart: card, metin: text }); }
   offerFile({ id, name, size }) { this.send({ t: 'dosya', id, ad: name, boyut: size }); }
   shareWorld(w) { this.send({ t: 'dunya', paket: w }); }
   reportWorld(rev) { this.send({ t: 'dunyaDurum', rev }); }

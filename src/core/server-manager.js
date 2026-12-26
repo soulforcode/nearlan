@@ -77,10 +77,10 @@ export class ServerManager extends EventEmitter {
    * Tarifsiz sunucu: hazırlığı ve kapandıktan sonrasını çağıran yapar. prepare({ signal, step }) -> { args, cwd }; finish(tamAçıldıMı)
    * Program uygulamanın kendi bekçisidir ve ayrı iş grubunda çalışır; Nearlan birden kapansa da sunucu dünyayı kaydedebilir.
    */
-  async run({ name, ready, readyWait, stop, stopWait, prepare, finish }) {
+  async run({ name, ready, failed = null, readyWait, stop, stopWait, prepare, finish }) {
     if (!['kapali', 'hata'].includes(this.status)) throw new Error('SUNUCU_ACIK');
     this.log = [];
-    this.recipe = { id: null, ad: name, kayitlar: [], portlar: [], hazir: { metin: ready, bekle: readyWait }, durdur: { komut: stop, bekle: stopWait }, calistir: { dahili: true }, ayrik: true };
+    this.recipe = { id: null, ad: name, kayitlar: [], portlar: [], hazir: { metin: ready, olmadi: failed, bekle: readyWait }, durdur: { komut: stop, bekle: stopWait }, calistir: { dahili: true }, ayrik: true };
     this.finish = finish;
     this.abort = new AbortController();
     const { signal } = this.abort;
@@ -166,11 +166,12 @@ export class ServerManager extends EventEmitter {
       });
       this.child = child;
       this.exited = new Promise((r) => { child.once('exit', r); child.once('error', r); });
-      let settled = false;
+      let settled = false, stuck = null;
       const settle = (err) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        clearTimeout(stuck);
         if (err) return rej(err);
         this.set('calisiyor');
         res();
@@ -185,6 +186,8 @@ export class ServerManager extends EventEmitter {
           for (const l of parts) {
             this.addLog(l);
             if (recipe.hazir.metin && l.includes(recipe.hazir.metin)) settle();
+            // Bazı modlar açılamayan sunucuyu açık tutar; günlüğün kalanı gelsin diye biraz beklenir, sonra kapatılır.
+            if (recipe.hazir.olmadi?.test(l)) stuck ??= setTimeout(() => settle(Object.assign(new Error('ERKEN_KAPANDI'), { code: 1 })), 3000);
           }
         };
       };

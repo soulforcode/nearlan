@@ -5,7 +5,7 @@ import { memberIp } from './code.js';
 import { rank } from './ranking.js';
 import { newBlastId, toMbps } from './measure.js';
 import { OWN_GAME, OWN_ID, cleanOwn } from './own-server.js';
-import { cleanShare, isKey, shareKey } from './mod-list.js';
+import { MAX_CARDS, cleanCard, cleanShare, isKey, shareKey } from './mod-list.js';
 import { cleanLooks, looksKey } from './looks.js';
 import { ICONS } from '../ui/themes.js';
 import { cleanSample } from './live.js';
@@ -15,8 +15,8 @@ import { cleanMcs, heirs, nextHost } from './mc-room.js';
 
 export const PROTOCOL = 2;
 export const MAX_MEMBERS = 10;
-/** Bu uygulamanın odada anladığı ek özellikler (5: sohbet, dosya, dünya, canlı ölçüm; 6: shader ve doku paketi, oda simgesi, mod paketi; 7: sunucunun ve odanın devri). Eski sürümlerde yoktur. */
-export const LEVEL = 7;
+/** Bu uygulamanın odada anladığı ek özellikler (5: sohbet, dosya, dünya, canlı ölçüm; 6: shader ve doku paketi, oda simgesi, mod paketi; 7: sunucunun ve odanın devri; 8: sohbette CurseForge modları). Eski sürümlerde yoktur. */
+export const LEVEL = 8;
 const hash = (s) => createHash('sha256').update(s).digest('hex');
 export const KINDS = ['minecraft', 'diger'];
 const CHAT_KEEP = 200, CHAT_LENGTH = 500, MAX_FILE = 4 * 1024 ** 3;
@@ -348,6 +348,12 @@ export class RoomHost extends EventEmitter {
         if (typeof id === 'string' && /^[0-9a-f]{32}$/.test(id) && Number.isInteger(boyut) && boyut >= 0 && boyut <= MAX_FILE && m.peer && this.mayTalk(m)) this.addChat({ by: m.id, name: m.name, file: { id, name: cleanFileName(ad), size: boyut } });
         return;
       }
+      case 'modKart': {
+        const card = cleanCard(msg.kart);
+        // Eski sürümler kartı bilmez, onlar yalnızca yazıyı görür.
+        if (card && m.peer && this.mayTalk(m)) this.addChat({ by: m.id, name: m.name, text: cleanChat(msg.metin) || 'CurseForge', mods: card });
+        return;
+      }
       case 'dunya': return this.setWorld(m, msg);
       case 'dunyaDurum': {
         const rev = isRev(msg.rev) ? msg.rev : null;
@@ -378,6 +384,8 @@ export class RoomHost extends EventEmitter {
   addChat(e) {
     const entry = { no: ++this.chatNo, at: Date.now(), ...e };
     this.chat = [...this.chat, entry].slice(-CHAT_KEEP);
+    // Sonradan girene geçmiş tek mesajda gider; eski kartların yalnızca yazısı kalır ki sığsın.
+    if (e.mods) for (const old of this.chat.filter((x) => x.mods).slice(0, -MAX_CARDS)) this.chat[this.chat.indexOf(old)] = (({ mods, ...rest }) => rest)(old);
     for (const m of this.members.values()) m.channel?.send({ t: 'sohbet', liste: [entry] });
   }
   setKind(kind) {
