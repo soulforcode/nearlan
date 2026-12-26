@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { deflateRaw, inflateRaw } from 'node:zlib';
+import { moveFile } from './disk.js';
 import { readLevel } from './level-dat.js';
 import { cleanWorldName } from './world-info.js';
 import { files, isOpen, printOf } from './worlds.js';
@@ -44,7 +45,7 @@ export class TimeMachine extends EventEmitter {
   async save() {
     await fs.mkdir(this.root, { recursive: true });
     await fs.writeFile(`${this.file}.yeni`, JSON.stringify(this.list));
-    await fs.rename(`${this.file}.yeni`, this.file);
+    await moveFile(`${this.file}.yeni`, this.file);
   }
   blob(h) { return path.join(this.root, 'parca', h.slice(0, 2), h); }
   manifest(w, at) { return path.join(this.root, w.key, `${at}.json`); }
@@ -132,7 +133,7 @@ export class TimeMachine extends EventEmitter {
     const z = await deflate(b, { level: 3 });
     await fs.mkdir(path.dirname(dest), { recursive: true });
     await fs.writeFile(`${dest}.yeni`, z);
-    await fs.rename(`${dest}.yeni`, dest);
+    await moveFile(`${dest}.yeni`, dest);
     this.bytes += z.length;
     return h;
   }

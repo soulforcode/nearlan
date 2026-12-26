@@ -6,36 +6,50 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createInflateRaw, inflateRawSync } from 'node:zlib';
+import { hashFile, moveFile, sumOf } from './disk.js';
 
+export { hashFile };
 export const sha256File = (file) => hashFile(file, 'sha256');
-export async function hashFile(file, algorithm) {
-  const h = createHash(algorithm);
-  for await (const c of createReadStream(file)) h.update(c);
-  return h.digest('hex');
-}
 
-/** Dosya zaten doğruysa yeniden indirmez. Hash uymazsa dosya silinir ve hata verilir. */
-export async function downloadVerified({ url, sha256, sha512, sha1, boyut, dest, onProgress, signal, allowHttp = false }) {
+const TRIES = 3, STALL = 60000; // bir dakika hiç veri gelmezse bağlantı ölmüştür
+const NET = /^(UND_ERR|ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EPIPE|ERR_STREAM_PREMATURE)/;
+/** Kısa süreli internet sorunu mu? Diskten gelen hatalar (yer yok, dosya meşgul) buraya girmez. */
+const netError = (e) => !e.syscall?.match(/^(open|write|rename|mkdir|close)$/) && (NET.test(e.code ?? '') || NET.test(e.cause?.code ?? '') || e.message === 'terminated' || e.name === 'TimeoutError' || e.message === 'fetch failed');
+const again = (e) => e.message === 'INDIRME_BAGLANTI' || /^INDIRME_YANIT_(5\d\d|408)$/.test(e.message);
+
+/** Dosya zaten doğruysa yeniden indirmez. Hash uymazsa dosya silinir ve hata verilir. Kısa süreli kopmalarda yeniden dener. */
+export async function downloadVerified(o) {
+  const { sha256, sha512, sha1, dest, signal } = o;
   // sha1 yalnızca Mojang içindir: resmî sunucu dosyasının başka özeti yayımlanmıyor.
   const algorithm = sha256 ? 'sha256' : sha512 ? 'sha512' : 'sha1', want = sha256 ?? sha512 ?? sha1;
   if (!want) throw new Error('HASH_UYUSMADI');
-  if ((await fs.stat(dest).catch(() => null))?.isFile() && (await hashFile(dest, algorithm)) === want) return dest;
+  if ((await fs.stat(dest).catch(() => null))?.isFile() && (await sumOf(dest, algorithm).catch(() => null)) === want) return dest;
+  for (let i = 1; ; i++) {
+    try { return await fetchTo(o, algorithm, want); } catch (e) {
+      if (signal?.aborted) throw new Error('IPTAL');
+      if (!again(e) || i >= TRIES) throw e;
+      await new Promise((r) => setTimeout(r, 400 * i));
+    }
+  }
+}
+
+async function fetchTo({ url, boyut, dest, onProgress, signal, allowHttp = false, stall = STALL }, algorithm, want) {
   await fs.mkdir(path.dirname(dest), { recursive: true });
-  const tmp = `${dest}.${randomUUID().slice(0, 8)}.parca`;
+  const tmp = `${dest}.${randomUUID().slice(0, 8)}.parca`, dead = new AbortController();
+  const all = signal ? AbortSignal.any([signal, dead.signal]) : dead.signal;
+  const timer = setTimeout(() => dead.abort(), stall);
   try {
-    let res;
-    try {
-      res = await fetch(url, { signal, redirect: 'follow', headers: { 'User-Agent': 'Nearlan' } });
-    } catch (e) { throw signal?.aborted ? new Error('IPTAL') : new Error('INDIRME_BAGLANTI', { cause: e }); }
+    const res = await fetch(url, { signal: all, redirect: 'follow', headers: { 'User-Agent': 'Nearlan' } });
     // Yönlendirme sonunda da şifreli bağlantı şart.
     if (!allowHttp && !res.url.startsWith('https:')) throw new Error('INDIRME_GUVENSIZ');
-    if (!res.ok || !res.body) throw new Error('INDIRME_YANIT_' + res.status);
+    if (!res.ok || !res.body) { res.body?.cancel().catch(() => {}); throw new Error('INDIRME_YANIT_' + res.status); }
     const h = createHash(algorithm);
     let got = 0;
     await pipeline(
       Readable.fromWeb(res.body),
       new Transform({
         transform(c, _, cb) {
+          timer.refresh();
           got += c.length;
           if (got > boyut) return cb(new Error('HASH_UYUSMADI'));
           h.update(c);
@@ -44,15 +58,15 @@ export async function downloadVerified({ url, sha256, sha512, sha1, boyut, dest,
         },
       }),
       createWriteStream(tmp, { flags: 'wx' }),
-      { signal },
+      { signal: all },
     );
     if (h.digest('hex') !== want) throw new Error('HASH_UYUSMADI');
-    await fs.rename(tmp, dest);
+    await moveFile(tmp, dest);
     return dest;
   } catch (e) {
-    await fs.rm(tmp, { force: true });
-    throw signal?.aborted ? new Error('IPTAL') : e;
-  }
+    await fs.rm(tmp, { force: true }).catch(() => {});
+    throw signal?.aborted ? new Error('IPTAL') : dead.signal.aborted || netError(e) ? new Error('INDIRME_BAGLANTI', { cause: e }) : e;
+  } finally { clearTimeout(timer); }
 }
 
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;

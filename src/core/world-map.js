@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import zlib from 'node:zlib';
+import { moveFile } from './disk.js';
 import { NONE, SIDE, loadArea, readNbt } from './region.js';
 import { isRev } from './world-info.js';
 
@@ -64,7 +65,7 @@ export class WorldMap extends EventEmitter {
     const f = path.join(this.dir(index.id), 'liste.json');
     await fs.mkdir(path.dirname(f), { recursive: true });
     await fs.writeFile(`${f}.yeni`, JSON.stringify(index));
-    await fs.rename(`${f}.yeni`, f);
+    await moveFile(`${f}.yeni`, f);
   }
   /** Çizilmiş karolar: [[d, x, z, no]] */
   list(id) { return this.index?.id === id ? Object.entries(this.index.tiles).filter(([, t]) => t.no).map(([k, t]) => [...k.split('.').map(Number), t.no]) : []; }

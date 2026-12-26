@@ -6,7 +6,7 @@ import { readZipEntries, readZipFile } from './download.js';
 const CORE = /^(minecraft|java|fabricloader|fabric-loader|quilt_loader|forge|neoforge|fml|mixinextras)$/;
 const clean = (s, n) => String(s ?? '').replace(/[\p{C}<>]/gu, ' ').trim().slice(0, n);
 /** Fabric API parça parça da istenebilir; hepsi tek moddur. */
-const whole = (id) => (/^fabric(-api|-api-base|-[\w-]+-v\d+)?$/.test(id) ? 'fabric-api' : id);
+export const whole = (id) => (/^fabric(-api|-api-base|-[\w-]+-v\d+)?$/.test(id) ? 'fabric-api' : id);
 const bare = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const isId = (s) => typeof s === 'string' && /^[a-z][\w.-]{0,63}$/i.test(s);
 
@@ -71,17 +71,19 @@ function fromToml(text) {
   const blocks = text.replace(/\r/g, '').replace(/("""|''')[\s\S]*?\1/g, '""').split(/^(?=\s*\[\[)/m);
   const get = (b, k) => new RegExp(`^\\s*${k}\\s*=\\s*(?:"([^"\\n]*)"|'([^'\\n]*)'|(\\w+))`, 'mi').exec(b)?.slice(1).find((x) => x !== undefined);
   const own = blocks.find((b) => /^\s*\[\[\s*mods\s*\]\]/.test(b)) ?? '', id = get(own, 'modId');
-  const deps = blocks.filter((b) => /^\s*\[\[\s*dependencies\b/.test(b)).map((b) => ({ id: get(b, 'modId'), must: (get(b, 'type') ?? (get(b, 'mandatory') === 'false' ? 'optional' : 'required')).toLowerCase() === 'required', range: get(b, 'versionRange') }));
+  const deps = blocks.filter((b) => /^\s*\[\[\s*dependencies\b/.test(b)).map((b) => ({ id: get(b, 'modId'), must: (get(b, 'type') ?? (get(b, 'mandatory') === 'false' ? 'optional' : 'required')).toLowerCase() === 'required', client: /^client$/i.test(get(b, 'side') ?? ''), onServer: /^server$/i.test(get(b, 'side') ?? ''), range: get(b, 'versionRange') }));
   const mc = deps.find((d) => d.id === 'minecraft')?.range;
-  return { id, name: get(own, 'displayName'), number: get(own, 'version'), needs: deps.filter((d) => d.must).map((d) => d.id), range: mc && mc.length < 200 ? { kind: 'maven', any: [mc] } : null, uses: new Set(deps.map((d) => d.id)) };
+  // Kotlin ile yazılan modlar kitaplığını çoğu zaman yalnız burada söyler.
+  if (get(blocks[0], 'modLoader')?.toLowerCase() === 'kotlinforforge') deps.push({ id: 'kotlinforforge', must: true });
+  return { id, name: get(own, 'displayName'), number: get(own, 'version'), needs: deps.filter((d) => d.must && !d.onServer).map((d) => d.id), server: deps.filter((d) => d.must && !d.client).map((d) => d.id), range: mc && mc.length < 200 ? { kind: 'maven', any: [mc] } : null, uses: new Set(deps.map((d) => d.id)) };
 }
 const SOURCES = [['fabric', 'fabric.mod.json'], ['neoforge', 'META-INF/neoforge.mods.toml'], ['forge', 'META-INF/mods.toml'], ['quilt', 'quilt.mod.json']];
 
-/** Mod değilse null. types: çalıştığı yükleyiciler, needs: gereken diğer modların kimlikleri */
+/** Mod değilse null. types: çalıştığı yükleyiciler, needs: gereken diğer modların kimlikleri, server: bunlardan sunucuda da gerekenler */
 export async function readModFile(file) {
   const fh = await fs.open(file, 'r');
   try {
-    const entries = await readZipEntries(fh), out = { id: null, title: '', number: '', types: [], ranges: {}, needs: {} };
+    const entries = await readZipEntries(fh), out = { id: null, title: '', number: '', types: [], ranges: {}, needs: {}, server: {} };
     const text = async (n) => { const en = entries.find((x) => x.name === n); return en ? (await readZipFile(fh, en)).toString('utf8').replace(/^\uFEFF/, '') : null; };
     // Birçok mod, gereken küçük kitaplıkları kendi içinde getirir.
     const inside = entries.filter((e) => /^META-INF\/(jars|jarjar)\/.+\.jar$/i.test(e.name)).map((e) => bare(e.name.split('/').pop()));
@@ -96,7 +98,9 @@ export async function readModFile(file) {
       if (out.types.includes(type)) continue;
       out.types.push(type);
       out.ranges[type] = got.range;
-      out.needs[type] = [...new Set(got.needs.filter(isId).map((x) => whole(x.toLowerCase())))].filter((x) => !CORE.test(x) && x !== got.id.toLowerCase() && !inside.some((f) => f.includes(bare(x)))).slice(0, 20);
+      const list = (ids, max = 100) => [...new Set(ids.filter(isId).map((x) => whole(x.toLowerCase())))].filter((x) => !CORE.test(x) && x !== got.id.toLowerCase() && !inside.some((f) => f.includes(bare(x)))).slice(0, max);
+      out.needs[type] = list(got.needs);
+      out.server[type] = list(got.server ?? got.needs); // büyük paketler onlarca kitaplık ister
       out.id ??= got.id.toLowerCase();
       out.title ||= clean(got.name, 80);
       if (!out.number && !/\$\{/.test(got.number ?? '')) out.number = clean(got.number, 40);

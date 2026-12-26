@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { moveFile, writeAtomic } from './disk.js';
 import { SIDE } from './region.js';
 import { MAX_FILE, MAX_TILES, WorldMap, idOf, tileKey, worldDay } from './world-map.js';
 import { cleanWorldName, isRev } from './world-info.js';
@@ -111,8 +112,7 @@ export class RoomMap extends EventEmitter {
   /** Sunucu kapanınca da bakılabilsin. */
   async keep(src, data) {
     const f = path.join(this.map.dir(src.id), 'son.json');
-    await fs.mkdir(path.dirname(f), { recursive: true });
-    await fs.writeFile(f, JSON.stringify({ id: src.id, kok: this.map.index.kok, no: this.map.index.no, name: src.name, mc: src.mc, day: data.day, at: data.at, marks: data.marks, tiles: this.map.list(src.id) }));
+    await writeAtomic(f, JSON.stringify({ id: src.id, kok: this.map.index.kok, no: this.map.index.no, name: src.name, mc: src.mc, day: data.day, at: data.at, marks: data.marks, tiles: this.map.list(src.id) }));
   }
 
   /** Oyuncu odadaki kim? Sanal ağdaki adresi, kendi bildirdiği ad ya da odadaki adı. */
@@ -155,9 +155,7 @@ export class RoomMap extends EventEmitter {
       const h = await this.map.height(src.id, p.d, p.x, p.z);
       data.marks = [...data.marks, { id: randomBytes(4).toString('hex'), name, icon: o.icon, ...p, y: h === null ? null : h + 1, by: m.name, at: Date.now() }];
     }
-    await fs.mkdir(path.dirname(data.file), { recursive: true });
-    data.write = (data.write ?? Promise.resolve()).catch(() => {}).then(() => fs.writeFile(data.file, JSON.stringify(data.marks))); // iki kişi aynı anda işaretlerse sırayla yazılır
-    await data.write;
+    await writeAtomic(data.file, JSON.stringify(data.marks)); // iki kişi aynı anda işaretlerse sırayla yazılır
     if (data.at) await this.keep(src, data);
   }
   /** Odadaki birinin isteği. rate: oyun sürerken hattın dolmaması için hız sınırı. */
@@ -213,8 +211,7 @@ export class RoomMap extends EventEmitter {
   gdir(id) { if (!isRev(id)) throw new Error('HARITA_YOK'); return path.join(this.root, `g-${id}`); }
   async saveLast() {
     const { people, busy, ...rest } = this.last, dir = this.gdir(rest.id);
-    await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, 'son.json'), JSON.stringify(rest));
+    await writeAtomic(path.join(dir, 'son.json'), JSON.stringify(rest));
   }
   /** Sunucu kapalıyken: odadaki dünyanın bu bilgisayarda kalan son haritası. */
   async offline() {
@@ -262,7 +259,7 @@ export class RoomMap extends EventEmitter {
       if (!isTile(b, small)) throw new Error('HARITA_YOK');
       const end = `-${tileKey(d, x, z)}${small ? '.k' : ''}.png`;
       for (const n of await fs.readdir(dir)) if (n.endsWith(end)) await fs.rm(path.join(dir, n), { force: true }); // eski hâli yer kaplamasın
-      await fs.rename(part, file);
+      await moveFile(part, file);
       return b;
     } finally { await fs.rm(part, { force: true }).catch(() => {}); }
   }

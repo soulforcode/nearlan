@@ -3,6 +3,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { writeAtomic } from './disk.js';
 import { unzip } from './download.js';
 import { MAX_PATCH, holders, nextHost } from './mc-room.js';
 import { freePort } from './mc-server.js';
@@ -34,6 +35,7 @@ export class McHandover extends EventEmitter {
   }
   async step() {
     const a = this.getAgent(), R = this.room(), me = a?.self?.id;
+    if (!R && !this.mc.active) this.letGo();
     if (!R || !me || !a.channel) { this.told = null; return; }
     const mine = R.members.find((m) => m.id === me);
     if (mine && mine.standby !== this.consent()) a.send({ t: 'mcsGonullu', acik: this.consent() });
@@ -106,7 +108,7 @@ export class McHandover extends EventEmitter {
   // ---- hazır bekleyen ----
   async follow(a, R, me, mine) {
     const S = R.mcs;
-    if (!S || !this.consent() || (S.hostId === me && !S.devir)) { this.set(null); if (!S) await this.clean(null); return; }
+    if (!S || !this.consent() || (S.hostId === me && !S.devir)) { this.set(null); if (!S) { this.letGo(); await this.clean(null); } return; }
     const chosen = S.devir?.to === me;
     if (!chosen && !holders(R).some((m) => m.id === me)) { this.set(null); return; }
     const goal = S.devir ? S.devir.no : S.anlik.no, from = R.members.find((m) => m.id === S.hostId);
@@ -127,6 +129,8 @@ export class McHandover extends EventEmitter {
       await this.take(a, S, no);
     }
   }
+  /** Oda ya da sunucu bitti: devir için inen dosyalar bırakılır. */
+  letGo() { this.ready = null; this.mc.release?.(); }
   /** Sunucuyu elimizdeki yedekten açar. */
   async take(a, S, no) {
     this.set({ is: 'devraliyor' });
@@ -145,7 +149,7 @@ export class McHandover extends EventEmitter {
     const s = await fs.readFile(path.join(this.dir(session), 'durum.json'), 'utf8').then(JSON.parse).catch(() => null);
     return s?.oturum === session && Number.isInteger(s.no) ? s : null; // yarım kalan yama no'yu null bırakır
   }
-  async save(session, no) { await fs.mkdir(this.dir(session), { recursive: true }); await fs.writeFile(path.join(this.dir(session), 'durum.json'), JSON.stringify({ oturum: session, no })); this.have = no === null ? null : { oturum: session, no }; }
+  async save(session, no) { await writeAtomic(path.join(this.dir(session), 'durum.json'), JSON.stringify({ oturum: session, no })); this.have = no === null ? null : { oturum: session, no }; }
   /** Eksik yedekleri sırayla alır; sıra kopmuşsa bütün dünyayı alır. */
   async sync(S, goal, from, R) {
     const home = this.dir(S.oturum), copy = path.join(home, 'kopya'), part = path.join(home, 'gelen.yama');

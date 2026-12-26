@@ -3,7 +3,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { hashFile } from './download.js';
+import { sumOf } from './disk.js';
 import { indexMods } from './crash.js';
 import { MAX_CARDS, makeCards } from './mod-list.js';
 
@@ -23,7 +23,7 @@ export class ModShare extends EventEmitter {
     await mods.scan();
     for (const h of mods.state.hand.filter((x) => mods.handOn.has(x.file))) {
       const full = path.join(mods.modsDir, h.file);
-      if ((await hashFile(full, 'sha512').catch(() => null)) !== h.sha512) continue;
+      if ((await sumOf(full, 'sha512').catch(() => null)) !== h.sha512) continue;
       const { id, size } = await this.files.offer(full);
       list.push({ id, title: h.title, file: h.file, size, sha512: h.sha512 });
     }
@@ -84,7 +84,7 @@ export class ModShare extends EventEmitter {
     await fs.mkdir(at, { recursive: true });
     const r = await this.fetch(peer, { t: 'dosya', id: m.id }, { dest: to, maxSize: m.size, signal, onProgress });
     if (r.size !== m.size) throw new Error('BOYUT_UYUSMADI');
-    if ((await hashFile(to, 'sha512')) !== m.sha512) throw new Error('HASH_UYUSMADI');
+    if ((await sumOf(to, 'sha512')) !== m.sha512) throw new Error('HASH_UYUSMADI');
     const it = await this.hand.look(to).catch(() => null);
     if (!it) throw new Error('ELLE_MOD_DEGIL');
     return it;

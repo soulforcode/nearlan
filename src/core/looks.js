@@ -4,7 +4,8 @@ import { EventEmitter } from 'node:events';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { downloadVerified, hashFile } from './download.js';
+import { downloadVerified } from './download.js';
+import { sumOf } from './disk.js';
 import { CDN, MODRINTH, exists, safeFile, writeAtomic } from './mods.js';
 
 export const LOOKS = {
@@ -134,11 +135,11 @@ export class LookManager extends EventEmitter {
   /** Aynı adda, içeriği farklı ve bizim olmayan bir dosya var mı? */
   async taken(folder, file, sha512) {
     const f = path.join(folder, file);
-    return (await exists(f)) && (await hashFile(f, 'sha512')) !== sha512;
+    return (await exists(f)) && (await sumOf(f, 'sha512')) !== sha512;
   }
   async drop({ kind, file, sha512 }) {
     const f = path.join(this.folder(kind), file);
-    if (!(await exists(f)) || (await hashFile(f, 'sha512')) !== sha512) return; // kullanıcı değiştirmiş, dokunma
+    if (!(await exists(f)) || (await sumOf(f, 'sha512')) !== sha512) return; // kullanıcı değiştirmiş, dokunma
     try { await fs.rm(f); } catch (e) { throw new Error(['EBUSY', 'EPERM', 'EACCES'].includes(e.code) ? 'MC_ACIK' : e.message); }
   }
 }

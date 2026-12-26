@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { moveFile } from './disk.js';
 import { downloadVerified } from './download.js';
 import { findJava, getJava } from './java.js';
 import { isLoaderVersion, isMcVersion } from './mod-list.js';
@@ -83,7 +84,7 @@ async function copyTree(from, to) {
     if (b?.size === a.size) continue;
     await fs.mkdir(path.dirname(dest), { recursive: true });
     await fs.copyFile(src, `${dest}.nearlan`);
-    await fs.rename(`${dest}.nearlan`, dest);
+    await moveFile(`${dest}.nearlan`, dest);
   }
 }
 

@@ -60,13 +60,39 @@ export class Snapshots {
   async init(no = 0) {
     await fs.rm(this.home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     this.no = this.first = no;
+    await this.base();
+  }
+  async base() {
+    this.index.clear();
     for (const f of await tree(this.dir)) { await fs.mkdir(path.dirname(at(this.copy, f.name)), { recursive: true }); await fs.copyFile(f.full, at(this.copy, f.name)); this.index.set(f.name, `${f.size}|${f.mtime}`); }
   }
   file(no) { return path.join(this.home, `${no}.yama`); }
   view() { return { no: this.no, ilk: this.first, at: this.at, yamalar: this.patches }; }
   /** Değişenleri yeni bir yedek yapar. Dosyalar bu sırada değişmemelidir. */
   async take() {
-    const no = this.no + 1, w = await new Writer(this.file(no)).open(), list = [], seen = new Set();
+    if (this.broken) return this.again();
+    const no = this.no + 1, w = await new Writer(this.file(no)).open();
+    try { return await this.write(no, w); } catch (e) {
+      // Kopyanın bir kısmı ilerledi, yaması yok: bundan sonra ona göre fark alınırsa bozuk yedek çıkar.
+      this.broken = true;
+      await w.fh.close().catch(() => {});
+      await fs.rm(w.file, { force: true }).catch(() => {});
+      throw e;
+    }
+  }
+  /** Yarım kalan yedekten sonra: kopya baştan alınır, taşıyanlar bütün dünyayı yeniden ister. */
+  async again() {
+    await fs.rm(this.copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await this.base();
+    for (const p of this.patches.splice(0)) await fs.rm(this.file(p.no), { force: true });
+    this.no += 1;
+    this.first = this.no;
+    this.at = Date.now();
+    this.broken = false;
+    return { no: this.no, size: 0 };
+  }
+  async write(no, w) {
+    const list = [], seen = new Set();
     for (const f of await tree(this.dir)) {
       seen.add(f.name);
       const key = `${f.size}|${f.mtime}`;
@@ -93,11 +119,13 @@ export class Snapshots {
     const { no } = this, out = path.join(this.home, `tam-${no}.yama`);
     this.fulls ??= new Map();
     if (!this.fulls.has(no)) {
-      this.fulls.set(no, (async () => {
+      const job = (async () => {
         const w = await new Writer(out).open(), list = [];
         for (const f of await tree(this.copy)) { const b = await fs.readFile(f.full); await w.write(b); list.push({ n: f.name, s: b.length, r: changedBlocks(b, null), h: sha(b) }); }
         return { ...(await w.end({ v: 1, no, full: true, files: list, del: [] })), file: out };
-      })());
+      })();
+      this.fulls.set(no, job);
+      job.catch(() => { if (this.fulls.get(no) === job) this.fulls.delete(no); }); // bir sonraki istek yeniden denesin
       for (const k of [...this.fulls.keys()]) if (k !== no) { this.fulls.delete(k); await fs.rm(path.join(this.home, `tam-${k}.yama`), { force: true }).catch(() => {}); }
     }
     return this.fulls.get(no);

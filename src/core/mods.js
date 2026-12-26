@@ -3,7 +3,8 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { downloadVerified, hashFile } from './download.js';
+import { downloadVerified } from './download.js';
+import { moveFile, sumOf, writeAtomic } from './disk.js';
 import { categoriesOf, categoryFilter } from './mod-categories.js';
 import { openPack } from './modpack.js';
 import { misfit } from './mod-file.js';
@@ -24,12 +25,7 @@ const OFF = '.kapali';
 
 const readJson = async (f) => JSON.parse(await fs.readFile(f, 'utf8'));
 export const exists = async (f) => Boolean(await fs.stat(f).catch(() => null));
-export async function writeAtomic(file, data) {
-  const tmp = `${file}.nearlan`;
-  await fs.writeFile(tmp, data);
-  await fs.rename(tmp, file);
-}
-export { safeFile, safeJar };
+export { safeFile, safeJar, writeAtomic };
 /** İşleri aynı anda en çok n tane yürütür. İlk hatada yenisi başlamaz, sürenler bitince hata verilir. */
 async function pool(items, n, job, stop) {
   const left = [...items];
@@ -40,15 +36,27 @@ async function pool(items, n, job, stop) {
   if (error) throw error;
 }
 
-export async function fetchJson(url, { method = 'GET', body } = {}) {
+export async function fetchJson(url, o = {}) {
+  const at = Date.now();
+  try { return await askJson(url, o); } catch (e) {
+    // Bir anlık kopma bütün işi bozmasın; uzun süren zaman aşımında tekrar bekletilmez.
+    if (e.message !== 'MOD_BAGLANTI' || Date.now() - at > 8000) throw e;
+    await new Promise((r) => setTimeout(r, 700));
+    return askJson(url, o);
+  }
+}
+async function askJson(url, { method = 'GET', body } = {}) {
   let res;
   try {
     res = await fetch(url, { method, body: body && JSON.stringify(body), headers: { 'User-Agent': 'Nearlan', ...(body ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(20000) });
   } catch (e) { throw new Error('MOD_BAGLANTI', { cause: e }); }
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(res.status === 429 ? 'MOD_YOGUN' : 'MOD_BAGLANTI');
-  return res.json();
+  return res.json().catch((e) => { throw new Error('MOD_BAGLANTI', { cause: e }); });
 }
+
+const cdn = (u) => (String(u ?? '').startsWith(CDN) ? u : null); // ekrana yalnız Modrinth'in resimleri girer
+const gallery = (p, max) => (Array.isArray(p.gallery) ? p.gallery : []).toSorted((a, b) => (b.featured === true) - (a.featured === true) || (a.ordering || 0) - (b.ordering || 0)).map((g) => ({ small: cdn(g.url), big: cdn(g.raw_url) ?? cdn(g.url), title: String(g.title ?? '').slice(0, 100) })).filter((g) => g.small && g.big).slice(0, max);
 
 export class ModManager extends EventEmitter {
   /** fetcher ve download testte değiştirilir. */
@@ -204,6 +212,19 @@ export class ModManager extends EventEmitter {
     };
   }
 
+  /** Bir modun simgesi ve resimleri, büyük hâlleriyle. Aynı mod için bir kez sorulur. */
+  async pictures(project) {
+    if (!/^[A-Za-z0-9]{8}$/.test(project)) throw new Error('MOD_BOZUK');
+    this.photos ??= new Map();
+    if (!this.photos.has(project)) {
+      const p = await this.fetcher(`${MODRINTH}project/${project}`);
+      if (!p) throw new Error('MOD_SAYFA_YOK');
+      if (this.photos.size >= 200) this.photos.delete(this.photos.keys().next().value);
+      this.photos.set(project, { icon: cdn(p.raw_icon_url) ?? cdn(p.icon_url), gallery: gallery(p, 20) });
+    }
+    return this.photos.get(project);
+  }
+
   // ---- mod sayfası ----
   /** Bir modun ya da paketin sayfasında gösterilecekler; hiçbir şey kurmaz. find: kurulacak sürümü bulur, list: needs() ile aynı. */
   async details(project, { kind = 'mod', list = this.state, find = null } = {}) {
@@ -212,12 +233,12 @@ export class ModManager extends EventEmitter {
     // Yalnız sayfanın kendisi şart; diğerlerinden gelmeyen olursa o bölüm gösterilmez.
     const [p, team, v, more] = await Promise.all([this.fetcher(`${MODRINTH}project/${project}`), ...[this.fetcher(`${MODRINTH}project/${project}/members`), newest(), kind === 'mod' ? this.needs(project, list) : null].map((x) => Promise.resolve(x).catch(() => null))]);
     if (!p) throw new Error('MOD_SAYFA_YOK');
-    const side = (x) => ['required', 'optional', 'unsupported'].includes(x), cdn = (u) => (String(u ?? '').startsWith(CDN) ? u : null);
+    const side = (x) => ['required', 'optional', 'unsupported'].includes(x);
     const f = v?.files?.find((x) => x.primary) ?? v?.files?.[0];
     return {
       project, title: String(p.title).slice(0, 80), text: String(p.description ?? '').slice(0, 300), icon: cdn(p.icon_url), downloads: Number(p.downloads) || 0, cats: categoriesOf(kind, p.categories),
       author: String((team?.find((m) => /owner/i.test(m.role)) ?? team?.[0])?.user?.username ?? '').slice(0, 40) || null,
-      gallery: (p.gallery ?? []).toSorted((a, b) => (b.featured === true) - (a.featured === true) || (a.ordering || 0) - (b.ordering || 0)).map((g) => ({ small: cdn(g.url), big: cdn(g.raw_url) ?? cdn(g.url), title: String(g.title ?? '').slice(0, 100) })).filter((g) => g.small && g.big).slice(0, 8),
+      gallery: gallery(p, 8),
       body: plainText(p.body), sides: kind === 'mod' && side(p.client_side) && side(p.server_side) ? [p.client_side, p.server_side] : null,
       version: v ? { number: String(v.version_number).slice(0, 40), date: String(v.date_published ?? ''), size: f?.size > 0 ? f.size : null } : null, needs: more?.needs ?? [],
     };
@@ -284,6 +305,17 @@ export class ModManager extends EventEmitter {
       if (next.length !== mods.length) return this.apply({ mc, type, loader, mods: next });
       this.state.mods = next; // zaten kuruluydu; artık kişinin kendi seçimi
       await this.save();
+    });
+  }
+  /** Eksik çıkan modları tek işte kurar. Biri kurulamazsa diğerleri yine kurulur. Dönüş: kurulanlar. */
+  addAll(projects) {
+    return this.run('Mod aranıyor', async () => {
+      const { mc, type, loader } = this.state, done = new Set();
+      let next = this.state.mods, error = null;
+      for (const p of projects) try { next = await this.withMod({ mc, type, mods: next }, p); done.add(p); } catch (e) { error = e; }
+      if (!done.size) throw error;
+      await this.apply({ mc, type, loader, mods: next });
+      return done;
     });
   }
   /** Mod eklenirse birlikte neler ineceğini söyler; hiçbir şey kurmaz. list: kendi paketimiz ya da kurulu modlar. */
@@ -463,7 +495,7 @@ export class ModManager extends EventEmitter {
   }
   /** Paketin ayar dosyalarını koyar. Kullanıcının aynı adlı dosyası önce yedeklenir; eski paketinkiler, değişmediyse geri alınır. */
   async place(list) {
-    const sum = async (f) => ((await exists(f)) ? hashFile(f, 'sha512') : null), at = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+    const sum = async (f) => ((await exists(f)) ? sumOf(f, 'sha512') : null), at = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
     const old = new Map(this.state.placed.map((p) => [p.path.toLowerCase(), p])), next = new Map();
     try {
       for (const f of list) {
@@ -478,7 +510,7 @@ export class ModManager extends EventEmitter {
         if (now !== f.sha512) {
           await fs.mkdir(path.dirname(dest), { recursive: true });
           await fs.copyFile(f.src, `${dest}.nearlan`);
-          await fs.rename(`${dest}.nearlan`, dest);
+          await moveFile(`${dest}.nearlan`, dest);
         }
         next.set(f.rel.toLowerCase(), { path: f.rel, sha512: f.sha512, backup });
       }
@@ -501,7 +533,7 @@ export class ModManager extends EventEmitter {
     return this.run('Klasördeki modlara bakılıyor', async () => {
       await this.scan();
       const files = [];
-      for (const f of this.info.foreign) if (safeJar(f)) files.push({ file: f, sha512: await hashFile(path.join(this.modsDir, f), 'sha512') });
+      for (const f of this.info.foreign) if (safeJar(f)) files.push({ file: f, sha512: await sumOf(path.join(this.modsDir, f), 'sha512') });
       if (!files.length) return { added: 0, other: 0 };
       const found = await this.known(files.map((f) => f.sha512)), have = new Set(this.state.mods.map((m) => m.project)), fresh = [];
       for (const f of files) {
@@ -549,10 +581,10 @@ export class ModManager extends EventEmitter {
       const before = this.state.hand;
       try {
         await fs.copyFile(it.full, tmp).catch((e) => { throw e.code === 'ENOENT' ? new Error('ELLE_YOK') : e; });
-        if ((await hashFile(tmp, 'sha512')) !== it.sha512) throw new Error('HASH_UYUSMADI');
+        if ((await sumOf(tmp, 'sha512')) !== it.sha512) throw new Error('HASH_UYUSMADI');
         if (old && await exists(was)) { await fs.rename(was, aside).catch(busy); moved = true; }
         while (await exists(at(file)) || await exists(at(file + OFF))) file = file.replace(/\.jar$/i, '-2.jar');
-        await fs.rename(tmp, at(file));
+        await moveFile(tmp, at(file));
         placed = true;
         this.state.hand = this.state.hand.filter((h) => h !== old);
         if (v) {
@@ -567,7 +599,7 @@ export class ModManager extends EventEmitter {
         // Yarım kalırsa klasör eski hâline döner.
         Object.assign(this.state, { hand: before, installed: this.state.installed.filter((x) => x.file !== file || !placed) });
         if (placed) await fs.rm(at(file), { force: true }).catch(() => {});
-        if (moved) await fs.rename(aside, was).catch(() => {});
+        if (moved) await moveFile(aside, was).catch(() => {});
         await this.save();
         throw e;
       } finally { await fs.rm(tmp, { force: true }).catch(() => {}); }
@@ -652,11 +684,11 @@ export class ModManager extends EventEmitter {
   async taken(file, sha512) {
     if (this.state.installed.some((i) => i.file === file)) return false;
     const f = path.join(this.modsDir, file);
-    return (await exists(f)) && (await hashFile(f, 'sha512')) !== sha512;
+    return (await exists(f)) && (await sumOf(f, 'sha512')) !== sha512;
   }
   async drop({ file, sha512 }) {
     const f = path.join(this.modsDir, file);
-    if (!(await exists(f)) || (await hashFile(f, 'sha512')) !== sha512) return; // kullanıcı değiştirmiş, dokunma
+    if (!(await exists(f)) || (await sumOf(f, 'sha512')) !== sha512) return; // kullanıcı değiştirmiş, dokunma
     try { await fs.rm(f); } catch (e) { throw new Error(['EBUSY', 'EPERM', 'EACCES'].includes(e.code) ? 'MC_ACIK' : e.message); }
   }
   async fabricProfile(mc, loader) {

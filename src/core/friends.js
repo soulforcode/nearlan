@@ -2,6 +2,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { writeAtomic } from './disk.js';
 import { parseCode } from './code.js';
 import { cleanName } from './room-host.js';
 import { isPeerId, newSecret } from './peer.js';
@@ -37,8 +38,7 @@ export class Friends extends EventEmitter {
     this.tick();
   }
   async save() {
-    await fs.mkdir(path.dirname(this.file), { recursive: true });
-    await fs.writeFile(this.file, JSON.stringify({ secret: this.secret, list: this.list }, null, 2), { mode: 0o600 });
+    await writeAtomic(this.file, JSON.stringify({ secret: this.secret, list: this.list }, null, 2), { mode: 0o600 });
   }
   changed() { this.emit('change'); }
   get id() { return this.node.id; }

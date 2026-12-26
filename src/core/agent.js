@@ -53,7 +53,8 @@ export class Agent extends EventEmitter {
     this.watching = null;
     this.watchGen = 0;
     this.listenNet(network);
-    servers.on('status', (s) => this.serverStatus(s));
+    this.onStatus = (s) => this.serverStatus(s);
+    servers.on('status', this.onStatus);
   }
 
   attach(channel) {
@@ -441,6 +442,16 @@ export class Agent extends EventEmitter {
 
   /** Sunucu açılınca bağlantı adresini hazırlar, kapanınca bırakır. */
   async followServer() {
+    try { await this.connectServer(); } catch (e) {
+      // Ağ bir an hazır olmayabilir; adres bir daha hiç denenmezse kişi oda yenilenene kadar bağlanamaz.
+      this.emit('log', `ag adresi: ${e.message}`);
+      this.connectKey = undefined;
+      clearTimeout(this.followTimer);
+      if (!this.closing) this.followTimer = setTimeout(() => { if (!this.closing && this.room) this.followServer(); }, 3000);
+      this.followTimer?.unref?.();
+    }
+  }
+  async connectServer() {
     const { server, game } = this.room;
     const key = server.status === 'calisiyor' ? `${server.memberId}/${server.game?.id}/${server.game?.sha}/${JSON.stringify([server.game?.options?.tcp, server.game?.options?.udp])}` : null;
     if (key === this.connectKey) return;
@@ -476,8 +487,14 @@ export class Agent extends EventEmitter {
     const tcp = recipe.portlar.find((p) => p.protokol !== 'udp');
     this.connectTcp = tcp ? { host: address, port: tcp.port } : null;
     if (tcp) {
-      const ok = await this.probe(address, tcp.port);
-      if (this.connectKey === key && this.connect) { this.connect.reachable = ok; this.emit('state'); }
+      for (let i = 0; i < 40 && !this.closing; i++) { // geç açılan yol da fark edilsin
+        const ok = await this.probe(address, tcp.port);
+        if (this.connectKey !== key || !this.connect) return;
+        if (this.connect.reachable !== ok) { this.connect.reachable = ok; this.emit('state'); }
+        if (ok) return;
+        await new Promise((r) => setTimeout(r, 9000).unref());
+        if (this.connectKey !== key || !this.connect) return;
+      }
     }
   }
   async releaseConnect() {
@@ -532,6 +549,7 @@ export class Agent extends EventEmitter {
     await this.releaseConnect().catch(() => {});
     this.netState = 'kapali';
     await this.network.stop().catch(() => {});
+    this.servers.off('status', this.onStatus); // eski odanın dinleyicisi yeni odaya karışmasın
   }
 }
 

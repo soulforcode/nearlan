@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { moveFile, writeAtomic } from './disk.js';
 import { hashFile, unzip } from './download.js';
 import { readLevel, withoutPlayer } from './level-dat.js';
 import { HISTORY, MAX_WORLD, cleanWorldName, compareWorld, isRev } from './world-info.js';
@@ -59,8 +60,7 @@ export class WorldManager extends EventEmitter {
     if (s?.swap && !(await exists(s.swap.dir)) && await exists(s.swap.old)) await fs.rename(s.swap.old, s.swap.dir).catch(() => {});
   }
   async save(swap) {
-    await fs.mkdir(path.dirname(this.file), { recursive: true });
-    await fs.writeFile(this.file, JSON.stringify({ list: this.list, swap }, null, 2));
+    await writeAtomic(this.file, JSON.stringify({ list: this.list, swap }, null, 2));
   }
   zipOf(id, rev) { return path.join(this.store, id, `${rev}.zip`); }
   entry(id) { return this.list.find((w) => w.id === id) ?? null; }
@@ -163,7 +163,7 @@ export class WorldManager extends EventEmitter {
       if (!(await exists(zip)) || (await hashFile(zip, 'sha256')) !== R.sha256) {
         await fetch(part, (p) => this.step('Dünya indiriliyor', p));
         if ((await hashFile(part, 'sha256')) !== R.sha256) { await fs.rm(part, { force: true }); throw new Error('HASH_UYUSMADI'); }
-        await fs.rename(part, zip);
+        await moveFile(part, zip);
       }
       this.step('Dünya yerine konuyor', null);
       const saves = this.savesDir(), L = this.entry(R.id), here = L && await exists(L.dir);
@@ -206,7 +206,7 @@ export class WorldManager extends EventEmitter {
       await this.save({ dir, old });
       await fs.rename(dir, old).catch(() => { throw new Error('DUNYA_ACIK'); });
     }
-    try { await fs.rename(fresh, dir); } catch (e) { if (here) await fs.rename(old, dir); throw e; }
+    try { await moveFile(fresh, dir); } catch (e) { if (here) await moveFile(old, dir); throw e; }
   }
   pick({ id, rev, no, hist, name, mc, size, sha256, dir, print, auto }) { return { id, rev, no, hist, name, mc, size, sha256, dir, print, auto }; }
   async setAuto(id, on) {

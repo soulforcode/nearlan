@@ -4,7 +4,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { hashFile } from './download.js';
+import { sumOf } from './disk.js';
 import { indexMods } from './crash.js';
 import { cameFrom, isCurse, misfit, readModFile, runsOn } from './mod-file.js';
 import { safeJar } from './mods.js';
@@ -66,7 +66,7 @@ export class HandMods extends EventEmitter {
     if (!s.isFile() || s.size > MAX || !safeJar(file)) return null;
     const meta = await readModFile(full);
     if (!meta) return null;
-    const { mc, type } = this.mods.state, sha512 = await hashFile(full, 'sha512'), known = await this.mods.known([sha512]).catch(() => new Map());
+    const { mc, type } = this.mods.state, sha512 = await sumOf(full, 'sha512'), known = await this.mods.known([sha512]).catch(() => new Map());
     const here = await indexMods(this.mods.modsDir, this.jars), ids = new Set(here.flatMap((j) => [...j.ids]));
     const same = here.find((j) => j.ids.has(meta.id)), mine = this.mods.state.hand.find((h) => h.id === meta.id);
     const needs = (meta.needs[runsOn(meta.types, type, mc) && !meta.types.includes(type) ? 'forge' : type] ?? []).filter((x) => !ids.has(x));

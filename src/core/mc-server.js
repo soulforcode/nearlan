@@ -7,14 +7,18 @@ import fs from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { downloadVerified, hashFile, unzip } from './download.js';
+import { downloadVerified, unzip } from './download.js';
+import { linkFile, linkTree, sumOf } from './disk.js';
 import { explainCrash, indexMods, readMod } from './crash.js';
+import { readModFile, whole } from './mod-file.js';
+import { idsIn } from './mod-finder.js';
 import { getJava } from './java.js';
 import { ENGLISH } from './jvm-args.js';
 import { fetchText, installerUrl, runInstaller } from './mod-loaders.js';
 import { readLevel, readRules, withName } from './level-dat.js';
-import { LOADERS, isLoaderVersion, shareKey } from './mod-list.js';
+import { LOADERS, cleanOther, isLoaderVersion, shareKey } from './mod-list.js';
 import { MODRINTH, exists, fetchJson, safeJar, writeAtomic } from './mods.js';
+import { FIXES, cleanFixes } from './mc-room.js';
 import { fromOffline, guessOnline, toOffline } from './mc-players.js';
 import { HISTORY, cleanWorldName, isRev } from './world-info.js';
 import { Snapshots } from './snapshots.js';
@@ -26,6 +30,9 @@ const FABRIC = 'https://meta.fabricmc.net/v2/versions/loader/', FABRIC_MAVEN = '
 const MAX_SERVER = 300 * 1024 * 1024;
 export const EULA = 'https://aka.ms/MinecraftEULA';
 const DIFFICULTY = ['peaceful', 'easy', 'normal', 'hard'], MODES = ['survival', 'creative'];
+/** Yeni dünya için yeniden kullanılan klasörde kalanlar: sunucu programı ve kitaplıkları. */
+const PROGRAM = /^(libraries|versions|\.fabric|[^/]+\.jar|run\.(bat|sh)|user_jvm_args\.txt|nearlan-yukleyici\.txt|nearlan\.json|README\.txt)$/i;
+const wipe = (p) => fs.rm(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 /** Mod paketinin sunucuda da geçerli olan ayar klasörleri. */
 const PACK_DIRS = /^(config|defaultconfigs|kubejs|scripts|global_packs|datapacks)\//i;
 
@@ -56,12 +63,14 @@ export async function freePort(host, prefer = 25565) {
 
 export class McServer extends EventEmitter {
   /** servers: ServerManager; onWorld(tanım): dünyanın yeni hâli odaya verilir. fetcher, download, text, runInstall testte değiştirilir. */
-  constructor({ dataDir, mods, worlds, servers, guard, javaRoots = [], fetcher = fetchJson, download = downloadVerified, text = fetchText, runInstall = runInstaller, java = getJava, onWorld = () => {}, note = () => {}, prefs = () => ({}), specs = () => ({ total: os.totalmem() / 1024 ** 3, free: os.freemem() / 1024 ** 3 }) }) {
+  constructor({ dataDir, mods, finder = null, worlds, servers, guard, javaRoots = [], fetcher = fetchJson, download = downloadVerified, text = fetchText, runInstall = runInstaller, java = getJava, onWorld = () => {}, note = () => {}, prefs = () => ({}), specs = () => ({ total: os.totalmem() / 1024 ** 3, free: os.freemem() / 1024 ** 3 }) }) {
     super();
-    Object.assign(this, { dataDir, root: path.join(dataDir, 'sunucular', 'minecraft'), work: path.join(dataDir, 'sunucular', '.kurulum'), mods, worlds, servers, guard, javaRoots, fetcher, download, text, runInstall, java, onWorld, note, prefs, specs });
+    Object.assign(this, { dataDir, root: path.join(dataDir, 'sunucular', 'minecraft'), work: path.join(dataDir, 'sunucular', '.kurulum'), mods, finder, worlds, servers, guard, javaRoots, fetcher, download, text, runInstall, java, onWorld, note, prefs, specs });
     this.now = null; // çalışan sunucu: { dir, m, port, bindIp }
     this.problem = null; // son açılışta çöktüyse nedeni
     this.skip = new Set(); // sunucuda kapatılan modlar
+    this.fixFile = path.join(dataDir, 'sunucular', 'duzeltmeler.json');
+    this.fixes = null; // kişinin sunucuya eklediği düzeltmeler (mc-room.js FIXES); ilk gerektiğinde okunur
     this.list = null;
   }
   get active() { return Boolean(this.now); }
@@ -108,17 +117,19 @@ export class McServer extends EventEmitter {
     this.emit('change');
     try {
       await this.servers.run({
-        name: 'Minecraft', ready: 'Done (', failed: /Failed to start the minecraft server/, readyWait: 900, stop: 'stop', stopWait: 90,
+        name: 'Minecraft', ready: 'Done (', failed: /(?:^|\]: )(?:Failed to start the minecraft server|This crash report has been saved to)/, readyWait: 900, stop: 'stop', stopWait: 90,
         prepare: async ({ signal, step }) => {
           step('Dünya hazırlanıyor', null);
           await this.recover();
           await this.prep; // devir için önceden inen dosyalar varsa bitsin
           const D = o.kind === 'devir' ? o.devir : null, share = D ? D.mcs.mods : this.share(room.mods);
           for (const x of D?.mcs.atla ?? []) this.skip.add(x);
+          for (const k of D?.mcs.ek ?? []) (await this.readFixes()).add(k);
           const src = await this.source(o, room.world ?? null, take, share);
           const dir = now.dir = this.dir(src.id), m = now.m = { ...src, type: share ? src.type : 'vanilla', online: o.online !== false, dirty: false };
           await fs.mkdir(dir, { recursive: true });
           await this.placeWorld(dir, m, o, step);
+          now.placed = true;
           Object.assign(m, { session: D?.mcs.oturum ?? randomUUID(), epoch: D ? D.mcs.sira + 1 : 0 });
           now.share = share;
           now.snap = new Snapshots(dir);
@@ -127,7 +138,7 @@ export class McServer extends EventEmitter {
           const exe = await this.java({ roots: [...this.javaRoots, path.join(this.mods.dir, 'runtime')], own: path.join(this.dataDir, 'java'), work: this.work, need: v.java, exact: true, fetcher: this.fetcher, download: this.download, step: (t, p) => step(t, p), signal });
           const java = exe.replace(/javaw\.exe$/i, 'java.exe');
           const run = await this.software(dir, m, v, java, step, signal);
-          const count = await this.placeMods(dir, share, step, signal);
+          const count = await this.placeMods(dir, share, step, signal, now.must);
           const world = path.join(dir, 'world');
           // Eşleşmeler yedekle birlikte taşınır; dünya başkasında kapanırsa da herkesin eşyası yerine yazılır.
           const before = await readPairs(dir), known = new Set(before.map(([id]) => id));
@@ -142,15 +153,17 @@ export class McServer extends EventEmitter {
           await fs.writeFile(path.join(dir, 'eula.txt'), 'eula=true\n'); // kişi Nearlan'da koşulları kabul etti
           await allow?.(java);
           m.dirty = true;
+          if (!D) m.acildi = false; // hiç açılamayan sunucunun dünyası kurtarılacak dünya sayılmaz; devralınan dünya her zaman saklanır
           m.started = Date.now();
           await this.mark(dir, m);
           const { total, free } = this.specs(), gb = now.gb = this.pref(total).ram ?? memoryFor(total, count, free);
           return { cwd: dir, args: [this.guard, '90000', java, `-Xmx${gb}G`, '-Xms512M', ...ENGLISH, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-Dlog4j2.formatMsgNoLookups=true', ...run, 'nogui'] };
         },
         finish: (ok) => this.finish(now, ok),
+        failure: (e) => this.failure(now, e),
       });
+      if (now.m.acildi === false && now.m.dirty) { now.m.acildi = true; await this.mark(now.dir, now.m).catch(() => {}); }
     } catch (e) {
-      if (now.dir && e.message === 'ERKEN_KAPANDI') await this.explain(now).catch((x) => this.note(`sunucu: ${x.message}`));
       if (this.now === now) this.now = null;
       this.emit('change');
       throw e;
@@ -165,7 +178,7 @@ export class McServer extends EventEmitter {
     const base = share ? { mc: share.mc, type: share.type ?? /^(neoforge|forge)-/.exec(share.loader)?.[1] ?? 'fabric', loader: share.loader.replace(/^(neoforge|forge)-/, '') } : { mc: null, type: 'vanilla', loader: null };
     if (o.kind === 'yeni') {
       const l = await this.versions(), mc = base.mc ?? l.find((v) => v.id === o.mc && v.type === 'release')?.id ?? l.find((v) => v.type === 'release').id;
-      return { ...base, mc, id: randomUUID(), rev: null, no: 0, hist: [], name: cleanWorldName(o.name || 'Nearlan'), fresh: true };
+      return { ...base, mc, id: await this.spareDir({ ...base, mc }) ?? randomUUID(), rev: null, no: 0, hist: [], name: cleanWorldName(o.name || 'Nearlan'), fresh: true };
     }
     if (o.kind === 'devir') { const { id, rev, no, hist, name, mc, type, loader } = o.devir.mcs; return { id, rev, no, hist, name, mc, type, loader, fresh: false }; }
     let R = room;
@@ -249,7 +262,20 @@ export class McServer extends EventEmitter {
       const jar = (await fs.readdir(dir)).find((n) => n.startsWith(`${m.type}-${full}`) && n.endsWith('.jar') && !n.includes('installer'));
       return jar ? ['-jar', jar] : null; // 1.16.5 ve öncesi
     };
-    if ((await fs.readFile(done, 'utf8').catch(() => '')) === `${m.type}-${full}`) { const h = await how(); if (h) return h; }
+    const ready = async (d) => (await fs.readFile(path.join(d, 'nearlan-yukleyici.txt'), 'utf8').catch(() => '')) === `${m.type}-${full}`;
+    if (await ready(dir)) { const h = await how(); if (h) return h; }
+    // Aynı sürüm başka bir dünya için kurulduysa oradan alınır: dakikalar süren kurulum ve yüzlerce MB tekrarlanmaz.
+    for (const id of await fs.readdir(this.root).catch(() => [])) {
+      const from = path.join(this.root, id);
+      if (!isRev(id) || from === dir || !(await ready(from))) continue;
+      step('Dosyalar hazırlanıyor', null);
+      try {
+        await linkTree(path.join(from, 'libraries'), path.join(dir, 'libraries'));
+        for (const n of await fs.readdir(from)) if (/^(run\.(bat|sh)|[^/]+\.jar)$/i.test(n) && n !== 'kur.jar') await linkFile(path.join(from, n), path.join(dir, n));
+        const h = await how();
+        if (h) { await fs.writeFile(done, `${m.type}-${full}`); return h; }
+      } catch (e) { this.note(`kurulum kopyalanamadi: ${e.message}`); }
+    }
     const name = LOADERS[m.type], url = installerUrl(m.type, m.mc, m.loader), jar = path.join(dir, 'kur.jar');
     step(`${name} indiriliyor`, null);
     const sha256 = (await this.text(`${url}.sha256`)).trim().toLowerCase();
@@ -264,34 +290,50 @@ export class McServer extends EventEmitter {
     await fs.writeFile(done, `${m.type}-${full}`);
     return h;
   }
-  /** Sunucuda gereken modları koyar; yalnız oyuncuda çalışan modlar atlanır. Dönüş: mod sayısı. */
-  async placeMods(dir, share, step, signal) {
+  /**
+   * Sunucuda gereken modları koyar; yalnız oyuncuda çalışan modlar atlanır. Dönüş: mod sayısı.
+   * Modrinth'te "sunucuda gerekmez" yazan bir kitaplığı sunucudaki başka bir mod istiyorsa o da konur (ör. Starcatcher → libtooltips).
+   * must: önceki açılışta eksik çıkan mod kimlikleri.
+   */
+  async placeMods(dir, share, step, signal, must = []) {
     const dest = path.join(dir, 'mods');
-    await fs.rm(dest, { recursive: true, force: true });
+    await wipe(dest);
     this.left = [];
+    this.spare = async () => new Set();
     if (!share) return 0;
     step('Modlar hazırlanıyor', 0);
     await fs.mkdir(dest, { recursive: true });
-    const { mods } = await this.mods.lookup(share), clientOnly = new Set();
+    const same = Boolean(this.mods.key()) && this.mods.key() === shareKey(share);
+    const mods = same && this.mods.state.mods.every((x) => x.url && x.size) ? this.mods.state.mods : (await this.mods.lookup(share)).mods, clientOnly = new Set();
     for (let i = 0; i < mods.length; i += 100) for (const p of (await this.fetcher(`${MODRINTH}projects?${new URLSearchParams({ ids: JSON.stringify(mods.slice(i, i + 100).map((x) => x.project)) })}`)) ?? []) if (p.server_side === 'unsupported') clientOnly.add(p.id);
-    const same = this.mods.key() === shareKey(share), local = new Map(this.mods.state.installed.map((x) => [x.sha512, x.file]));
+    const local = new Map(this.mods.state.installed.map((x) => [x.sha512, x.file]));
+    const type = share.type ?? /^(neoforge|forge)-/.exec(share.loader)?.[1] ?? 'fabric', have = new Set(), want = new Set(must.map(whole)), late = [], off = [], on = [];
     const put = async (src, file) => {
-      if ((await readMod(src).catch(() => null))?.client) return false;
+      const m = await readMod(src).catch(() => null);
+      if (m?.client) return false;
       await fs.copyFile(src, path.join(dest, file));
+      const { server = {} } = (await readModFile(src).catch(() => null)) ?? {}, ids = [...m?.ids ?? []].map(whole), needs = server[type] ?? (type === 'neoforge' ? server.forge : null) ?? [];
+      for (const id of ids) have.add(id);
+      for (const id of needs) want.add(id);
+      on.push({ file, ids, needs });
       return true;
+    };
+    const source = async (x) => {
+      let src = path.join(this.mods.modsDir, local.get(x.sha512) ?? x.file);
+      if (!(await exists(src)) || (await sumOf(src)) !== x.sha512) {
+        src = path.join(this.dataDir, 'indirilen', 'modlar', `${x.sha512.slice(0, 40)}.jar`);
+        await this.download({ url: x.url, sha512: x.sha512, boyut: x.size, dest: src, signal });
+      }
+      return src;
     };
     let n = 0, done = 0;
     this.placed = new Map(mods.map((x) => [x.file, x]));
     for (const x of mods) {
       step('Modlar hazırlanıyor', Math.floor((100 * done++) / mods.length));
       if (signal?.aborted) throw new Error('IPTAL');
-      if (clientOnly.has(x.project) || this.skip.has(x.project)) continue;
-      let src = path.join(this.mods.modsDir, local.get(x.sha512) ?? x.file);
-      if (!(await exists(src)) || (await hashFile(src, 'sha512')) !== x.sha512) {
-        src = path.join(this.dataDir, 'indirilen', 'modlar', `${x.sha512.slice(0, 40)}.jar`);
-        await this.download({ url: x.url, sha512: x.sha512, boyut: x.size, dest: src, signal });
-      }
-      if (await put(src, x.file)) n++;
+      if (this.skip.has(x.project)) { off.push(() => source(x)); continue; }
+      if (clientOnly.has(x.project)) { late.push(x); continue; }
+      if (await put(await source(x), x.file)) n++;
     }
     if (same) {
       // Paketin içinden gelen, listede adresi olmayan modlar ve ayar dosyaları
@@ -304,19 +346,127 @@ export class McServer extends EventEmitter {
       }
     }
     // CurseForge'dan elle eklenenler: listede adı geçen ve bu bilgisayarda olanlar sunucuya da konur.
-    const hand = new Set();
+    const hand = new Set(), listed = new Set(share.other ?? []);
     for (const x of this.mods.state.hand) {
       const src = path.join(this.mods.modsDir, x.file);
-      if (!share.other?.includes(x.file) || !this.mods.handOn.has(x.file) || !safeJar(x.file) || !(await exists(src))) continue;
-      hand.add(x.file);
-      if (!this.skip.has(x.file) && await put(src, x.file)) n++;
+      if (!listed.has(cleanOther(x.file)) || !this.mods.handOn.has(x.file) || !safeJar(x.file) || !(await exists(src))) continue;
+      hand.add(cleanOther(x.file));
+      if (this.skip.has(x.file)) off.push(() => src); else if (await put(src, x.file)) n++;
     }
-    this.left = (share.other ?? []).filter((x) => !hand.has(x)).slice(0, 20);
+    // Atlananlardan, sunucuya konan bir modun istediği varsa eklenir; eklenen de başkasını isteyebilir.
+    const missing = () => [...want].some((id) => !have.has(id)), idsOf = async (src) => [...(await readMod(src).catch(() => null))?.ids ?? []].map(whole);
+    // Kişinin mods klasörüne Nearlan'sız koyduğu dosyalar da kitaplık olabilir.
+    const loose = same ? (this.mods.info?.foreign ?? []).filter((f) => safeJar(f) && !hand.has(cleanOther(f)) && !this.skip.has(f)).map((file) => ({ file, src: path.join(this.mods.modsDir, file) })) : [];
+    let lib = null;
+    const libs = async () => {
+      if (lib) return lib;
+      lib = [];
+      for (const x of [...late, ...loose]) {
+        if (signal?.aborted) throw new Error('IPTAL');
+        const src = x.src ?? await source(x).catch(() => null), ids = src ? await idsOf(src) : [];
+        if (ids.length) lib.push({ x, src, ids });
+      }
+      return lib;
+    };
+    this.spare = async () => new Set((await libs()).flatMap((l) => l.ids)); // açılış "mod eksik" derse elde var mı diye bakılır
+    if ((late.length || loose.length) && missing()) {
+      await libs();
+      for (let i; (i = lib.findIndex((l) => l.ids.some((id) => want.has(id) && !have.has(id)))) >= 0;) {
+        const [l] = lib.splice(i, 1);
+        if (await put(l.src, l.x.file)) { n++; this.note?.(`mod sunucuya da kondu: ${l.x.file}`); }
+      }
+    }
+    // Sunucuda kapatılan modu isteyenler onsuz açılamaz; onlar da konmaz.
+    if (off.length) {
+      const gone = new Set();
+      for (const src of off) for (const id of await Promise.resolve(src()).then(idsOf, () => [])) if (!have.has(id)) gone.add(id);
+      for (let i; (i = on.findIndex((x) => x.needs.some((id) => gone.has(id)))) >= 0;) {
+        const [x] = on.splice(i, 1);
+        await fs.rm(path.join(dest, x.file), { force: true });
+        for (const id of x.ids) { have.delete(id); gone.add(id); }
+        n--;
+        this.note?.(`mod sunucudan cikarildi: ${x.file}`);
+      }
+    }
+    const extra = [];
+    for (const k of await this.readFixes()) {
+      // Eksik diye eklenenler, onu isteyen mod bu sunucuda da varsa konur; başka dünyaların sunucusunu ilgilendirmez.
+      const lib = k.startsWith('m:'), asker = k.split('<')[1], here = !asker || mods.some((m) => m.project === asker && !this.skip.has(asker));
+      if (lib && !here && !missing()) continue;
+      const x = await this.fixMod(k, share.mc, type);
+      if (!x) { this.note?.(`mod bulunamadi: ${k} ${type} ${share.mc}`); continue; }
+      if (this.skip.has(x.project)) continue;
+      const src = await source(x), ids = lib ? await idsInFile(src) : await idsOf(src);
+      if (ids.some((id) => have.has(id))) continue; // kişi kendisi eklemiş
+      extra.push({ x, src, ids, must: !lib || here });
+    }
+    for (let i; (i = extra.findIndex((e) => (e.must && !e.ids.some((id) => have.has(id))) || e.ids.some((id) => want.has(id) && !have.has(id)))) >= 0;) {
+      const [{ x, src, ids }] = extra.splice(i, 1);
+      this.placed.set(x.file, x);
+      if (await put(src, x.file)) { n++; for (const id of ids) have.add(id); }
+    }
+    this.left = (share.other ?? []).filter((x) => !hand.has(cleanOther(x))).slice(0, 20);
     return n;
   }
 
+  async readFixes() {
+    if (!this.fixes) { const l = await fs.readFile(this.fixFile, 'utf8').then(JSON.parse).catch(() => []); this.fixes ??= new Set(cleanFixes(l)); }
+    return this.fixes;
+  }
+  /** Düzelten modun bu sürüme uyan dosyası; yoksa null. */
+  async fixMod(kind, mc, type) {
+    const id = FIXES[kind] ?? kind.slice(2, 10);
+    const l = await this.fetcher(`${MODRINTH}project/${id}/version?${new URLSearchParams({ loaders: JSON.stringify([type]), game_versions: JSON.stringify([mc]) })}`);
+    const v = (Array.isArray(l) ? l : []).filter((x) => x?.project_id === id), x = v.find((y) => y.version_type === 'release') ?? v[0];
+    return x ? this.mods.toMod(x, FIXES[kind] ? 'Feature Recycler' : null, false, type) : null;
+  }
+  /** Son çökmeyi düzelten modu sunucuya ekler; sonraki açılışlarda da konur. */
+  async addFix() {
+    const { problem } = this, f = problem?.fix;
+    if (!f) throw new Error('COKME_ESKI');
+    await this.keepFixes([problem.kind]);
+    this.skip.delete(FIXES[problem.kind]);
+    f.on = true;
+    this.emit('change');
+  }
+
+  async keepFixes(more) {
+    const all = cleanFixes([...await this.readFixes(), ...more]);
+    await fs.mkdir(path.dirname(this.fixFile), { recursive: true });
+    await writeAtomic(this.fixFile, JSON.stringify(all));
+    this.fixes = new Set(all);
+  }
+  /** Sunucunun istediği ama kimsede olmayan modları arar; bulunanı kişi tek tıkla ekler. */
+  seek(now = this.sought) {
+    this.sought = now;
+    const { problem: P, finder } = this;
+    if (!finder || P?.kind !== 'eksik' || !P.missing.length || !now?.m?.mc || now.m.type === 'vanilla') return;
+    const by = this.placed ?? new Map(), ids = new Map();
+    for (const id of P.missing) ids.set(whole(id), [...ids.get(whole(id)) ?? [], ...(P.askers[id] ?? []).map((f) => ({ title: by.get(f)?.title ?? P.suspects.find((s) => s.file === f)?.title ?? f.replace(/\.jar$/i, ''), project: by.get(f)?.project }))]);
+    P.same = Boolean(now.share) && this.mods.key() === shareKey(now.share);
+    P.lost = finder.track([...ids].map(([id, l]) => ({ id, by: [...new Set(l.map((x) => x.title))], from: l.map((x) => x.project).filter(Boolean) })), { mc: now.m.mc, type: now.m.type }, () => this.emit('change'));
+  }
+  /** Bulunan eksikleri sunucuya ekler. own: odadaki liste bu kişinin; oyunlar da isteyeceği için onun listesine de girer. */
+  async addLost(own) {
+    const P = this.problem, list = (P?.lost ?? []).filter((x) => x.state === 'var' && !x.on);
+    if (!list.length) throw new Error('COKME_ESKI');
+    await this.keepFixes(list.map((x) => `m:${x.project}${/^[A-Za-z0-9]{8}$/.test(x.from[0]) ? `<${x.from[0]}` : ''}`));
+    for (const x of list) this.skip.delete(x.project);
+    const mine = own && P.same ? list.filter((x) => x.client).map((x) => x.project) : [];
+    if (mine.length) await this.mods.addAll(mine).catch((e) => this.note(`eksik mod listeye eklenemedi: ${e.message}`)); // sunucuya yine konur
+    for (const x of list) x.on = true;
+    this.emit('change');
+  }
+
+  /** Devir ihtimali kalmadı: önceden inen dosyaların yeri boşaltılır. */
+  release() {
+    if (!this.prefetched || this.now) return;
+    this.prefetched = null;
+    Promise.resolve(this.prep).then(() => this.recover()).catch(() => {});
+  }
   /** Devralacak kişi beklemesin diye sunucu dosyaları önceden iner. */
   prefetch(p) {
+    this.prefetched = p.id;
     this.prep = (async () => {
       const step = () => {}, dir = this.dir(p.id), m = { mc: p.mc, type: p.type, loader: p.loader };
       await fs.mkdir(dir, { recursive: true });
@@ -331,7 +481,7 @@ export class McServer extends EventEmitter {
   info(now = this.now) {
     if (!now?.m || !now.snap) return null;
     const { session, epoch, id, rev, no, hist, name, mc, type, loader, online } = now.m;
-    return { oturum: session, sira: epoch, id, rev, no, hist, name, mc, type, loader, online, atla: [...this.skip], mods: now.share ?? null, anlik: now.snap.view() };
+    return { oturum: session, sira: epoch, id, rev, no, hist, name, mc, type, loader, online, atla: [...this.skip], ek: [...this.fixes ?? []], mods: now.share ?? null, anlik: now.snap.view() };
   }
   saved(ms = 120000) {
     return new Promise((res, rej) => {
@@ -374,8 +524,9 @@ export class McServer extends EventEmitter {
   /** ok: devralan son hâli aldı. Alamadıysa dünya burada yerine konur. */
   async passEnd(now, ok) {
     this.passed = null;
-    if (ok) { now.m.dirty = false; await this.mark(now.dir, now.m); await fs.rm(path.join(now.dir, 'world'), { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => {}); } else await this.publish(now.dir, now.m);
+    if (ok) { now.m.dirty = false; await this.mark(now.dir, now.m); await wipe(path.join(now.dir, 'world')).catch(() => {}); } else await this.publish(now.dir, now.m);
     await now.snap.clear();
+    await wipe(path.join(now.dir, 'mods')).catch(() => {});
   }
   /** Yedeği taşıyanın istediği dosya. no: tek yedek, null: bütün dünya. */
   async offer(session, no) {
@@ -406,13 +557,43 @@ export class McServer extends EventEmitter {
     });
     now.quiet = () => { clearInterval(now.beat); try { s.close(); } catch { /* zaten kapalı */ } };
   }
+  /** Açılamadı. Eksik olan mod elimizdeyse true döner ve sunucu onunla bir kez daha açılır. */
+  async failure(now, e) {
+    if (!now.dir || !['ERKEN_KAPANDI', 'HAZIR_OLMADI'].includes(e.message)) return false;
+    await this.explain(now).catch((x) => this.note(`sunucu: ${x.message}`));
+    const ids = this.problem?.kind === 'eksik' ? this.problem.missing.map(whole) : [];
+    if (!ids.length) return false;
+    const spare = now.must ? null : await this.spare();
+    if (!ids.some((id) => spare?.has(id))) { this.seek(now); return false; }
+    this.note(`eksik mod eklenip yeniden denenecek: ${ids.join(', ')}`);
+    now.must = ids;
+    this.problem = null;
+    await this.drop(now);
+    Object.assign(now, { dir: null, m: null, snap: null, placed: false });
+    return true;
+  }
+  /** Açılamayan sunucunun kopyası atılır; dünyanın aslı yerindedir. Devralınan dünyanın son hâli ise saklanır. */
+  async drop({ dir, m, snap }) {
+    if (m.acildi === undefined && m.epoch > 0) await this.keepAside(dir, m); else await this.discard(dir, m);
+    await snap?.clear();
+  }
+  async discard(dir, m) {
+    m.dirty = false;
+    await this.mark(dir, { ...m, acildi: undefined, pairs: undefined, bos: m.fresh === true && m.rev === null });
+    for (const n of ['world', 'mods', '.anlik']) await wipe(path.join(dir, n)).catch(() => {});
+  }
   /** Açılırken çöken sunucuda hangi modun suçlu olduğunu bulur. */
   async explain(now) {
-    const reports = path.join(now.dir, 'crash-reports'), names = (await fs.readdir(reports).catch(() => [])).filter((n) => n.endsWith('.txt'));
+    const reports = path.join(now.dir, 'crash-reports'), names = (await fs.readdir(reports).catch(() => [])).filter((n) => n.endsWith('.txt')).sort();
     let text = this.servers.log.join('\n');
     for (const n of names) if ((await fs.stat(path.join(reports, n))).mtimeMs > (now.m?.started ?? 0)) text = `${await fs.readFile(path.join(reports, n), 'utf8')}\n${text}`;
-    const r = explainCrash(text, await indexMods(path.join(now.dir, 'mods')));
+    const jars = await indexMods(path.join(now.dir, 'mods')), r = explainCrash(text, jars);
     const by = this.placed ?? new Map();
+    // Düzelten mod zaten varsa işe yaramamış demektir; bir daha önerilmez.
+    if (Object.hasOwn(FIXES, r.kind) && !jars.some((j) => j.ids.has('featurerecycler'))) {
+      const x = await this.fixMod(r.kind, now.m.mc, now.m.type).catch(() => null);
+      if (x) r.fix = { title: x.title, on: false };
+    }
     r.suspects = r.suspects.map((x) => ({ file: x.file, title: by.get(x.file)?.title ?? x.name ?? x.file, project: by.get(x.file)?.project ?? null, sure: x.sure, users: [] }));
     if (r.kind !== 'bilinmiyor') this.problem = r;
   }
@@ -432,12 +613,16 @@ export class McServer extends EventEmitter {
     now.ended = true;
     now.quiet?.();
     try {
+      if (!ok) { if (now.placed) await this.drop(now); return; }
       if (!now.dir || !now.m?.dirty) return;
-      if (!ok) { now.m.dirty = false; await this.mark(now.dir, now.m); return; }
-      if (now.passing) { await now.saving?.catch(() => {}); now.last = await now.snap.take(); return; }
+      if (now.passing) {
+        await now.saving?.catch(() => {});
+        try { now.last = await now.snap.take(); return; } catch (e) { this.note(`son yedek alinamadi: ${e.message}`); } // devredilemez, dünya burada yerine konur
+      }
       if (now.discard) await this.keepAside(now.dir, now.m); else await this.publish(now.dir, now.m);
       await now.snap?.clear();
     } finally {
+      if (now.dir && !now.last) await wipe(path.join(now.dir, 'mods')).catch(() => {}); // her açılışta yeniden konur, yüzlerce MB tutmasın
       if (this.now === now) this.now = null;
       this.emit('change');
     }
@@ -481,15 +666,57 @@ export class McServer extends EventEmitter {
     await this.mark(dir, { ...m, next: undefined });
     await fs.rm(world, { recursive: true, force: true }).catch(() => {});
   }
-  /** Nearlan ya da bilgisayar birden kapandıysa sunucuda kalan dünyalar kurtarılır. */
-  async recover() {
+  /** Nearlan ya da bilgisayar birden kapandıysa sunucuda kalan dünyalar kurtarılır, işe yaramayan artıklar silinir. */
+  recover() {
+    this.recovering = (this.recovering ?? Promise.resolve()).catch(() => {}).then(async () => {
+      const n = await this.recoverWorlds();
+      await this.tidy().catch((e) => this.note(`artiklar silinemedi: ${e.message}`));
+      return n;
+    });
+    return this.recovering;
+  }
+  /** Bitmiş denemelerden kalanlar. dry: silmeden yalnız ne yapılacağını söyler. */
+  async tidy(dry = false) {
+    const out = [], fresh = [], busy = new Set([this.now?.dir, this.passed?.dir, this.prefetched && this.dir(this.prefetched)]);
+    const drop = async (p, why) => { out.push([path.relative(this.root, p), why]); if (!dry) await wipe(p); };
+    for (const id of await fs.readdir(this.root).catch(() => [])) {
+      if (!isRev(id) || busy.has(this.dir(id))) continue;
+      const dir = this.dir(id), m = await this.readMark(dir), has = (n) => exists(path.join(dir, n));
+      // Kişinin yetkili listesi ya da dünyası varsa klasöre dokunulmaz.
+      const own = ((await fs.stat(path.join(dir, 'ops.json')).catch(() => null))?.size ?? 0) > 2;
+      if (m?.dirty) continue;
+      if (!m) { if (!own && !(await has('world')) && !(await has('nearlan.json'))) await drop(dir, 'bos'); else if (await has('mods') && !(await has('world'))) await drop(path.join(dir, 'mods'), 'modlar'); continue; }
+      // Hiç açılamamış yeni dünya: yayımlanmış hâli yok, kapanmış bir sunucudan kalma dünyası da olamaz.
+      if (m.fresh === true && m.rev === null && !own) { fresh.push({ dir, m, at: (await fs.stat(path.join(dir, 'nearlan.json'))).mtimeMs }); continue; }
+      if (await has('mods')) await drop(path.join(dir, 'mods'), 'modlar');
+    }
+    // Sunucu programı yeniden inmesin diye en yenisi bir sonraki yeni dünyaya saklanır.
+    fresh.sort((a, b) => b.at - a.at);
+    for (const [i, x] of fresh.entries()) {
+      if (i) await drop(x.dir, 'acilamayan deneme');
+      else if (!x.m.bos || await exists(path.join(x.dir, 'mods')) || await exists(path.join(x.dir, 'world'))) { out.push([path.basename(x.dir), 'saklanan']); if (!dry) await this.discard(x.dir, x.m); }
+    }
+    return out;
+  }
+  /** Yeni dünya için hazır duran, aynı sürümün kurulu olduğu boş klasör; yoksa null. */
+  async spareDir({ mc, type, loader }) {
+    for (const id of await fs.readdir(this.root).catch(() => [])) {
+      if (!isRev(id)) continue;
+      const dir = this.dir(id), m = await this.readMark(dir);
+      if (!m?.bos || m.dirty || m.rev !== null || m.mc !== mc || m.type !== type || (m.loader ?? null) !== (loader ?? null)) continue;
+      try { for (const n of await fs.readdir(dir)) if (!PROGRAM.test(n)) await wipe(path.join(dir, n)); return id; } catch (e) { this.note(`klasor kullanilamadi: ${e.message}`); }
+    }
+    return null;
+  }
+  async recoverWorlds() {
     let n = 0;
     for (const id of await fs.readdir(this.root).catch(() => [])) {
       if (!isRev(id)) continue;
       const dir = this.dir(id), m = await this.readMark(dir);
       if (!m?.dirty || this.now?.dir === dir) continue;
       // Bekçi sunucuyu hâlâ kapatıyor olabilir.
-      if (await stillRunning(path.join(dir, 'world'))) { this.later ??= setTimeout(() => { this.later = null; this.recover().catch(() => {}); }, 15000); continue; }
+      if (await stillRunning(path.join(dir, 'world'))) { this.later ??= setTimeout(() => { this.later = null; if (!this.now) this.recover().catch(() => {}); }, 15000); this.later.unref?.(); continue; }
+      if (m.acildi === false) { await this.discard(dir, m).catch((e) => this.note(`kopya silinemedi: ${e.message}`)); continue; }
       m.told = false;
       if (await this.publish(dir, m).catch((e) => { this.note(`dünya kurtarılamadı: ${e.message}`); return null; })) n++;
     }
@@ -498,6 +725,10 @@ export class McServer extends EventEmitter {
   stopTimers() { clearTimeout(this.later); this.now?.quiet?.(); }
 }
 
+async function idsInFile(file) {
+  const fh = await fs.open(file, 'r');
+  try { return [...await idsIn(fh)]; } finally { await fh.close(); }
+}
 async function readPairs(dir) {
   const l = await fs.readFile(path.join(dir, 'nearlan-oyuncu.json'), 'utf8').then(JSON.parse).catch(() => []);
   return (Array.isArray(l) ? l : []).filter((x) => Array.isArray(x) && x.length === 2 && x.every(isRev)).slice(0, 200);

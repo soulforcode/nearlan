@@ -2,6 +2,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { writeAtomic } from './disk.js';
 import { cleanName } from './room-host.js';
 import { isPeerId } from './peer.js';
 
@@ -22,8 +23,7 @@ export class Stats extends EventEmitter {
   }
   async save() {
     this.savedAt = this.now();
-    await fs.mkdir(path.dirname(this.file), { recursive: true });
-    await fs.writeFile(this.file, JSON.stringify({ since: this.since, people: [...this.people].map(([id, p]) => ({ id, ...p })) }));
+    await writeAtomic(this.file, JSON.stringify({ since: this.since, people: [...this.people].map(([id, p]) => ({ id, ...p })) }));
   }
   async reset() { const mine = this.mine; this.clear(); this.mine = mine; await this.save(); this.emit('change'); }
 

@@ -4,6 +4,8 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { readZipEntries, readZipFile } from './download.js';
+import { whole } from './mod-file.js';
+import { installLost } from './mod-finder.js';
 import { dependants, safeJar, writeAtomic } from './mods.js';
 
 const MAX_TEXT = 1024 * 1024, FRESH = 24 * 3600 * 1000, KEEP_OFF = 30;
@@ -15,34 +17,36 @@ const CORE_ID = /^(minecraft|java|mixinextras|mixin|fabricloader|fabric-loader|f
 /** Bir mod dosyasının kimliği, içindeki paketler ve mixin ayar dosyaları. */
 export async function readMod(file) {
   const fh = await fs.open(file, 'r');
-  try {
-    const entries = await readZipEntries(fh), packages = new Set(), mixins = new Set(), ids = new Set();
-    let name = null, client = false;
-    for (const en of entries) {
-      if (en.name.endsWith('.class')) { const d = en.name.slice(0, Math.max(0, en.name.lastIndexOf('/'))); if (d && !CORE.test(d)) packages.add(d); }
-      else if (!en.name.includes('/') && /mixin.*\.json$/i.test(en.name)) mixins.add(en.name);
-    }
-    const text = async (n) => { const en = entries.find((x) => x.name === n); return en ? (await readZipFile(fh, en)).toString('utf8') : null; };
-    const fabric = await text('fabric.mod.json').catch(() => null);
-    if (fabric) {
-      try {
-        // Bazı modlar metnin içine satır sonu koyuyor; JSON bunu kabul etmez.
-        const j = JSON.parse(fabric.replace(/[\x00-\x1f]+/g, ' '));
-        for (const id of [j.id, ...(Array.isArray(j.provides) ? j.provides : [])]) if (typeof id === 'string') ids.add(id.toLowerCase());
-        if (typeof j.name === 'string') name = j.name.slice(0, 80);
-        client = j.environment === 'client';
-        for (const m of Array.isArray(j.mixins) ? j.mixins : []) mixins.add(String(m?.config ?? m));
-      } catch { /* ad dosyadan okunur */ }
-    }
-    for (const n of ['META-INF/neoforge.mods.toml', 'META-INF/mods.toml']) {
-      const toml = await text(n).catch(() => null);
-      if (!toml) continue;
-      const own = toml.split(/^\s*\[\[\s*dependencies/m)[0];
-      for (const m of own.matchAll(/^\s*modId\s*=\s*["']([\w.-]+)["']/gm)) ids.add(m[1].toLowerCase());
-      name ??= /^\s*displayName\s*=\s*["'](.+?)["']\s*(#.*)?$/m.exec(own)?.[1]?.slice(0, 80) ?? null;
-    }
-    return { file: path.basename(file), ids, name, packages, mixins, client };
-  } finally { await fh.close(); }
+  try { return { file: path.basename(file), ...await readModFrom(fh) }; } finally { await fh.close(); }
+}
+/** fh: açık dosya ya da onun gibi okunabilen bir şey (mod-finder.js). */
+export async function readModFrom(fh) {
+  const entries = await readZipEntries(fh), packages = new Set(), mixins = new Set(), ids = new Set();
+  let name = null, client = false;
+  for (const en of entries) {
+    if (en.name.endsWith('.class')) { const d = en.name.slice(0, Math.max(0, en.name.lastIndexOf('/'))); if (d && !CORE.test(d)) packages.add(d); }
+    else if (!en.name.includes('/') && /mixin.*\.json$/i.test(en.name)) mixins.add(en.name);
+  }
+  const text = async (n) => { const en = entries.find((x) => x.name === n); return en ? (await readZipFile(fh, en)).toString('utf8') : null; };
+  const fabric = await text('fabric.mod.json').catch(() => null);
+  if (fabric) {
+    try {
+      // Bazı modlar metnin içine satır sonu koyuyor; JSON bunu kabul etmez.
+      const j = JSON.parse(fabric.replace(/[\x00-\x1f]+/g, ' '));
+      for (const id of [j.id, ...(Array.isArray(j.provides) ? j.provides : [])]) if (typeof id === 'string') ids.add(id.toLowerCase());
+      if (typeof j.name === 'string') name = j.name.slice(0, 80);
+      client = j.environment === 'client';
+      for (const m of Array.isArray(j.mixins) ? j.mixins : []) mixins.add(String(m?.config ?? m));
+    } catch { /* ad dosyadan okunur */ }
+  }
+  for (const n of ['META-INF/neoforge.mods.toml', 'META-INF/mods.toml']) {
+    const toml = await text(n).catch(() => null);
+    if (!toml) continue;
+    const own = toml.split(/^\s*\[\[\s*dependencies/m)[0];
+    for (const m of own.matchAll(/^\s*modId\s*=\s*["']([\w.-]+)["']/gm)) ids.add(m[1].toLowerCase());
+    name ??= /^\s*displayName\s*=\s*["'](.+?)["']\s*(#.*)?$/m.exec(own)?.[1]?.slice(0, 80) ?? null;
+  }
+  return { ids, name, packages, mixins, client };
 }
 
 /** Klasördeki modların dizini. Aynı dosya ikinci kez okunmaz. */
@@ -62,15 +66,17 @@ export async function indexMods(dir, cache = new Map()) {
 const all = (re, s) => [...s.matchAll(re)];
 /**
  * Raporu açıklar. jars: indexMods çıktısı.
- * kind: mod (bir mod bozdu), eksik (gereken mod yok), surum (mod bu sürüme uymuyor), bellek, java, ekran, bilinmiyor
+ * kind: biyom (modların dünya üretimi çakışıyor; suspects çakışanların hepsi), mod (bir mod bozdu), eksik (gereken mod yok), surum (mod bu sürüme uymuyor), bellek, java, ekran, bilinmiyor
  */
 export function explainCrash(text, jars = []) {
-  text = text.replace(/\r/g, '');
+  text = text.replace(/\r/g, '').replace(/§[0-9a-fk-or]/gi, ''); // Forge ve NeoForge renk kodu yazar
   const score = new Map(), sure = new Set();
   const byId = (id) => (id && !CORE_ID.test(id) ? jars.find((j) => j.ids.has(id.toLowerCase())) : null);
   const byFile = (f) => jars.find((j) => j.file.toLowerCase() === f.toLowerCase());
   const byMixin = (c) => jars.find((j) => j.mixins.has(c)) ?? byId(c.replace(/[.-]?mixins?.*$/i, ''));
   const blame = (jar, n, certain = false) => { if (!jar) return; score.set(jar, (score.get(jar) ?? 0) + n); if (certain) sure.add(jar); };
+  const missing = new Map(); // eksik mod -> onu isteyenler
+  const lack = (id, jar) => { const k = id.toLowerCase(); if (!missing.has(k)) missing.set(k, new Set()); if (jar) missing.get(k).add(jar); };
   let kind = null, needs = null;
 
   // Yükleyicinin açıkça söyledikleri
@@ -78,14 +84,31 @@ export function explainCrash(text, jars = []) {
     const what = /of (?:mod )?'?([^',(\n]+?)'?(?: \(([\w.-]+)\))?, (?:which is missing|but)/.exec(m[4]);
     const id = (what?.[2] ?? what?.[1] ?? '').trim();
     kind ??= /which is missing/.test(m[4]) ? 'eksik' : 'surum';
+    if (/which is missing/.test(m[4]) && id) lack(id, byId(m[2]));
     if (id && !needs) needs = /^minecraft$/i.test(id) ? 'Minecraft' : /^java$/i.test(id) ? 'Java' : (what[1] ?? id).trim().slice(0, 60);
     blame(byId(m[2]), 100, true);
   }
   for (const m of all(/Mod '([^'\n]+)' \(([\w.-]+)\) [^\n]*?(is incompatible with|breaks|conflicts with)/g, text)) { kind ??= 'surum'; blame(byId(m[2]), 100, true); }
   for (const m of all(/Mod ID: '([\w.-]+)', Requested by: '([\w.-]+)', Expected range: '([^']*)', Actual version: '([^']*)'/g, text)) {
     kind ??= /MISSING/i.test(m[4]) ? 'eksik' : 'surum';
+    if (/MISSING/i.test(m[4])) lack(m[1], byId(m[2]));
     needs ??= m[1] === 'minecraft' ? 'Minecraft' : m[1].slice(0, 60);
     blame(byId(m[2]), 100, true);
+  }
+  // NeoForge'un yeni yazımı: "Mod x requires y 1.0 or above", altında "Currently, y is not installed"
+  for (const m of all(/\bMod ([\w.-]+) (?:only supports|requires) ([\w.-]+)[^\n]*\n\s*Currently, [\w.-]+ is (not installed)?/g, text)) {
+    kind ??= m[3] ? 'eksik' : 'surum';
+    if (m[3]) lack(m[2], byId(m[1]));
+    needs ??= m[2] === 'minecraft' ? 'Minecraft' : m[2].slice(0, 60);
+    blame(byId(m[1]), 100, true);
+  }
+  // Kotlin gibi başka dilde yazılmış Forge modları, o dilin kitaplığını böyle ister
+  for (const m of all(/Mod File:? ?([^\n]*?) needs language provider ([\w.-]+)(?::[^\n]*?)? to load[^\n]*\n?[^\n]*?We have found (-|\S+)/gi, text)) {
+    const none = m[3] === '-', jar = byFile(m[1].trim().split(/[\\/]/).at(-1));
+    kind ??= none ? 'eksik' : 'surum';
+    if (none) lack(m[2], jar);
+    needs ??= m[2].slice(0, 60);
+    blame(jar, 100, true);
   }
   for (const m of all(/entrypoint stage '[^']*' due to errors, provided by '([\w.-]+)'/g, text)) blame(byId(m[1]), 90, true);
   for (const m of all(/\(([\w.-]+)\) (?:encountered an error during|has failed to load correctly)/g, text)) blame(byId(m[1]), 90, true);
@@ -116,6 +139,11 @@ export function explainCrash(text, jars = []) {
   const top = list[0]?.[1] ?? 0;
   const suspects = list.filter(([j, n]) => sure.has(j) || n >= top * 0.6).slice(0, 4).map(([j]) => ({ file: j.file, name: j.name, sure: sure.has(j) }));
 
+  // Birden çok mod aynı süsleri farklı sırayla istiyor. Hata, suçsuz da olsa ilk hesaplayan modun kodunda görünür.
+  const cycle = /Feature order cycle found, involved sources: ([^\n]*)/.exec(text);
+  const clash = cycle ? [...new Set(all(/worldgen\/biome \/ ([\w.-]+):/g, cycle[1]).map((m) => byId(m[1])).filter(Boolean))] : [];
+  if (clash.length) { kind = 'biyom'; suspects.splice(0, suspects.length, ...clash.slice(0, 8).map((j) => ({ file: j.file, name: j.name, sure: true }))); }
+
   // Modla ilgisi olmayan nedenler
   if (!kind || !suspects.length) {
     if (/java\.lang\.OutOfMemoryError|There is insufficient memory for the Java Runtime|Out of Memory Error/.test(text)) { kind = 'bellek'; suspects.length = 0; }
@@ -125,7 +153,7 @@ export function explainCrash(text, jars = []) {
   kind ??= suspects.length ? 'mod' : 'bilinmiyor';
   const what = /^Description: (.+)$/m.exec(text)?.[1] ?? null;
   const error = (/^(?:Caused by: )?((?:[\w$]+\.)+[\w$]*(?:Error|Exception|Throwable)[^\n]*)/m.exec(errors.at(-1)) ?? /^((?:[\w$]+\.)+[\w$]*(?:Error|Exception)[^\n]*)/m.exec(text))?.[1] ?? null;
-  return { kind, needs, suspects, what: what?.slice(0, 160) ?? null, error: error?.slice(0, 200) ?? null };
+  return { kind, needs, missing: [...missing.keys()].filter((id) => !CORE_ID.test(id)).slice(0, 50), askers: Object.fromEntries([...missing].map(([id, jars]) => [id, [...jars].map((j) => j.file)])), suspects, what: what?.slice(0, 160) ?? null, error: error?.slice(0, 200) ?? null };
 }
 
 /** Günlükte oyunun açılamadığını gösteren satır var mı? (Fabric bu durumda çökme raporu yazmaz.) */
@@ -158,9 +186,9 @@ export async function findCrash(dir, since, quiet = 3000) {
 
 export class CrashDoctor extends EventEmitter {
   /** mods: ModManager. */
-  constructor({ dataDir, mods, every = 4000, quiet = 3000 }) {
+  constructor({ dataDir, mods, finder = null, every = 4000, quiet = 3000 }) {
     super();
-    Object.assign(this, { file: path.join(dataDir, 'cokme.json'), mods, every, quiet });
+    Object.assign(this, { file: path.join(dataDir, 'cokme.json'), mods, finder, every, quiet });
     this.state = { seen: 0, off: [] }; // off: kapatılanlar { id, title, project?, file?, dir, at }
     this.last = null;
     this.cache = new Map();
@@ -185,6 +213,7 @@ export class CrashDoctor extends EventEmitter {
       this.state.seen = c.at;
       await this.save();
       this.last = { at: Math.round(c.at), file: c.file, ...await this.read(c.text, this.mods.modsDir) };
+      this.seek(c.text);
       this.emit('change');
       this.emit('crash', this.last);
       return this.last;
@@ -201,6 +230,18 @@ export class CrashDoctor extends EventEmitter {
     });
     return r;
   }
+  /** Eksik modları arar. Rapor başka bir Minecraft sürümünden kaldıysa öneri yapılmaz. */
+  seek(text = null) {
+    const { last, finder } = this, { mc, type } = this.mods.state;
+    if (!finder || last?.kind !== 'eksik' || !last.missing.length || !mc) return;
+    if (text !== null) this.played = /Loading Minecraft ([\d.]+) with|Minecraft Version: ([\d.]+)|--fml\.mcVersion, ([\d.]+)/.exec(text)?.slice(1).find(Boolean);
+    if (this.played && this.played !== mc) return;
+    const { state: S } = this.mods, name = (f) => { const sum = S.installed.find((i) => i.file === f)?.sha512, m = sum && S.mods.find((y) => y.sha512 === sum); return { title: m?.title ?? last.suspects.find((s) => s.file === f)?.title ?? f.replace(/\.jar$/i, ''), project: m?.project }; };
+    const ids = new Map();
+    for (const id of last.missing) ids.set(whole(id), [...ids.get(whole(id)) ?? [], ...(last.askers[id] ?? []).map(name)]);
+    last.lost = finder.track([...ids].map(([id, by]) => ({ id, by: [...new Set(by.map((b) => b.title))], from: by.map((b) => b.project).filter(Boolean) })), { mc, type }, () => this.emit('change'));
+  }
+  async install() { await installLost(this.mods, this.last?.lost); this.emit('change'); }
   dismiss() { this.last = null; this.emit('change'); }
 
   /** Modu kapatır. Nearlan'ın kurduğu mod listeden çıkar, elle konan dosyanın adı değişir; hiçbir şey kaybolmaz. */
