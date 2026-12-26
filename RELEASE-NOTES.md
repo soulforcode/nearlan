@@ -3,7 +3,7 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 > [!WARNING]
 > **This version is new and not stable.** It passed automated tests, but nobody has played with friends on it yet.
 >
-> Not tried yet: sending mods between two homes, and playing with mods sent this way (it was tested with sample mod files on one PC), and starting a large modded server on Turkish Windows with the fix below. Keep your own backup of worlds you care about.
+> Not tried yet: sending mods between two homes, playing with mods sent this way (it was tested with sample mod files on one PC), and starting a large modded server on Turkish Windows with the fix below. Keep your own backup of worlds you care about.
 
 To update from v0.5 or later, click **Update** on the home screen. If something breaks, choose **Settings → Report a problem** or [open an issue](https://github.com/soulforcode/nearlan/issues).
 
