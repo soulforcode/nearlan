@@ -21,7 +21,7 @@ export function net() {
     put(url, body);
     return { id, type: 'release', url, sha1: h('sha1', body) };
   });
-  const jars = { cokert: makeZip([['fabric.mod.json', '{"id":"cokert","name":"Çökerten"}'], ['com/cokert/Ana.class', 'x']]), ekran: makeZip([['fabric.mod.json', '{"id":"ekran","environment":"client"}']]), iyi: makeZip([['fabric.mod.json', '{"id":"iyi","name":"İyi"}']]), harita: makeZip([['fabric.mod.json', '{"id":"harita"}']]) };
+  const jars = { takilan: makeZip([['fabric.mod.json', '{"id":"takilan","name":"Takılan"}'], ['com/takilan/Ana.class', 'x']]), cokert: makeZip([['fabric.mod.json', '{"id":"cokert","name":"Çökerten"}'], ['com/cokert/Ana.class', 'x']]), ekran: makeZip([['fabric.mod.json', '{"id":"ekran","environment":"client"}']]), iyi: makeZip([['fabric.mod.json', '{"id":"iyi","name":"İyi"}']]), harita: makeZip([['fabric.mod.json', '{"id":"harita"}']]) };
   const mods = Object.entries(jars).map(([p, body]) => ({ id: `v${p}`.padEnd(8, '0'), project_id: p.padEnd(8, '0'), name: p, version_number: '1', version_type: 'release', loaders: ['fabric'], game_versions: ['26.4.1'], dependencies: [], files: [{ primary: true, filename: `${p}.jar`, url: put(`https://cdn.modrinth.com/${p}`, body), size: body.length, hashes: { sha512: h('sha512', body) } }] }));
   const lib = 'fabric yükleyici', libUrl = 'https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar';
   put(libUrl, lib);

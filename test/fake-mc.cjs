@@ -10,6 +10,11 @@ if (fs.existsSync('mods') && fs.readdirSync('mods').includes('cokert.jar')) {
   console.error('java.lang.RuntimeException: x\n\tat com.cokert.Ana.main(Ana.java:1)');
   process.exit(1);
 }
+if (fs.existsSync('mods') && fs.readdirSync('mods').includes('takilan.jar')) {
+  console.error('[main/ERROR]: Failed to start the minecraft server\njava.lang.RuntimeException: x\n\tat com.takilan.Ana.main(Ana.java:1)');
+  setInterval(() => {}, 1000);
+  return;
+}
 fs.mkdirSync(path.join(world, 'region'), { recursive: true });
 if (!fs.existsSync(path.join(world, 'level.dat'))) fs.copyFileSync(process.env.TEMP && process.argv[2] ? path.join(process.cwd(), '..', 'yeni-level.dat') : '', path.join(world, 'level.dat'));
 const lock = fs.openSync(path.join(world, 'session.lock'), 'w');

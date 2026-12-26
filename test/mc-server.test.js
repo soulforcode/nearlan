@@ -55,6 +55,7 @@ test('sunucu: seçilen kişi tek tıkla açar, dünya oynanıp yerine döner, ke
   b.servers.run = (o) => run.call(b.servers, { ...o, prepare: async (x) => { const r = await o.prepare(x); args = r.args; return r; } });
   await b.start({ kind: 'oda' });
   assert.ok(args.includes('-Xmx6G'), String(args));
+  assert.ok(args.includes('-Duser.language=en'), 'Türkçe Windows harfleri bozmasın');
   assert.equal(b.server.view().gb, 6);
   assert.ok((await fs.readFile(path.join(b.server.dir(base.id), 'server.properties'), 'utf8')).includes('view-distance=16'));
   b.server.command('oyna');
@@ -82,6 +83,20 @@ test('sunucu: yeni dünya, yalnız oyuncuda çalışan mod atlanır, çöken mod
   await until(() => a.state.world?.name === 'Köy', 'yeni dünya odada');
   assert.deepEqual((await fs.readdir(b.saves)).sort(), ['Ev', 'Köy']);
   assert.deepEqual(readLevel(await fs.readFile(path.join(b.saves, 'Köy', 'level.dat'))), { name: 'Köy', mc: '26.4.1' });
+  await close();
+});
+
+test('sunucu: açılamayıp kapanmayan sunucu beklenmez, kapatılıp nedeni söylenir', async () => {
+  const { b, close } = await room();
+  b.session.agent.shareMods(b.N.share('iyi', 'takilan'));
+  await until(() => b.state.mods, 'liste');
+  const from = Date.now();
+  await assert.rejects(b.start({ kind: 'yeni', name: 'Köy' }), /ERKEN_KAPANDI/);
+  assert.ok(Date.now() - from < 20000, 'on beş dakika beklenmez');
+  assert.deepEqual([b.server.problem.suspects[0].file, b.server.active, b.servers.child, b.servers.status], ['takilan.jar', false, null, 'hata']);
+  b.server.skipMod('takilan.jar');
+  await b.start({ kind: 'yeni', name: 'Köy' });
+  await b.servers.stop();
   await close();
 });
 
