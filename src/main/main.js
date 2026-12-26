@@ -14,6 +14,7 @@ import { ENGINE, engineReady, ensureEngine } from '../core/engine.js';
 import { OWN_ID, describeOwn } from '../core/own-server.js';
 import { ModManager } from '../core/mods.js';
 import { HandMods } from '../core/hand-mods.js';
+import { ModShare } from '../core/mod-share.js';
 import { ModBrowse } from '../core/mod-browse.js';
 import { MyPacks } from '../core/my-packs.js';
 import { OLD_MAX_MODS, shareKey } from '../core/mod-list.js';
@@ -141,6 +142,7 @@ function start() {
     // Oda biz kopukken başkasına geçtiyse onu haber verecek kişi artık "aynı odada" görünmeyebilir.
     createNode: (o) => new PeerNode({ ...o, allow: (id) => o.allow(id) || Boolean(session?.former?.has(id)), relayUrls: settings.relayUrls, serve }) });
   const files = new FileShare({ saveDir: () => process.env.NEARLAN_INDIRILEN || app.getPath('downloads'), fetch: (...a) => friends.node.fetch(...a) });
+  const modShare = new ModShare({ dataDir, mods, hand, files, fetch: (...a) => friends.node.fetch(...a) });
   const worldSync = new WorldSync({ worlds, note: (l) => note(l), getAgent: () => session?.agent ?? null, busyHere: () => mc.active,
     fetchFrom: (peer, R, dest, onProgress) => friends.node.fetch(peer, { t: 'dunya', id: R.id, rev: R.rev }, { dest, maxSize: Math.min(R.size, MAX_WORLD), onProgress }) });
   const handover = new McHandover({ dataDir, mc, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), consent: () => settings.standby === true && settings.eula === true,
@@ -152,7 +154,7 @@ function start() {
   function setSession(s) {
     session = s;
     started = Math.floor(Date.now() / 1000);
-    if (!s) { files.clear(); stats.end().catch(() => {}); }
+    if (!s) { files.clear(); modShare.clear(); stats.end().catch(() => {}); }
     follow();
     friends.setInRoom(Boolean(s));
   }
@@ -193,7 +195,7 @@ function view() {
         self: a?.self?.id ?? null, net: a?.netState ?? 'kapali', netError: a?.netError ?? null, mode: a?.network.tun ? 'tam' : 'basit',
         room: a?.room ?? null, connect: a?.connect ?? null, isHost: Boolean(a?.isHost),
         found: a?.found ?? [], watching: a?.watching ?? null,
-        chat: a?.chat ?? [], live: a?.live ?? null, strain: a?.strain ?? null, files: files.view(), mine: [...files.mine.keys()], world: worldSync.status,
+        chat: a?.chat ?? [], live: a?.live ?? null, strain: a?.strain ?? null, files: files.view(), modCards: modShare.view(), mine: [...files.mine.keys()], world: worldSync.status,
       },
       mods: mods.view(), hand: hand.view(), packs: packs.view(),
       localServer: { status: servers.status, log: servers.log.slice(-300) },
@@ -204,7 +206,7 @@ function view() {
   servers.on('log', push);
   servers.on('status', push);
   hand.on('found', (it) => attention(t`${it.title} indi`, t`Eklemek için Nearlan'ı aç.`));
-  for (const x of [hand, packs, friends, files, worlds, worldSync, looks, time, stats, crash, mc, handover, con]) x.on('change', push);
+  for (const x of [hand, packs, friends, files, modShare, worlds, worldSync, looks, time, stats, crash, mc, handover, con]) x.on('change', push);
   crash.on('crash', (c) => { note(`çökme: ${c.kind} ${c.suspects.map((x) => x.file).join(', ')}`); attention(t`Minecraft çöktü`, c.suspects.length ? t`Nedeni büyük olasılıkla ${c.suspects[0].title}. Kapatmak için Nearlan'ı aç.` : t`Nedenini görmek için Nearlan'ı aç.`); });
   looks.on('change', () => session?.agent?.reportLooks());
   friends.on('alert', (name) => attention('Nearlan', name && t`${name} seni odasına çağırıyor.`));
@@ -336,6 +338,7 @@ function view() {
     MOD_BAGLANTI: 'Mod sitesine ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', MOD_YOGUN: 'Mod sitesi şu an çok yoğun. Bir dakika sonra yeniden dene.',
     MOD_SURUM_YOK: 'Bu modun seçili Minecraft sürümü ve yükleyici için dosyası yok.', MOD_BOZUK: 'Bu modun dosya bilgisi güvenli görünmüyor, kurulmadı.', MOD_COK: 'Mod sayısı sınırı aşıldı.',
     ELLE_MOD_DEGIL: 'Bu dosya bir Minecraft modu değil ya da yarım inmiş.', ELLE_YOK: 'Dosya İndirilenler klasöründe bulunamadı. Yeniden indir.', ELLE_VAR: 'Bu mod zaten kurulu.', ELLE_UYMAZ: 'Bu dosya seçili sürüme uymuyor. Siteden uygun olanı indir.',
+    CF_YOK: 'Gönderilecek CurseForge modu bulunamadı.',
     MOD_LISTE_BOZUK: 'Odadaki mod listesi doğrulanamadı, hiçbir şey kurulmadı.', FABRIC_YOK: 'Bu Minecraft sürümü için Fabric bulunamadı.', YUKLEYICI_YOK: 'Bu Minecraft sürümü için seçtiğin mod yükleyici bulunamadı.',
     YUKLEYICI_KURULAMADI: 'Mod yükleyici kurulamadı, Minecraft klasörün değişmedi. İnternetini ve boş disk alanını kontrol edip yeniden dene.', JAVA_YOK: 'Kurulum için gereken Java indirilemedi. Minecraft Launcher\'ı bir kez açıp oyunu başlat, sonra yeniden dene.',
     MC_YOK: 'Bu klasörde Minecraft bulunamadı. Minecraft\'ı bir kez açıp kapat ya da doğru klasörü seç.', MC_ACIK: 'Minecraft açık olduğu için eski modlar silinemedi. Oyunu kapatıp yeniden dene.',
@@ -540,6 +543,20 @@ function view() {
       if (!from?.online || !from.peer) throw new Error('YOK');
       await files.download(from.peer, e.file);
     },
+    /** CurseForge'dan eklenen açık modların hepsi sohbete kart olarak gider. */
+    cfGonder: async () => {
+      const a = need().agent;
+      if (!(a.room?.level >= 8)) throw new Error('Oda sahibinin Nearlan sürümü eski. Bunun için onun da son sürüme geçmesi gerekiyor.');
+      const cards = await modShare.offer();
+      for (const c of cards) a.offerMods(c, `CurseForge (${c.list.length}): ${c.list.map((m) => m.title).join(', ')}`);
+      return cards.reduce((n, c) => n + c.list.length, 0);
+    },
+    cfAl: async (no) => {
+      const a = need().agent, e = a.chat.find((x) => x.no === no && x.mods), from = a.room.members.find((m) => m.id === e?.by);
+      if (!from?.online || !from.peer || from.id === a.self?.id) throw new Error('YOK');
+      await modShare.take(from.peer, e.mods);
+    },
+    cfIptal: (key) => modShare.cancel(String(key)),
     dosyaIptal: (id) => files.cancel(id),
     dosyaGoster: (id) => { const f = files.jobs.get(id)?.file; if (f) shell.showItemInFolder(f); },
     dunyaListe: () => worlds.scan(),
@@ -874,6 +891,7 @@ function view() {
     await fs.rm(path.join(dataDir, 'gecici'), { recursive: true, force: true }); // çökmeden kalan ayar dosyası
     await fs.rename(logFile, oldLog).catch(() => {}); // bir önceki açılışın günlüğü "Sorun bildir" için durur, daha eskisi silinir
     await reloadRecipes();
+    mods.setLocales([app.getSystemLocale(), ...app.getPreferredSystemLanguages()]); // Electron bunları ancak hazır olunca söyler
     await mods.load().catch((e) => note(`modlar: ${e.message}`));
     if (inStore) writesArePrivate(mods.dir).then((p) => note(`appdata: ${p === null ? '?' : p ? 'private' : 'real'}`), () => {});
     await packs.load();
