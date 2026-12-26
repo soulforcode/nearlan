@@ -15,6 +15,15 @@ if (fs.existsSync('mods') && fs.readdirSync('mods').includes('takilan.jar')) {
   setInterval(() => {}, 1000);
   return;
 }
+if (fs.existsSync('mods') && fs.readdirSync('mods').includes('cakisan.jar') && !fs.readdirSync('mods').includes('recycler.jar')) {
+  const b = (x) => `Reference{ResourceKey[minecraft:worldgen/biome / ${x}]=a.Biome@1}`;
+  console.error(`java.lang.IllegalStateException: Feature order cycle found, involved sources: [${b('cakisan:orman')}, ${b('minecraft:plains')}, ${b('iyi:cayir')}, ${b('iyi:cayir2')}]\n\tat x.y.Z.a(Z.java:1)`);
+  process.exit(1);
+}
+if (fs.existsSync('mods') && fs.readdirSync('mods').includes('isteyen.jar') && !fs.readdirSync('mods').includes('harita.jar')) {
+  console.error("Incompatible mods found!\n\t - Mod 'İsteyen' (isteyen) 1 requires any version of harita, which is missing!");
+  process.exit(1);
+}
 fs.mkdirSync(path.join(world, 'region'), { recursive: true });
 if (!fs.existsSync(path.join(world, 'level.dat'))) fs.copyFileSync(process.env.TEMP && process.argv[2] ? path.join(process.cwd(), '..', 'yeni-level.dat') : '', path.join(world, 'level.dat'));
 const lock = fs.openSync(path.join(world, 'session.lock'), 'w');
@@ -59,6 +68,8 @@ process.stdin.on('data', (d) => {
     if (l === 'stop') { say('Stopping the server'); save(); fs.closeSync(lock); process.exit(0); }
     if (l === 'oyna') { count++; if (saving) save(); say(`oynandi ${count}`); }
     if (l === 'cok') process.exit(9);
+    if (l === 'asil') console.error('[12:00:00] [Server thread/ERROR]: This crash report has been saved to: x.txt');
+    if (l === 'konus') say('<Ada> This crash report has been saved to: burada');
     if (l === 'yavas') for (const ms of [2300, 2700, 2500]) console.log(`[12:00:00] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running ${ms}ms or ${ms / 50} ticks behind`);
     if (l === 'save-off') { saving = false; reply('Automatic saving is now disabled'); }
     if (l === 'save-on') { saving = true; reply('Automatic saving is now enabled'); }

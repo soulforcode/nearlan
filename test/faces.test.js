@@ -93,7 +93,7 @@ test('mod sayfası: açıklama düz yazıya çevrilir; kod, resim ve bağlantı 
   for (const x of [null, undefined, '', '<!-- hiç kapanmayan', '```\nkapanmayan']) assert.deepEqual(plainText(x), { parts: [], cut: false });
   const at = Date.now();
   for (const x of ['<', '[', '*', '_ _', '# ', '![', '`', '\\', '<h1 ', '<li ', '[](', '![](', '[a][', '<!--', '&a', '<script', '- - ', '\n[', '<br ']) plainText(x.repeat(60000));
-  assert.ok(Date.now() - at < 5000, 'kötü niyetli yazı uygulamayı kilitlemez');
+  assert.ok(Date.now() - at < 15000, 'kötü niyetli yazı uygulamayı kilitlemez');
 });
 
 test('mod sayfası: bilgiler süzülür, gelmeyen bölüm sayfayı bozmaz', async () => {

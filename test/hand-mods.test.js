@@ -178,7 +178,7 @@ test("Modrinth'te de olan dosya her zamanki listeye girer, olmayanın adı odaya
 test('sunucuyu açan kişinin elle eklediği mod sunucuya da konur, listede yazmayan konmaz', async () => {
   const { McServer } = await import('../src/core/mc-server.js'), { hand, mods, down, drop, base } = await setup();
   for (const n of ['esya', 'gizli']) { await drop(`${n}.jar`, fabric(n, '1.21.1')); await hand.pick(path.join(down, `${n}.jar`)); await hand.add(hand.view().found[0].key); }
-  const dir = path.join(base, 'sunucu'), self = { mods: { state: mods.state, handOn: mods.handOn, modsDir: mods.modsDir, key: () => null, lookup: async () => ({ mods: [] }) }, skip: new Set() };
+  const dir = path.join(base, 'sunucu'), self = { readFixes: async () => new Set(), mods: { state: mods.state, handOn: mods.handOn, modsDir: mods.modsDir, key: () => null, lookup: async () => ({ mods: [] }) }, skip: new Set() };
   const n = await McServer.prototype.placeMods.call(self, dir, { mc: '1.21.1', loader: '0.20.1', mods: [], other: ['esya.jar', 'yok.jar'] }, () => {});
   assert.deepEqual([n, await fs.readdir(path.join(dir, 'mods')), self.left], [1, ['esya.jar'], ['yok.jar']]);
 });

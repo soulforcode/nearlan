@@ -4,11 +4,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { cleanMcs } from '../src/core/mc-room.js';
 import { cleanPrefs, maxRam, memoryFor, properties } from '../src/core/mc-server.js';
 import { guessOnline, offlineId } from '../src/core/mc-players.js';
 import { readLevel, readRules } from '../src/core/level-dat.js';
 import { mcPlayer } from './mc-helpers.js';
-import { fakeHub, level, ROOT, sleep, tmp, until } from './helpers.js';
+import { hashFile } from '../src/core/download.js';
+import { ModFinder } from '../src/core/mod-finder.js';
+import { fakeHub, level, makeZip, ROOT, sleep, tmp, until } from './helpers.js';
 
 const V4 = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 async function room() {
@@ -65,6 +68,126 @@ test('sunucu: seçilen kişi tek tıkla açar, dünya oynanıp yerine döner, ke
   await close();
 });
 
+test('sunucu: "sunucuda gerekmez" yazan kitaplığı başka bir mod istiyorsa o da konur', async () => {
+  const { McServer } = await import('../src/core/mc-server.js'), base = await tmp('gerek'), modsDir = path.join(base, 'mods'), dir = path.join(base, 'sunucu');
+  await fs.mkdir(modsDir, { recursive: true });
+  const toml = (id, ...deps) => `modLoader="javafml"\n[[mods]]\nmodId="${id}"\n` + deps.map(([d, side, must = true]) => `[[dependencies.${id}]]\nmodId="${d}"\nmandatory=${must}\n${side ? `side="${side}"\n` : ''}`).join('');
+  const jars = { balik: toml('balik', ['forge', 'BOTH'], ['ipucu'], ['minimap', 'CLIENT'], ['fare', 'BOTH', false]), ipucu: toml('ipucu', ['sekme', 'BOTH']), sekme: toml('sekme'), minimap: toml('minimap'), fare: toml('fare') }, mods = [];
+  for (const [k, body] of Object.entries(jars)) {
+    const file = path.join(modsDir, `${k}.jar`);
+    await fs.writeFile(file, makeZip([['META-INF/mods.toml', body]]));
+    mods.push({ project: k, file: `${k}.jar`, sha512: await hashFile(file, 'sha512') });
+  }
+  const place = async (loader, skip = []) => {
+    const self = { mods: { state: { installed: [], hand: [], extra: [], placed: [] }, handOn: new Set(), modsDir, key: () => null, lookup: async () => ({ mods }) }, skip: new Set(skip), readFixes: async () => new Set(), fetcher: async () => mods.map((x) => ({ id: x.project, server_side: x.project === 'balik' ? 'required' : 'unsupported' })) };
+    const n = await McServer.prototype.placeMods.call(self, dir, { mc: '1.20.1', loader: `${loader}-47.4.0`, mods: [], other: [] }, () => {}), got = (await fs.readdir(path.join(dir, 'mods'))).sort();
+    assert.equal(n, got.length);
+    return got;
+  };
+  assert.deepEqual(await place('forge'), ['balik.jar', 'ipucu.jar', 'sekme.jar']); // zincirleme; oyuncuya özel ve isteğe bağlı olanlar konmaz
+  assert.deepEqual(await place('neoforge'), ['balik.jar', 'ipucu.jar', 'sekme.jar']);
+  assert.deepEqual(await place('forge', ['ipucu']), []); // kişinin sunucuda kapattığı geri gelmez, onu isteyen de konmaz
+  assert.deepEqual(await place('forge', ['balik']), []); // isteyen yoksa kitaplık da konmaz
+});
+
+test('sunucu: açılışta eksik çıkan mod elimizdeyse eklenir ve sunucu kendiliğinden yeniden açılır', async () => {
+  const { b, close } = await room();
+  b.session.agent.shareMods(b.N.share('iyi', 'isteyen', 'harita'));
+  await until(() => b.state.mods, 'liste');
+  await b.start({ kind: 'yeni', name: 'Köy' });
+  assert.deepEqual((await fs.readdir(path.join(b.server.now.dir, 'mods'))).sort(), ['harita.jar', 'isteyen.jar', 'iyi.jar']);
+  assert.equal(b.server.problem, null);
+  assert.equal((await b.server.readMark(b.server.now.dir)).acildi, true);
+  await b.servers.stop();
+  assert.deepEqual((await fs.readdir(b.server.root)).filter((x) => x.length === 36).length, 1, 'ilk deneme ikinci klasör bırakmaz');
+  // Gerçekten elimizde olmayan mod: bir kez denenir, nedeni söylenir.
+  b.session.agent.shareMods(b.N.share('iyi', 'isteyen'));
+  await until(() => b.state.mods?.count === 2 || b.state.mods?.mods?.length === 2, 'yeni liste');
+  await assert.rejects(b.start({ kind: 'yeni', name: 'Kasaba' }), /ERKEN_KAPANDI/);
+  assert.deepEqual([b.server.problem.kind, b.server.problem.missing], ['eksik', ['harita']]);
+  // Kimsede yok: Modrinth'te bulunur, tek tıkla sunucuya konur ve hatırlanır.
+  const body = (m) => b.N.files.get(m.url);
+  b.server.finder = new ModFinder({ mods: b.mods, open: (m) => ({ stat: async () => ({ size: m.size }), read: async (to, off, len, pos) => { body(m).copy(to, off, pos, pos + len); } }) });
+  b.server.seek();
+  await b.server.problem.lost.done;
+  assert.deepEqual(b.server.problem.lost.map((x) => [x.id, x.state, x.project]), [['harita', 'var', 'harita00']]);
+  assert.doesNotThrow(() => structuredClone(b.server.view()));
+  await b.server.addLost(true);
+  assert.equal(b.server.problem.lost[0].on, true);
+  await b.start({ kind: 'yeni', name: 'Liman' });
+  assert.deepEqual((await fs.readdir(path.join(b.server.now.dir, 'mods'))).sort(), ['harita.jar', 'isteyen.jar', 'iyi.jar']);
+  assert.deepEqual(b.server.info().ek, ['m:harita00<isteyen0'], 'devralan da koyar');
+  assert.equal(b.mods.state.mods.length, 0, 'liste kişinin kendi modları değilse onlara dokunulmaz');
+  await b.servers.stop();
+  // İsteyen mod yoksa konmaz; ayar yeniden açılışta da durur.
+  b.server.fixes = null;
+  b.session.agent.shareMods(b.N.share('iyi'));
+  await until(() => b.state.mods?.count === 1 || b.state.mods?.mods?.length === 1, 'kısa liste');
+  await b.start({ kind: 'yeni', name: 'Tepe' });
+  assert.deepEqual(await fs.readdir(path.join(b.server.now.dir, 'mods')), ['iyi.jar']);
+  assert.deepEqual([...b.server.fixes], ['m:harita00<isteyen0']);
+  await b.servers.stop();
+  await close();
+});
+
+test('sunucu: açılamayan denemeler yer kaplamaz, klasör sonraki dünyaya kullanılır, gerçek dünyalara dokunulmaz', async () => {
+  const { b, close } = await room(), S = b.server, dirs = async () => (await fs.readdir(S.root)).filter((x) => x.length === 36), has = (...p) => fs.stat(path.join(S.root, ...p)).then(() => true, () => false);
+  b.session.agent.shareMods(b.N.share('iyi', 'cokert'));
+  await until(() => b.state.mods, 'liste');
+  await assert.rejects(b.start({ kind: 'yeni', name: 'Köy' }), /ERKEN_KAPANDI/);
+  const [first] = await dirs();
+  assert.deepEqual([(await S.readMark(S.dir(first))).bos, await has(first, 'mods'), await has(first, 'world'), await has(first, 'server.jar')], [true, false, false, true]);
+  await fs.writeFile(path.join(S.root, first, 'eski-ayar.txt'), 'x');
+  await assert.rejects(b.start({ kind: 'yeni', name: 'Köy' }), /ERKEN_KAPANDI/);
+  assert.deepEqual([await dirs(), await has(first, 'eski-ayar.txt')], [[first], false]);
+  // Eski sürümlerden kalan artıklar ve korunması gerekenler
+  const id = (n) => `${String(n).repeat(8)}-bbbb-4ccc-8ddd-eeeeeeeeeeee`, mark = { hist: [], no: 0, name: 'x', mc: '26.4.1', type: 'fabric', loader: '0.20.1', rev: null, fresh: true, dirty: false };
+  const make = async (n, m, ...names) => { for (const f of names) { await fs.mkdir(path.dirname(path.join(S.root, id(n), f)), { recursive: true }); await fs.writeFile(path.join(S.root, id(n), f), 'dosya'); } if (m) await S.mark(S.dir(id(n)), { ...mark, id: id(n), ...m }); };
+  await make(1, {}, 'mods/a.jar', 'world/level.dat'); // açılamamış, eski sürümün bıraktığı
+  await make(2, null, 'mods/a.jar'); // yarım kalan hazırlık
+  await make(3, { rev: id(9), fresh: true }, 'mods/a.jar', 'ops.json'); // oynanmış dünyanın klasörü
+  await make(4, {}, 'mods/a.jar', 'ops.json'); // yetkili listesi olan
+  await make(5, null, 'world/level.dat'); // tanınmayan ama dünyası var
+  await S.tidy(true);
+  assert.equal(await has(id(2), 'mods'), true, 'yalnız bakınca silmez');
+  await S.recover();
+  assert.deepEqual((await dirs()).filter((x) => x !== first && x !== id(1)).sort(), [id(3), id(4), id(5)]);
+  assert.equal((await dirs()).length, 4, 'boş klasörlerden yalnız biri kalır');
+  assert.deepEqual([await has(id(3), 'mods'), await has(id(3), 'ops.json'), await has(id(4), 'ops.json'), await has(id(5), 'world', 'level.dat')], [false, true, true, true]);
+  // Hiç açılamadan yarıda kalan sunucu, kişinin dünyaları arasına boş bir dünya koymaz.
+  await make(6, { dirty: true, acildi: false }, 'world/level.dat');
+  assert.equal(await S.recover(), 0);
+  assert.deepEqual(await fs.readdir(b.saves), ['Ev']);
+  await close();
+});
+
+test('sunucu: açıkken çöküp kapanmayan sunucu kapatılır ve dünya kaydedilir; sohbetteki aynı yazı kapatmaz', async () => {
+  const { a, b, close } = await room();
+  b.servers.hungWait = 1000;
+  await b.start({ kind: 'kayit', folder: 'Ev' });
+  b.server.command('oyna');
+  b.server.command('konus');
+  await sleep(1800);
+  assert.equal(b.servers.status, 'calisiyor');
+  b.server.command('asil');
+  await until(() => a.state.server.status === 'hata', 'kapatıldı', 15000);
+  assert.equal(await fs.readFile(path.join(b.saves, 'Ev', 'oynandi.txt'), 'utf8'), '1');
+  await close();
+});
+
+test('sunucu: Forge aynı sürüm için ikinci kez kurulmaz', async () => {
+  const { McServer } = await import('../src/core/mc-server.js'), root = await tmp('odunc'), a = path.join(root, V4), b = path.join(root, V4.replace('aaaaaaaa', 'bbbbbbbb')), win = ['libraries', 'net', 'minecraftforge', 'forge', '1.20.1-47.4.0', 'win_args.txt'];
+  await fs.mkdir(path.dirname(path.join(a, ...win)), { recursive: true });
+  await fs.mkdir(b);
+  await fs.writeFile(path.join(a, ...win), 'x');
+  await fs.writeFile(path.join(a, 'run.bat'), 'x');
+  await fs.writeFile(path.join(a, 'nearlan-yukleyici.txt'), 'forge-1.20.1-47.4.0');
+  const args = await McServer.prototype.installLoader.call({ root, note() {} }, b, { type: 'forge', mc: '1.20.1', loader: '47.4.0' }, 'java', () => {}, null);
+  assert.deepEqual(args, ['@libraries/net/minecraftforge/forge/1.20.1-47.4.0/win_args.txt']);
+  await fs.rm(a, { recursive: true });
+  assert.equal(await fs.readFile(path.join(b, ...win), 'utf8'), 'x', 'ilk dünya silinse de durur');
+});
+
 test('sunucu: yeni dünya, yalnız oyuncuda çalışan mod atlanır, çöken mod bulunup sunucuda kapatılır', async () => {
   const { a, b, close } = await room();
   b.session.agent.shareMods(b.N.share('iyi', 'ekran', 'harita', 'cokert'));
@@ -97,6 +220,27 @@ test('sunucu: açılamayıp kapanmayan sunucu beklenmez, kapatılıp nedeni söy
   b.server.skipMod('takilan.jar');
   await b.start({ kind: 'yeni', name: 'Köy' });
   await b.servers.stop();
+  await close();
+});
+
+test('sunucu: dünya üretimi çakışan modlar bulunur, düzelten mod tek tıkla yalnız sunucuya konur ve hatırlanır', async () => {
+  const { b, close } = await room();
+  b.session.agent.shareMods(b.N.share('iyi', 'cakisan'));
+  await until(() => b.state.mods, 'liste');
+  await assert.rejects(b.server.addFix(), /COKME_ESKI/);
+  await assert.rejects(b.start({ kind: 'yeni', name: 'Köy' }), /ERKEN_KAPANDI/);
+  const { problem } = b.server;
+  assert.deepEqual([problem.kind, problem.suspects.map((x) => x.file), problem.fix], ['biyom', ['cakisan.jar', 'iyi.jar'], { title: 'Feature Recycler', on: false }]);
+  await b.server.addFix();
+  assert.equal(b.server.view().problem.fix.on, true);
+  b.server.fixes = null; // Nearlan yeniden açılmış gibi
+  await b.start({ kind: 'yeni', name: 'Köy' });
+  assert.deepEqual((await fs.readdir(path.join(b.server.now.dir, 'mods'))).sort(), ['cakisan.jar', 'iyi.jar', 'recycler.jar']);
+  assert.deepEqual(cleanMcs(b.server.info()).ek, ['biyom'], 'sunucuyu devralan da koyar');
+  assert.deepEqual(cleanMcs({ ...b.server.info(), ek: ['baska', '../x'] }).ek, []);
+  assert.deepEqual(await fs.readdir(path.join(b.mc, 'mods')).catch(() => []), [], 'kişinin kendi modlarına dokunulmaz');
+  await b.servers.stop();
+  assert.equal(await b.server.fixMod('biyom', '1.20.1', 'forge'), null, 'bu sürüme uyanı yoksa önerilmez');
   await close();
 });
 

@@ -21,15 +21,21 @@ export function net() {
     put(url, body);
     return { id, type: 'release', url, sha1: h('sha1', body) };
   });
-  const jars = { takilan: makeZip([['fabric.mod.json', '{"id":"takilan","name":"Takılan"}'], ['com/takilan/Ana.class', 'x']]), cokert: makeZip([['fabric.mod.json', '{"id":"cokert","name":"Çökerten"}'], ['com/cokert/Ana.class', 'x']]), ekran: makeZip([['fabric.mod.json', '{"id":"ekran","environment":"client"}']]), iyi: makeZip([['fabric.mod.json', '{"id":"iyi","name":"İyi"}']]), harita: makeZip([['fabric.mod.json', '{"id":"harita"}']]) };
+  const jars = { isteyen: makeZip([['fabric.mod.json', '{"id":"isteyen","name":"İsteyen"}']]), cakisan: makeZip([['fabric.mod.json', '{"id":"cakisan","name":"Çakışan"}']]), takilan: makeZip([['fabric.mod.json', '{"id":"takilan","name":"Takılan"}'], ['com/takilan/Ana.class', 'x']]), cokert: makeZip([['fabric.mod.json', '{"id":"cokert","name":"Çökerten"}'], ['com/cokert/Ana.class', 'x']]), ekran: makeZip([['fabric.mod.json', '{"id":"ekran","environment":"client"}']]), iyi: makeZip([['fabric.mod.json', '{"id":"iyi","name":"İyi"}']]), harita: makeZip([['fabric.mod.json', '{"id":"harita"}']]) };
   const mods = Object.entries(jars).map(([p, body]) => ({ id: `v${p}`.padEnd(8, '0'), project_id: p.padEnd(8, '0'), name: p, version_number: '1', version_type: 'release', loaders: ['fabric'], game_versions: ['26.4.1'], dependencies: [], files: [{ primary: true, filename: `${p}.jar`, url: put(`https://cdn.modrinth.com/${p}`, body), size: body.length, hashes: { sha512: h('sha512', body) } }] }));
+  const recycler = makeZip([['fabric.mod.json', '{"id":"featurerecycler","name":"Feature Recycler"}']]);
+  const fix = { ...mods[0], id: 'recycle1', project_id: 'IAzu52kG', files: [{ primary: true, filename: 'recycler.jar', url: put('https://cdn.modrinth.com/recycler', recycler), size: recycler.length, hashes: { sha512: h('sha512', recycler) } }] };
   const lib = 'fabric yükleyici', libUrl = 'https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar';
   put(libUrl, lib);
   const fetcher = async (url) => {
     const u = new URL(url), p = u.pathname;
     if (p.endsWith('version_manifest_v2.json')) return { versions };
     if (p === '/v2/tag/game_version') return V.map((version) => ({ version, version_type: 'release', date: '2026-01-01' }));
-    if (p === '/v2/projects') return JSON.parse(u.searchParams.get('ids')).map((id) => ({ id, title: id.replace(/0+$/, '').toUpperCase(), server_side: id.startsWith('harita') ? 'unsupported' : 'required' }));
+    if (p === '/v2/projects') return JSON.parse(u.searchParams.get('ids')).map((id) => (jars[id] ? id.padEnd(8, '0') : id)).filter((id) => id.length === 8).map((id) => ({ id, title: id.replace(/0+$/, '').toUpperCase(), server_side: id.startsWith('harita') ? 'unsupported' : 'required' }));
+    if (p === '/v2/project/IAzu52kG/version') return u.searchParams.get('game_versions') === '["26.4.1"]' && u.searchParams.get('loaders') === '["fabric"]' ? [fix] : [];
+    if (/^\/v2\/project\/\w+\/version$/.test(p)) return mods.filter((x) => p.includes(`/${x.project_id}/`) && x.game_versions.some((v) => u.searchParams.get('game_versions').includes(`"${v}"`)));
+    if (/dependencies$/.test(p)) return { projects: [] };
+    if (p === '/v2/search') return { hits: [] };
     if (p === '/v2/versions') return mods.filter((x) => JSON.parse(u.searchParams.get('ids')).includes(x.id));
     if (p.endsWith('/server/json')) return { mainClass: 'net.fabricmc.loader.impl.launch.knot.KnotServer', libraries: [{ name: 'net.fabricmc:fabric-loader:0.20.1', url: 'https://maven.fabricmc.net/' }] };
     throw new Error(`beklenmeyen ${url}`);
@@ -41,7 +47,7 @@ export function net() {
     await fs.writeFile(dest, b);
     return dest;
   };
-  return { fetcher, download, text: async (u) => h('sha256', files.get(u.replace(/\.sha256$/, ''))), share: (...n) => ({ mc: '26.4.1', loader: '0.20.1', mods: n.map((x) => ({ project: x.padEnd(8, '0'), version: `v${x}`.padEnd(8, '0') })), other: [] }) };
+  return { files, fetcher, download, text: async (u) => h('sha256', files.get(u.replace(/\.sha256$/, ''))), share: (...n) => ({ mc: '26.4.1', loader: '0.20.1', mods: n.map((x) => ({ project: x.padEnd(8, '0'), version: `v${x}`.padEnd(8, '0') })), other: [] }) };
 }
 
 /** Aynı anda çalışan test süreçleri aynı boş portu seçmesin: her sürecin kendi aralığı var. */

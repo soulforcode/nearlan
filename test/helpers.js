@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { deflateRawSync, crc32, gzipSync } from 'node:zlib';
 import { Session, localPair } from '../src/core/session.js';
@@ -10,7 +11,10 @@ import { ServerManager } from '../src/core/server-manager.js';
 import { loadRecipes } from '../src/core/recipes.js';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
-export const tmp = (n) => fs.mkdtemp(path.join(os.tmpdir(), `nearlan-${n}-`));
+const made = [];
+export const tmp = async (n) => { const d = await fs.mkdtemp(path.join(os.tmpdir(), `nearlan-${n}-`)); made.push(d); return d; };
+// Testler diskte artık bırakmasın.
+process.on('exit', () => { for (const d of made) try { rmSync(d, { recursive: true, force: true, maxRetries: 2 }); } catch { /* kapanan bir süreç hâlâ tutuyor olabilir */ } });
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function until(fn, what, ms = 8000) {
   const end = Date.now() + ms;
