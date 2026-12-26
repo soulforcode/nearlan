@@ -4,6 +4,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import net from 'node:net';
+import { randomBytes } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { Client } from './mc-client.mjs';
 import { join as joinGame } from './mc-bot.mjs';
@@ -98,8 +99,10 @@ class App {
     if (this.store) delete env.NEARLAN_AG; // Store sürümünün kendi indirmesi de denensin
     if (hidden) env.NEARLAN_GIZLI = '1';
     env.NEARLAN_INDIRILEN = path.join(this.data, 'inen');
+    env.NEARLAN_INDIRILENLER = path.join(this.data, 'tarayici');
     env.NEARLAN_GONDER = path.join(this.data, 'gönderilen dosya.bin');
     await fs.mkdir(env.NEARLAN_INDIRILEN, { recursive: true });
+    await fs.mkdir(env.NEARLAN_INDIRILENLER, { recursive: true });
     await fs.writeFile(env.NEARLAN_GONDER, Buffer.alloc(5e6, this.name));
     if (mcServer) Object.assign(env, { ...(realMap ? {} : { NEARLAN_SAHTE_MC: '1' }), NEARLAN_YEDEK_MS: '6000' });
     if (play) env.NEARLAN_YEDEK_MS = '20000';
@@ -238,6 +241,31 @@ async function modScenario() {
 }
 
 /** v0.5: oda türü, sohbet, dosya, canlı bağlantı, dünya devri, arkadaşlık ve davet. Gerçek iroh bağlantısıyla. */
+const packed = (x) => !x.exe.endsWith('electron.exe');
+/** CurseForge'dan eklenmiş modlar sohbetten gider; karşı taraf Modlar sayfasını hiç açmamıştır. */
+async function sendModsScenario() {
+  const jars = async (x) => (await fs.readdir(path.join(x.mc, 'mods')).catch(() => [])).filter((f) => !f.endsWith('.nearlan')).sort();
+  check('CurseForge modu yokken düğme yok', !(await a.js("Boolean(document.querySelector('[data-k=cfgonder]'))")));
+  await a.click('modlar');
+  await a.until("window.nearlan.yap('durum').then(r=>Boolean(r.value.mods.mc))", 'sürüm seçildi', 30000);
+  const { mc } = (await a.state()).mods, mod = (id, name, v, pad) => makeZip([['fabric.mod.json', JSON.stringify({ schemaVersion: 1, id, name, version: '1.2', depends: { minecraft: v } })], ['dolgu.bin', randomBytes(pad)]]);
+  await a.js("window.nearlan.yap('elleBekle','')");
+  for (const [f, id, name, v, pad] of [['acorn-decor.jar', 'acorn', 'Acorn Decor', mc, 3e6], ['old-harbor.jar', 'harbor', 'Old Harbor', mc, 12e6], ['stone-age.jar', 'stone', 'Stone Age', '1.16.5', 1e5]]) await fs.writeFile(path.join(a.data, 'tarayici', f), mod(id, name, v, pad));
+  await a.until("window.nearlan.yap('durum').then(r=>r.value.hand.found.length===3)", 'inen modlar bulundu', 30000);
+  await a.js("window.nearlan.yap('durum').then(async r=>{for(const f of r.value.hand.found)await window.nearlan.yap('elleEkle',{key:f.key,force:true})})");
+  await a.click('modgeri');
+  await a.click('cfgonder');
+  await a.shot('cf-sor');
+  await a.click('onay-evet');
+  await b.click(await b.until("document.querySelector('[data-k^=cfal-]')?.dataset.k", 'kart sohbette').then(async (k) => { await b.shot('cf-kart'); return k; }));
+  await b.until("[...document.querySelectorAll('.cfkart li span')].map(x=>x.textContent).sort().join()==='Eklendi,Eklendi,Uymuyor'", 'modlar eklendi', 60000);
+  await b.shot('cf-bitti');
+  await a.shot('cf-gonderen');
+  const same = await Promise.all(['acorn-decor.jar', 'old-harbor.jar'].map(async (f) => (await fs.readFile(path.join(a.mc, 'mods', f))).equals(await fs.readFile(path.join(b.mc, 'mods', f)))));
+  check('CurseForge modları sohbetten gitti', same.every(Boolean) && (await jars(b)).join() === 'acorn-decor.jar,old-harbor.jar', (await jars(b)).join());
+  const m = (await b.state()).mods;
+  check('alanın sürümü ve yükleyicisi ayarlandı', m.mc === mc && m.type === 'fabric' && Boolean(m.loader), `${m.mc} ${m.type} ${m.loader}`);
+}
 async function togetherScenario() {
   const str = (s) => { const x = Buffer.from(s), l = Buffer.alloc(2); l.writeUInt16BE(x.length); return Buffer.concat([l, x]); };
   const tag = (type, name, ...body) => Buffer.concat([Buffer.from([type]), str(name), ...body]), end = Buffer.from([0]);
@@ -268,6 +296,8 @@ async function togetherScenario() {
   await b.until("document.querySelector('[data-k^=goster-]')", 'dosya indi');
   const got = await fs.readdir(path.join(b.data, 'inen'));
   check('dosya eksiksiz indi', got.length === 1 && (await fs.readFile(path.join(b.data, 'inen', got[0]))).equals(Buffer.alloc(5e6, a.name)), got.join());
+
+  if (!packed(a)) await sendModsScenario();
 
   await b.click('hazir'); // canlı ölçüm iki taraf da sanal ağa girince başlar
   await a.until("document.querySelector('.canli')&&document.querySelector('[data-k=canli]')", 'canlı bağlantı');
