@@ -69,12 +69,18 @@ function say(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('acik'), 6000);
 }
+let told = 0;
+/** Ekrandaki beklenmeyen hata günlüğe yazılır; "Sorun bildir" ile görülebilsin. */
+function report(text) { if (told++ < 5) window.nearlan.yap('ekranHatasi', String(text).slice(0, 900)).catch(() => {}); }
+addEventListener('error', (e) => report(`${e.message} ${e.error?.stack ?? ''}`));
+addEventListener('unhandledrejection', (e) => report(e.reason?.stack ?? e.reason));
 /** Aynı düğmeye art arda basılsa da işi bir kez yapar. */
 async function act(name, arg, key = name) {
   if (ui.busy.has(key)) return undefined;
   ui.busy.add(key);
   render();
-  const r = await window.nearlan.yap(name, arg);
+  let r;
+  try { r = await window.nearlan.yap(name, arg); } catch (e) { r = { error: t`Bir şeyler ters gitti. Yeniden dene.` }; report(`${name}: ${e?.message}`); } // düğme "meşgul" kalmasın
   ui.busy.delete(key);
   if ('error' in r) { say(tr(r.error)); render(); return undefined; }
   render();
@@ -132,10 +138,10 @@ const openPage = (p) => { ui.pageFrom = ui.page; ui.page = p; render(); scrollTo
 const shared = { h, btn, act, say, nf, initial, select, brand, bold, langPicker, getV: () => V, render: () => render(), goBack, openPage, openPane, closePane, confirmRow, ask, confirmed: (k) => ui.confirm === k };
 const faces = shared.faces = createFaces(shared);
 const worldMap = createMap({ ...shared, morph }), panel = createServerPanel(shared);
-const crash = createCrash({ ...shared, searchMod: (q) => { openPage('modlar'); mods.search(q); } });
-const mcServer = createMcServer({ ...shared, reason: crash.reason });
+const crash = createCrash({ ...shared, searchMod: (q) => { openPage('modlar'); mods.search(q); }, byHand: (q) => { if (ui.page !== 'modlar') openPage('modlar'); act('elleBekle', q); } });
+const mcServer = createMcServer({ ...shared, crash, bold });
 const play = createPlay(shared);
-const mods = createMods({ ...shared, offList: crash.offList, playButton: play.button });
+const mods = createMods({ ...shared, offList: crash.offList, missing: crash.missing, playButton: play.button });
 const joinLink = () => {
   if (!(form.name ?? V.settings.name).trim()) { say(t`Önce adını yaz.`); ui.page = null; render(); document.querySelector('[data-k=ad]')?.focus(); return; }
   act('linkKatil', { name: form.name ?? V.settings.name, mode: form.mode ?? V.settings.mode }, 'giris');
@@ -172,7 +178,7 @@ const setupInfo = () => [V.engine.progress !== null && h('div.bolum', {}, h('p.k
 const firstRun = createFirstRun({ ...shared, form, map, isMc, setupInfo, enter, joinLink });
 function welcome() {
   const busy = V.joining || ui.busy.has('giris');
-  return [h('header.ust', {}, brand(), h('div.itici'), guideButton(), settingsButton(), langPicker()), h('div.giris', {}, V.update && h('div.tamsatir', {}, updateBar()), V.crash?.last && h('div.tamsatir', {}, crash.card()),
+  return [h('header.ust', {}, brand(), h('div.itici'), guideButton(), settingsButton(), langPicker()), h('div.giris', {}, V.update && h('div.tamsatir', {}, updateBar()), (V.crash?.last || V.modCheck?.length > 0) && h('div.tamsatir', {}, crash.card(), crash.missing()),
     h('section.tanit', {},
       map(DEMO, { ranking: DEMO_MS, hostId: '0' }),
       h('h1', {}, t`Uzaktayken de aynı ağda`),
@@ -472,6 +478,7 @@ function roomScreen(S) {
       updateBar(),
       !settled && kind,
       crash.card(),
+      isMc() && crash.missing(),
       isMc() && mods.notice(S, openMods),
       worldFirst && together.worldCard(S, R),
       // Kişi seçilince en çok gereken şey sıradaki iş ya da adres; en üste alınır.

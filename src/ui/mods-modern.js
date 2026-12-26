@@ -13,7 +13,7 @@ const GROUP_PICS = { dunya: 'dunya', canli: 'kilic', oynanis: 'yildiz', insa: 'k
 const fresh = (view) => ({ view, topic: null, q: '', sort: null, who: '', hide: false, hits: null, next: 0, total: 0, open: false, more: false, other: null, searching: false, seq: 0, shown: null });
 const md = { mod: fresh('kesfet'), paket: fresh('hepsi'), shader: fresh('hepsi'), doku: fresh('hepsi'), groups: new Set(), parts: new Set(), key: null, found: null, foundError: null, topics: {}, asked: new Set(), tries: 0, loaders: {} };
 
-export function createModern({ h, btn, act, say, nf, select, getV, render, openPane, closePane, st, LOADERS, nameOf, compact, catNames, picture, titleButton, visit, addButton, modPage, have, changeVersion, removePack, askBox, busyBar, alerts, roomCard, looksRoom, steps, playable, hand, packBox, looksWarn, looksList, looksSteps, pageOf }) {
+export function createModern({ h, btn, act, say, nf, select, getV, render, openPane, closePane, st, LOADERS, nameOf, compact, catNames, picture, enlarge, titleButton, visit, addButton, modPage, have, changeVersion, removePack, askBox, busyBar, alerts, roomCard, looksRoom, steps, playable, hand, packBox, looksWarn, looksList, looksSteps, pageOf }) {
   let timer = null;
   const isMod = () => st.tab === 'mod', S = () => md[st.tab];
   const topicNames = () => ({
@@ -178,11 +178,12 @@ export function createModern({ h, btn, act, say, nf, select, getV, render, openP
     return client === 'required' || server === 'unsupported' ? t`Yalnızca sende olması yeter` : t`İsteğe bağlı`;
   }
   const opens = (m) => (e) => { if (!e.target.closest('button') && !getSelection().toString()) visit(m, { kind: st.tab }); };
+  const toPage = (m) => ({ visit: () => visit(m, { kind: st.tab }) });
   const action = (m) => (st.tab !== 'paket' && have(st.tab).has(m.project) ? h('span.kucuk.iyi', {}, t`Kurulu`) : addButton(m, st.tab));
   /** Resmi olmayan modun yerinde kendi simgesi durur; kartların boyu değişmez. */
-  const card = (m, tag = null) => h('li.vitrin', { 'data-k': 'kart-' + m.project, onclick: opens(m) }, h('div.gorsel', { class: m.pic ? '' : 'bos', 'aria-hidden': 'true' }, m.pic ? h('img', { src: m.pic, alt: '', loading: 'lazy' }) : picture(m)),
-    h('div.vitrinalt', {}, h('div.vitrinbas', {}, picture(m), h('div', {}, titleButton(m, { kind: st.tab }), h('span.kucuk.soluk', {}, [tag, t`${compact(m.downloads)} indirme`].filter(Boolean).join(' · ')))), h('p.kucuk.soluk', {}, m.text), h('div.vitrinson', {}, action(m), isMod() && h('span.kucuk.soluk', {}, who(m.sides)))));
-  const small = (m) => h('li.ufak', { 'data-k': 'ufak-' + m.project, onclick: opens(m) }, picture(m), h('div', {}, titleButton(m, { kind: st.tab }), h('span.kucuk.soluk', {}, t`${compact(m.downloads)} indirme`)), action(m));
+  const card = (m, tag = null) => h('li.vitrin', { 'data-k': 'kart-' + m.project, onclick: opens(m) }, h('div.gorsel', { class: m.pic ? '' : 'bos', 'aria-hidden': 'true' }, m.pic ? h('img.buyur', { src: m.pic, alt: '', loading: 'lazy', ...enlarge(m, { what: 'pic', ...toPage(m) }) }) : picture(m, toPage(m))),
+    h('div.vitrinalt', {}, h('div.vitrinbas', {}, picture(m, toPage(m)), h('div', {}, titleButton(m, { kind: st.tab }), h('span.kucuk.soluk', {}, [tag, t`${compact(m.downloads)} indirme`].filter(Boolean).join(' · ')))), h('p.kucuk.soluk', {}, m.text), h('div.vitrinson', {}, action(m), isMod() && h('span.kucuk.soluk', {}, who(m.sides)))));
+  const small = (m) => h('li.ufak', { 'data-k': 'ufak-' + m.project, onclick: opens(m) }, picture(m, toPage(m)), h('div', {}, titleButton(m, { kind: st.tab }), h('span.kucuk.soluk', {}, t`${compact(m.downloads)} indirme`)), action(m));
   const ghosts = (n, cls) => Array.from({ length: n }, (_, i) => h('li.iskelet', { class: cls, 'data-k': 'iskelet-' + i, 'aria-hidden': 'true' }));
   const shelf = (title, list, draw, n, all, cls = '') => h('section.raf', { class: cls, 'data-k': 'raf-' + cls }, h('header', {}, h('h2', {}, title), btn([t`Hepsini gör`, icon('ok', 16)], all, { cls: 'yazi', 'data-k': 'hepsinigor-' + cls })), h('ul', { 'aria-busy': !list }, list ? list.map(draw) : ghosts(n, cls === 'onde' ? 'vitrin' : 'ufak')));
 

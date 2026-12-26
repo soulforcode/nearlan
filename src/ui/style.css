@@ -188,6 +188,10 @@ progress::-webkit-progress-value { background: var(--vurgu); border-radius: 3px;
 .uyari .soluk { color: inherit; }
 .uyari.hata { background: var(--hata); color: var(--hata-yazi); }
 .cokme h3 { margin: 0; }
+.cokme { grid-template-columns: minmax(0, 1fr); }
+.cokme .modliste li { flex-wrap: wrap; }
+.cokme .modliste .doldur { flex: 1 1 190px; }
+.cokme button { white-space: normal; max-width: 100%; }
 .cokme .modliste li { border-color: color-mix(in srgb, var(--uyari-yazi) 25%, transparent); }
 .onay { display: grid; gap: 12px; }
 
@@ -263,6 +267,8 @@ details summary:hover { color: var(--yazi); }
 .kisiler .durum:last-child, .kisiler .onay { grid-column: 2 / -1; }
 .kisiler .onay { font-size: 14px; padding: 8px 0; }
 .kisiler li > button:not(.yuzdugme) { justify-self: end; margin-right: -12px; padding-block: 4px; }
+/* Dar pencerede ad ile düğme alt alta durur; uzun dillerde ad harf harf bölünmesin. */
+@media (max-width: 940px) { .kisiler li { grid-template-columns: 34px minmax(0, 1fr); } .kisiler li > :not(:first-child) { grid-column: 2; } .kisiler li > button:not(.yuzdugme) { justify-self: start; margin: 0 0 0 -12px; } }
 .akis { overflow-y: auto; padding: 16px 40px 72px 20px; }
 .akis > .ic { max-width: 800px; display: grid; gap: 40px; }
 .adimlar { list-style: none; padding: 4px 0 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; font-size: 14px; line-height: 1.4; color: var(--yazi-2); }
@@ -453,7 +459,7 @@ div.alan { display: grid; gap: 8px; }
 
 /* Sekmeler, ayarlar, istatistik, dünya yedekleri */
 .ust > [data-k=modgeri] { flex: none !important; }
-@media (max-width: 1240px) { :is(:lang(de), :lang(fr), :lang(es), :lang(pt)) .sekmeler .ikon { display: none; } } /* yazıları uzun */
+@media (max-width: 1240px) { .sekmeler .ikon { display: none; } } /* yedi sekmenin adı kesilmeden sığsın */
 .sekmeler { display: flex; gap: 2px; min-width: 0; -webkit-app-region: no-drag; }
 .sekmeler button { box-shadow: none; color: var(--yazi-2); padding: 7px 11px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sekmeler button.secili { background: var(--yuzey-2); color: var(--yazi); }
@@ -567,6 +573,31 @@ dialog ::-webkit-scrollbar-thumb, dialog::-webkit-scrollbar-thumb { border-color
 .secenekler button { display: grid; gap: 2px; text-align: left; white-space: normal; padding: 13px 18px; outline: 2px solid transparent; outline-offset: -2px; }
 .secenekler button.secili { outline-color: var(--vurgu); }
 
+/* Mod resimleri büyürken */
+.buyur { cursor: zoom-in; }
+.resimdugme { padding: 0; border-radius: 14px; box-shadow: none; cursor: zoom-in; }
+.gizli { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#buyuk { width: min(1240px, calc(100vw - 48px)); overflow: hidden; }
+#buyuk[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+#buyuk header { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 22px; }
+#buyuk h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; }
+#buyuk header > :nth-child(3) { margin-left: auto; }
+#buyuk .kapa { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
+#buyuk .kapa > .ikon, #buyuk .gez > .ikon { margin: 0; }
+.perde { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; height: min(700px, calc(100vh - 250px)); min-height: 260px; background: var(--zemin); }
+/* Küçük resim de büyüğünün yerini doldurur, büyüğü gelince görüntü yerinden oynamaz. */
+.perde > img { width: 100%; height: 100%; object-fit: contain; transition: opacity .15s; }
+#buyuk.simge .perde > img { width: min(420px, 90%); height: min(420px, 90%); border-radius: 18px; }
+#buyuk.iniyor .perde > img { opacity: .75; }
+.gez { position: absolute; top: 50%; z-index: 1; display: grid; place-items: center; width: 46px; height: 46px; margin-top: -23px; padding: 0; border-radius: 50%; background: var(--yuzey); box-shadow: 0 0 0 1px var(--cizgi); }
+.gez[hidden] { display: none; }
+.gez:hover:not(:disabled) { background: var(--yuzey-2); }
+.gez.geri { left: 14px; }
+.gez.geri > .ikon { transform: scaleX(-1); }
+.gez.ileri { right: 14px; }
+#buyuk > p { min-height: 44px; padding: 12px 22px; text-align: center; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .perde > img { transition: none; } }
+
 /* Minecraft yüzleri */
 .kafa { flex: none; width: 34px; height: 34px; border-radius: 6px; overflow: hidden; }
 .kafa.harf { display: grid; place-items: center; background: var(--yuzey-2); color: var(--yazi-2); font-size: 14px; font-weight: 600; }
@@ -594,12 +625,14 @@ dialog ::-webkit-scrollbar-thumb, dialog::-webkit-scrollbar-thumb { border-color
 .sayfa { gap: 20px; }
 .sayfa [data-k=sayfageri] { margin-left: -12px; }
 .adim > header.modbas { display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; gap: 18px; }
-.modbas > img, .modbas > .simgesiz { width: 68px; height: 68px; border-radius: 14px; background: var(--yuzey-2); object-fit: cover; }
+.modbas > .resimdugme > img { display: block; }
+.modbas > img, .modbas > .resimdugme > img, .modbas > .simgesiz { width: 68px; height: 68px; border-radius: 14px; background: var(--yuzey-2); object-fit: cover; }
 .modbas > div { display: grid; gap: 4px; }
 .modbas h2 { overflow-wrap: anywhere; }
 .galeri { display: grid; grid-template-columns: minmax(0, 1fr) 134px; gap: 12px; }
 .galeri.tekresim { grid-template-columns: minmax(0, 1fr); }
-.galeri .on { width: 100%; height: 300px; object-fit: contain; border-radius: 14px; background: var(--yuzey); }
+.galeri .on { width: 100%; height: 300px; border-radius: 14px; background: var(--yuzey); opacity: 1; cursor: zoom-in; overflow: hidden; }
+.galeri .on > img { width: 100%; height: 100%; object-fit: contain; border-radius: 0; background: none; }
 .galeri > div { display: grid; gap: 10px; align-content: start; height: 308px; overflow-y: auto; padding: 4px; margin: -4px; }
 .galeri button { display: block; padding: 0; border-radius: 10px; box-shadow: none; opacity: .65; }
 .galeri button:is(:hover, .secili) { opacity: 1; }
@@ -622,7 +655,7 @@ dialog ::-webkit-scrollbar-thumb, dialog::-webkit-scrollbar-thumb { border-color
 .birlikte li img, .birlikte .simgesiz { flex: none; width: 28px; height: 28px; border-radius: 7px; }
 .bilgi > button { justify-self: start; margin-left: -12px; }
 @media (max-width: 1060px) { .ikili { grid-template-columns: minmax(0, 1fr); gap: 24px; } .galeri .on { height: 230px; } .galeri > div { height: 238px; } }
-@media (max-width: 940px) { .modbas > img, .modbas > .simgesiz { width: 52px; height: 52px; } .adim > header.modbas { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; } .galeri { grid-template-columns: minmax(0, 1fr) 96px; } .galeri button img { height: 54px; } }
+@media (max-width: 940px) { .modbas > img, .modbas > .resimdugme > img, .modbas > .simgesiz { width: 52px; height: 52px; } .adim > header.modbas { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; } .galeri { grid-template-columns: minmax(0, 1fr) 96px; } .galeri button img { height: 54px; } }
 
 /* Dünya haritası */
 .dhsayfa { height: calc(100% - var(--cizgi-ust)); display: grid; grid-template-columns: 330px minmax(0, 1fr); }

@@ -6,7 +6,8 @@ const st = { room: null, way: 'tek', pick: null, name: '', mode: 'survival', dif
 
 const ago = (at) => Math.max(0, Math.round((Date.now() - at) / 60000));
 
-export function createMcServer({ h, btn, act, say, nf, select, getV, render, reason }) {
+export function createMcServer({ h, btn, act, say, nf, select, getV, render, crash, bold }) {
+  const { reason } = crash;
   const params = () => (st.pick === 'yeni' ? { kind: 'yeni' } : st.pick === 'oda' ? { kind: 'oda' } : { kind: 'kayit', folder: st.pick.slice(2) });
   /** Seçilen dünya için sürüm, mod ve hesap bilgisi ana süreçten gelir. */
   async function plan(key) {
@@ -62,7 +63,10 @@ export function createMcServer({ h, btn, act, say, nf, select, getV, render, rea
     const c = getV().mc.problem;
     if (!c) return null;
     return h('div.uyari.cokme', { role: 'alert', 'data-k': 'mccokme' }, h('p', {}, reason(c, true)),
-      c.suspects.length > 0 && h('ul.modliste', {}, c.suspects.map((x) => h('li', { 'data-k': 'mcs-' + x.file }, h('span.doldur', {}, x.title), x.off ? h('b.kucuk', {}, t`Sunucuda kapatıldı`) : btn(t`Sunucuda kapat`, async () => { if (await act('mcModKapat', x.file)) say(t`${x.title} sunucuda yüklenmeyecek. Yeniden başlat.`); }, { cls: 'ana', busy: 'mcModKapat', 'data-k': 'mcmodkapat' })))));
+      c.lost && crash.lost(c.lost, { key: 'mceksik', cmd: 'mcEksik', again: 'mcEksikYine', done: t`Eksikler sunucuya eklendi. Sunucuyu yeniden başlat.`, busy: 'mcEksik' }),
+      c.fix && [h('p', {}, bold(t`**${c.fix.title}** modu bunu düzeltebilir, o zaman hiçbirini kapatman gerekmez. Yalnızca sunucuya konur, arkadaşların kurmaz.`)),
+        h('div.satir.sar', {}, c.fix.on ? h('b.kucuk', {}, t`Sunucuya eklendi`) : btn(t`${c.fix.title} modunu sunucuya ekle`, async () => { if (await act('mcDuzelt')) say(t`${c.fix.title} sunucuya eklendi. Yeniden başlat.`); }, { cls: 'ana', busy: 'mcDuzelt', 'data-k': 'mcduzelt' }))],
+      c.suspects.length > 0 && !crash.allIn(c.lost) && h('ul.modliste', {}, c.suspects.map((x) => h('li', { 'data-k': 'mcs-' + x.file }, h('span.doldur', {}, x.title), x.off ? h('b.kucuk', {}, t`Sunucuda kapatıldı`) : btn(t`Sunucuda kapat`, async () => { if (await act('mcModKapat', x.file)) say(t`${x.title} sunucuda yüklenmeyecek. Yeniden başlat.`); }, { cls: c.fix || crash.canAdd(c) ? '' : 'ana', busy: 'mcModKapat', 'data-k': 'mcmodkapat' })))));
   }
   /** Seçilen kişinin ekranı: Nearlan açsın ya da oyunun içinden aç. */
   function opener(S, R, manual) {

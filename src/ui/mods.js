@@ -4,6 +4,7 @@ import { CATEGORIES } from '../core/mod-categories.js';
 import { createModern } from './mods-modern.js';
 import { createHandMods } from './hand-mods.js';
 import { icon } from './icons.js';
+import { createViewer } from './viewer.js';
 
 const LOADERS = [['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['forge', 'Forge']];
 const nameOf = (t) => LOADERS.find(([k]) => k === t)?.[1] ?? 'Fabric';
@@ -13,7 +14,7 @@ const fresh = () => ({ q: '', cat: null, hits: null, total: 0, searching: false,
 const st = { tab: 'mod', s: { mod: fresh(), paket: fresh(), shader: fresh(), doku: fresh(), paketim: fresh() }, mine: { id: null, making: false, name: '', fill: true, versions: null }, preview: null, look: null, pack: null, ask: null, all: null, pages: {} }; // pages: sekme -> açık olan mod sayfası
 
 /** Ortak yardımcıları app.js verir; böylece ekran parçaları tek yerde kalır. */
-export function createMods({ h, btn, act, say, nf, select, brand, bold, langPicker, getV, render, goBack, confirmRow, ask, confirmed, offList, openPane, closePane, playButton }) {
+export function createMods({ h, btn, act, say, nf, select, brand, bold, langPicker, getV, render, goBack, confirmRow, ask, confirmed, offList, missing, openPane, closePane, playButton }) {
   let timer = null;
   const hand = createHandMods({ h, btn, act, say, bold, getV, icon, nameOf, findMod: (q) => search(q) });
   const modern = () => getV().settings.modView !== 'legacy';
@@ -126,7 +127,10 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
   }
   const removePack = () => (confirmed('paketsil') ? confirmRow(t`Paketin modları kaldırılacak. Senin değiştirmediğin ayar dosyaları da eski hâline dönecek.`, async () => { if (await act('paketKaldir', undefined, 'mod')) say(t`Mod paketi kaldırıldı.`); })
     : btn(t`Paketi kaldır`, () => ask('paketsil'), { disabled: Boolean(getV().mods.busy), 'data-k': 'paketkaldir' }));
-  const picture = (m) => (m.icon ? h('img', { src: m.icon, alt: '', width: 44, height: 44, loading: 'lazy' }) : h('span.simgesiz', { 'aria-hidden': 'true' }, [...m.title][0] ?? ''));
+  const viewer = createViewer({ h, btn, dialog: document.getElementById('buyuk') });
+  /** Tıklanınca resmi büyütür; altındaki kartın sayfası açılmaz. Klavyeyle aynı resimlere modun sayfasından ulaşılır. */
+  const enlarge = (m, o) => ({ title: t`Resmi büyüt`, onclick: (e) => { e.stopPropagation(); viewer.open(m, o); } });
+  const picture = (m, o) => (m.icon ? h('img.buyur', { src: m.icon, alt: '', width: 44, height: 44, loading: 'lazy', ...enlarge(m, o) }) : h('span.simgesiz', { 'aria-hidden': 'true' }, [...m.title][0] ?? ''));
   /** Modun Nearlan içindeki sayfasını açar. own: kendi paketimiz, back: dönülecek sekme. */
   function visit({ project, title, icon: image = null, text = '', downloads = null, cats = [] }, { kind = 'mod', own = null, back = null } = {}) {
     const tab = own ? 'paketim' : kind, p = { project, title, icon: image, text, downloads, cats, kind, own: own?.id ?? null, back, at: scroller()?.scrollTop ?? 0 };
@@ -153,7 +157,7 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
   const titleButton = (m, o) => h('button.baslik', { type: 'button', onclick: () => visit(m, o), title: t`Sayfasını aç`, 'data-k': 'sayfa-' + m.project }, m.title);
   const siteButton = (m, site) => h('button.baslik', { type: 'button', onclick: () => act('modSite', { id: m.project, site }), title: t`Modrinth sayfasını aç` }, m.title);
   /** Resimli mod listesi. remove yoksa düğme gösterilmez, where: sayfasının nerede açılacağı. */
-  const cards = (list, where, remove, off) => h('ul.modkartlar', {}, list.map((m) => h('li', { 'data-k': 'kurulu-' + m.project }, picture(m), h('div', {}, titleButton(m, where), h('p.kucuk.soluk', { title: m.number }, m.number)),
+  const cards = (list, where, remove, off) => h('ul.modkartlar', {}, list.map((m) => h('li', { 'data-k': 'kurulu-' + m.project }, picture(m, { visit: () => visit(m, where) }), h('div', {}, titleButton(m, where), h('p.kucuk.soluk', { title: m.number }, m.number)),
     remove && btn(t`Kaldır`, () => remove(m), { cls: 'yazi kucuk', disabled: off, 'data-k': 'sil-' + m.project, title: t`${m.title} modunu kaldır` }))));
   const helpers = (list, where) => list.length > 0 && h('details', { open: st.extraOpen, ontoggle: (e) => { st.extraOpen = e.target.open; } }, h('summary', {}, t`Birlikte kurulan yardımcılar (${list.length})`), cards(list, where));
   /** Yeni sürümde olmayan modlar için onay. pack: kendi paketimiz ya da null. */
@@ -348,7 +352,7 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
       catRow(kind, s, names),
       !s.hits ? h('p.soluk', { role: 'status' }, mod ? t`Modlar yükleniyor…` : t`Aranıyor…`) : !s.hits.length ? h('p.soluk', {}, !s.searching && s.cat && mod ? t`Bu kategoride ${nameOf(at.type)} ${at.mc} için uygun mod bulunamadı. Başka bir kategori ya da Minecraft sürümü dene.` : s.searching ? t`Aranıyor…` : mod ? t`Bu aramaya uyan ${nameOf(at.type)} ${at.mc} modu bulunamadı. Başka bir yükleyici ya da Minecraft sürümü dene.` : t`Bu aramaya uyan paket bulunamadı.`)
         : h('ul.modsonuc', { class: s.searching ? 'bekliyor' : '' }, s.hits.map((m) => h('li', { 'data-k': 'sonuc-' + m.project, onclick: (e) => { if (!e.target.closest('button') && !getSelection().toString()) visit(m, where); } },
-          picture(m), h('div', {}, titleButton(m, where), h('p.ozet', {}, m.text), h('p.kucuk.soluk', {}, [...m.cats.map((k) => names[k]), t`${compact(m.downloads)} indirme`].join(' · '))),
+          picture(m, { visit: () => visit(m, where) }), h('div', {}, titleButton(m, where), h('p.ozet', {}, m.text), h('p.kucuk.soluk', {}, [...m.cats.map((k) => names[k]), t`${compact(m.downloads)} indirme`].join(' · '))),
           right(m)))),
       h('div.satir.sar', {}, s.hits && s.hits.length < s.total && s.hits.length > 0 && btn(t`Daha fazla göster`, () => find({ more: true }), { disabled: s.searching, 'data-k': 'moddaha' }),
         mod && !own && hand.button(s.q)),
@@ -373,10 +377,10 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
     const d = p.data, about = d ?? p, pics = d?.gallery ?? [], big = pics[p.pic], info = (k, v) => v && [h('dt', {}, k), h('dd', {}, v)];
     const back = { modlarim: t`← Modlarım` }[p.back] ?? (p.kind === 'mod' ? t`← Mod listesi` : t`← Listeye dön`);
     return h('section.adim.arama.sayfa', { 'data-k': 'modsayfa-' + p.project, 'aria-busy': String(!d && !p.error) }, h('div.satir', {}, btn(back, closeVisit, { cls: 'yazi', 'data-k': 'sayfageri' })),
-      h('header.modbas', {}, picture(about), h('div', {}, h('h2', {}, about.title), h('p.kucuk.soluk', {}, [d?.author, about.downloads !== null && t`${compact(about.downloads)} indirme`, ...about.cats.map((k) => names[k])].filter(Boolean).join(' · '))), action),
+      h('header.modbas', {}, about.icon ? h('button.resimdugme', { type: 'button', 'aria-label': t`Resmi büyüt`, title: t`Resmi büyüt`, onclick: () => viewer.open({ ...about, project: p.project }), 'data-k': 'simgebuyut' }, h('img', { src: about.icon, alt: '' })) : picture(about), h('div', {}, h('h2', {}, about.title), h('p.kucuk.soluk', {}, [d?.author, about.downloads !== null && t`${compact(about.downloads)} indirme`, ...about.cats.map((k) => names[k])].filter(Boolean).join(' · '))), action),
       p.error && h('div.uyari.hata', { role: 'alert' }, h('p', {}, p.error), h('div.satir', {}, btn(t`Yeniden dene`, () => load(p)))),
       d && !d.version && h('p.uyari', {}, p.kind === 'mod' ? t`Bu modun ${nameOf(at.type)} ${at.mc} sürümü yok.` : t`Bu paketin uygun bir sürümü bulunamadı.`),
-      big && h('div.galeri', { class: pics.length > 1 ? '' : 'tekresim' }, h('img.on', { src: big.big, alt: big.title }), pics.length > 1 && h('div', { role: 'group', 'aria-label': t`Resimler` }, pics.map((g, i) => h('button', { type: 'button', class: i === p.pic ? 'secili' : '', 'aria-pressed': String(i === p.pic), 'aria-label': g.title || t`Resim ${i + 1}`, onclick: () => { p.pic = i; render(); }, 'data-k': 'resim-' + i }, h('img', { src: g.small, alt: '' }))))),
+      big && h('div.galeri', { class: pics.length > 1 ? '' : 'tekresim' }, h('button.on', { type: 'button', 'aria-label': t`Resmi büyüt`, title: t`Resmi büyüt`, onclick: () => viewer.open(about, { list: pics, at: p.pic }), 'data-k': 'galeribuyut' }, h('img', { src: big.big, alt: big.title })), pics.length > 1 && h('div', { role: 'group', 'aria-label': t`Resimler` }, pics.map((g, i) => h('button', { type: 'button', class: i === p.pic ? 'secili' : '', 'aria-pressed': String(i === p.pic), 'aria-label': g.title || t`Resim ${i + 1}`, onclick: () => { p.pic = i; render(); }, 'data-k': 'resim-' + i }, h('img', { src: g.small, alt: '' }))))),
       h('div.ikili', {}, h('div.aciklama', {}, h('h3', {}, t`Ne işe yarar?`), h('p', {}, about.text), d ? [prose(d.body.parts), d.body.cut && h('p.kucuk.soluk', {}, t`Yazının devamı Modrinth sayfasında.`)] : !p.error && h('p.kucuk.soluk', { role: 'status' }, t`Sayfa yükleniyor…`)),
         h('aside.bilgi', {}, d && h('dl', {}, info(t`Sürüm`, d.version?.number), info(t`Güncelleme`, d.version?.date && new Date(d.version.date).toLocaleDateString(locale(), { dateStyle: 'medium' })), info(t`Boyut`, d.version?.size && size(d.version.size)), info(t`Kimde olmalı?`, d.sides && whoNeeds(d.sides))),
           d?.needs.length > 0 && h('div.birlikte', {}, h('h3', {}, t`Birlikte kurulur`), h('ul', {}, d.needs.map((m) => h('li', { 'data-k': 'birlikte-' + m.project }, picture(m), titleButton(m, where))))),
@@ -410,8 +414,8 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
   const alerts = (S, M) => [!S && getV().notice && h('div.uyari', { role: 'alert' }, tr(getV().notice)),
     !M.found && h('div.uyari.hata', { role: 'alert' }, h('p', {}, t`Minecraft bulunamadı. Oyunu bir kez açıp kapat ya da Minecraft klasörünü göster.`), h('div.satir', {}, btn(t`Klasörü seç`, () => act('modKlasorSec', undefined, 'mod'), { cls: 'ana' }), btn(t`Yeniden bak`, () => open()))),
     !M.versions && M.found && h('div.satir', {}, btn(t`Sürüm listesini yeniden al`, () => open(), { busy: 'modAc' })),
-    st.tab === 'mod' && hand.box(M)];
-  const M2 = createModern({ h, btn, act, say, nf, select, getV, render, openPane, closePane, st, LOADERS, nameOf, compact, catNames, picture, titleButton, visit, addButton, modPage, have, changeVersion, removePack, askBox, busyBar, alerts, roomCard, looksRoom, steps, playable, hand, packBox, looksWarn, looksList, looksSteps, pageOf: (tab) => st.pages[tab] });
+    st.tab === 'mod' && hand.box(M), ['mod', 'modlarim'].includes(st.tab) && missing()];
+  const M2 = createModern({ h, btn, act, say, nf, select, getV, render, openPane, closePane, st, LOADERS, nameOf, compact, catNames, picture, enlarge, titleButton, visit, addButton, modPage, have, changeVersion, removePack, askBox, busyBar, alerts, roomCard, looksRoom, steps, playable, hand, packBox, looksWarn, looksList, looksSteps, pageOf: (tab) => st.pages[tab] });
   // ---- görünüm seçimi ----
   const views = () => [['modern', t`Modern`, t`Raflar, resimler ve filtreler`], ['legacy', t`Legacy`, t`Sayfanın eski hâli`]];
   async function pickView(k) { document.getElementById('gorunumsec')?.hidePopover?.(); if (getV().settings.modView !== k && await act('ayar', { ad: 'modView', deger: k }, 'ayar-modView')) { st.pages = {}; if (document.querySelector('.ust > [data-k=modgeri]')) fill(); } }
