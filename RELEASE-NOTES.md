@@ -3,34 +3,45 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 > [!WARNING]
 > **This version is new and not stable.** It passed automated tests, but nobody has played with friends on it yet.
 >
-> Not tried yet: starting a real server with more than 100 mods from start to finish, and fixing a real world generation clash with Feature Recycler. Keep your own backup of worlds you care about.
+> The new server tools were tested with a stand-in server and small test worlds. Not tried yet: a real modded server, preparing the map ahead, making a big world smaller, going back after a bad mod update, reading recipes from a large modpack, and posting to a real Discord channel. Keep your own backup of worlds you care about.
 
 To update from v0.5 or later, click **Update** on the home screen. If something breaks, choose **Settings → Report a problem** or [open an issue](https://github.com/soulforcode/nearlan/issues).
 
-## New
+## New: a bigger server panel
 
-- **Missing mods, found for you:** if your mods need another mod that isn't there, Nearlan tells you before you start the game. It also reads the crash report if the game or the server fails to start. One click downloads and installs what is missing.
-- If the missing mod isn't on Modrinth for your version, Nearlan says so by name and offers to search CurseForge.
-- **World generation clashes:** if the server stops with "Feature order cycle found", Nearlan lists the mods that clash and can add the Feature Recycler mod to the server with one click, if it exists for your version. Your friends don't need to install it.
-- **Bigger pictures:** click a mod's picture or icon to enlarge it. Use the arrows to see the rest.
+- **Overview, players, performance, world, backups and log.** See who is online, their items and position, how fast the server runs and what happened today. You can let a friend look without letting them delete anything.
+- **Give lost items back:** what a player carried is kept when they die, and you can return it with one click.
+- **Lag warning** with an easier setting for the server, and **the most crowded places** shown in red on the map.
+- **Frozen server:** if it stops responding, Nearlan tells you and offers to restart it.
+- **Who played how much:** play time, deaths and blocks broken, for this week or in total.
+- **Welcome kit:** choose the items friends get the first time they join.
+- **Prepare the map ahead:** the area around the world is created while nobody is playing.
+- **Make the world smaller:** finds far places where almost nobody spent time and shows them on the map. Nothing is deleted until you agree, and the world is backed up first.
 
-Nearlan never installs a missing mod on its own. It looks inside the file for the exact mod ID before offering it, so a mod with a similar name isn't suggested.
+## New for mods
+
+- **Safer updates:** the server's world is backed up before mods are updated. If the server doesn't open with the new versions, the old ones come back on their own.
+- **Mod settings:** change them with switches and boxes instead of editing files. The previous settings are kept. Friends are asked before the same change is made on their PC.
+- **Recipe book:** type an item's name to see how it's made. Recipes are read from your own game and mod files.
+- **Unused mods:** lists mods whose blocks, items and creatures don't appear in the world. You decide what to turn off.
+- **Change log:** which mod was added, removed or updated, and when.
+
+## New for everyone
+
+- **Marks on the map:** choose **Everyone** or **Only me**. Each person can have 10 marks that everyone sees.
+- **Screenshots:** take one in the game and Nearlan offers to send it to the room chat. Nothing is sent on its own.
+- **Discord channel:** Nearlan can post when your server opens. The room code and player names are never sent.
+- **Checked backups:** each backup shows whether it can really be opened.
+- **Storage page** in the settings shows what takes up space and cleans up what isn't needed.
+- **Save and shut down the PC** with one button, a simpler home screen, and progress while the server starts.
 
 ## Fixed
 
-- **Servers that closed because of a missing library:** some libraries are marked "not needed on servers" although other mods require them there. Nearlan now adds them.
-- If you turn a mod off on the server, mods that can't run without it are left out too.
-- Server starts that failed no longer leave about 1 GB behind each time. Worlds you have played are not touched.
-- The same Forge or NeoForge version isn't installed again for every new world.
-- A server that crashes but stays open is now closed, and its world is saved.
-- Downloads continue after short connection drops.
-- Settings, friends and world lists no longer get damaged if the PC shuts down suddenly.
-- Less work in the background while you play, and mod files that didn't change aren't read again.
-- Cut-off tab names and broken names in narrow windows.
+- If Windows shut down while the server's world was being saved, the leftover copy could stay on the disk and take up several GB.
 
 ## Install
 
-Download `Nearlan-beta-v0.9.3-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
+Download `Nearlan-beta-v0.9.4-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
 
 ## Good to know
 

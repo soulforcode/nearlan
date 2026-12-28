@@ -13,7 +13,7 @@ The Microsoft Store version never asks for administrator rights and has only the
 **Guide in your language:** [English](docs/guide/en.md) · [Türkçe](docs/guide/tr.md) · [Español](docs/guide/es.md) · [Português (Brasil)](docs/guide/pt.md) · [Deutsch](docs/guide/de.md) · [Français](docs/guide/fr.md) · [Italiano](docs/guide/it.md) · [Русский](docs/guide/ru.md) · [日本語](docs/guide/ja.md) · [한국어](docs/guide/ko.md) · [简体中文](docs/guide/zh.md)
 
 > [!WARNING]
-> **v0.9.3 is new and not stable.** It passed automated tests, but nobody has played with friends on it yet. Keep your own backup of worlds you care about.
+> **v0.9.4 is new and not stable.** It passed automated tests, but nobody has played with friends on it yet. Keep your own backup of worlds you care about.
 
 **Beta.** The chosen person starts the server inside the game, and Nearlan finds it and opens it only to the room. For Minecraft Java, Nearlan can also run the server itself. It has been used to play Minecraft Java between two homes. Other games haven't been tried yet.
 
@@ -29,8 +29,9 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 - Has a friends list with invitations, room chat, and file sharing up to 4 GB.
 - Finds out why you can't connect and tells you what to do.
 - Runs a Minecraft Java server with one click. If the host leaves or loses their connection, the server continues on a friend's PC, and so does the room.
-- Draws a live map of the Minecraft world with your friends and the places you mark. Nobody needs a mod, and anyone can hide their location.
-- Gives the person running the one-click server a panel for difficulty, game mode, time, weather and players, without typing commands.
+- Draws a live map of the Minecraft world with your friends and the places you mark, for everyone or only for you. Nobody needs a mod, and anyone can hide their location.
+- Gives the person running the one-click server a panel without typing commands: players and their items, server speed, crowded places, world rules, backups, a welcome kit for newcomers and who played how much. It can prepare the map while nobody plays and remove far places nobody uses.
+- Updates mods with a way back: if the server doesn't open with the new versions, the old ones return. You can also change mod settings with switches, look up recipes, find unused mods and see what changed when.
 - Reads Minecraft crash reports and turns off the mod that most likely caused the crash. If a mod is missing, it finds that mod on Modrinth and installs it with one click, or tells you plainly that it can't.
 - For Minecraft Java rooms: finds, installs and syncs mods (Fabric, NeoForge, Forge), modpacks, shaders and resource packs. Browse 24 categories, sort and filter, or switch back to the earlier look. If a mod is only on CurseForge, you download it in your browser and Nearlan finds the file, checks it and asks before adding it. You can then send those mods to the room from the chat, and friends add them with one click. Each has a page with pictures and a description, and mods that need other mods show them first. It also hands the shared world over so anyone can host it next, and takes a world back to an earlier moment.
 - Opens your Minecraft launcher, lets you make your own modpacks, and shows everyone's Minecraft face in the room.
@@ -50,6 +51,8 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 - **Moving the server:** while people play, only the changed 4 KB blocks of the world go to up to two people who agreed to continue it (`src/core/snapshots.js`). When the host is gone, the next person starts from the last backup, and the old host's server stops as soon as it sees the room again (`src/core/mc-handover.js`).
 - **Moving the room:** the room's identity comes from its code, so another member can continue it at the same address (`src/core/session.js`).
 - **World map:** the host's computer draws it from the saved region files of the server's world (`src/core/region.js`, `src/core/map-worker.js`), and the others get small PNG tiles directly from the host. A location is sent only if its owner allows it (`src/core/room-map.js`).
+- **Making a world smaller:** the time players spent in each part of the world, buildings, marked places and portals decide what stays. A backup is made first (`src/core/world-shrink.js`).
+- **Mod settings:** only the value you change is written; the rest of the file, with its comments, stays as it was (`src/core/config-file.js`).
 - **World time machine:** each file version is stored once, so a new backup only takes the space of what changed (`src/core/time-machine.js`).
 - **Faces:** only the 64 colours of the face are shared, never a picture file or an address (`src/core/face.js`). The skin is looked up at Mojang when you ask for it.
 - **Invite links:** a static page in `docs` opens `nearlan://` links. The room code is after the `#`, so it never reaches the web server. The app asks before joining.
