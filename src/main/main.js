@@ -1,7 +1,7 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, session as electronSession, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, session as electronSession, shell, Tray } from 'electron';
 import fs from 'node:fs/promises';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { Session, END_TEXT } from '../core/session.js';
@@ -12,7 +12,7 @@ import { KINDS, LEVEL, MAX_MEMBERS, cleanChat, cleanName } from '../core/room-ho
 import { describeRecipe, loadRecipes, resolveOptions } from '../core/recipes.js';
 import { ENGINE, engineReady, ensureEngine } from '../core/engine.js';
 import { OWN_ID, describeOwn } from '../core/own-server.js';
-import { ModManager } from '../core/mods.js';
+import { ModManager, exists } from '../core/mods.js';
 import { writeAtomic } from '../core/disk.js';
 import { HandMods } from '../core/hand-mods.js';
 import { ModShare } from '../core/mod-share.js';
@@ -37,6 +37,18 @@ import { Friends } from '../core/friends.js';
 import { FileShare } from '../core/file-share.js';
 import { WorldManager } from '../core/worlds.js';
 import { EULA, McServer, cleanPrefs, freePort } from '../core/mc-server.js';
+import { SafeShutdown } from '../core/shutdown.js';
+import { McPanel } from '../core/mc-panel.js';
+import { McLag } from '../core/mc-lag.js';
+import { ChatPics, Shots, isPic, picType } from '../core/chat-pics.js';
+import { ItemIcons, iconJars } from '../core/item-icons.js';
+import { Storage } from '../core/storage.js';
+import { ModConfig } from '../core/mod-config.js';
+import { findUnused } from '../core/mod-usage.js';
+import { RecipeBook } from '../core/recipe-book.js';
+import { SafeUpdate } from '../core/safe-update.js';
+import { Webhook } from '../core/webhook.js';
+import { WorldScan } from '../core/world-scan.js';
 import { STORE, choose, findLaunchers, usable } from '../core/launchers.js';
 import { McHandover } from '../core/mc-handover.js';
 import { McConsole } from '../core/mc-console.js';
@@ -132,6 +144,7 @@ function start() {
   async function serve(peer, req) {
     if (!roomPeers().includes(peer)) throw new Error('YOK');
     if (req.t === 'dosya') return files.serve(String(req.id));
+    if (req.t === 'resim') return pics.serve(String(req.id));
     if (req.t === 'dunya' && (session.agent.room.world?.id === req.id || session.agent.room.mcs?.id === req.id)) return worlds.offer(req.id, req.rev);
     if (req.t === 'mcsYama' || req.t === 'mcsTam') {
       const R = session.agent.room;
@@ -139,6 +152,8 @@ function start() {
       const f = await mc.offer(String(req.oturum), req.t === 'mcsTam' ? null : Number(req.no));
       return { ...f, rate: handover.passing ? 0 : calmRate() };
     }
+    if (req.t === 'modAyar' && mc.now?.m && servers.status === 'calisiyor') return config.serve(mc.now.m.id);
+    if (typeof req.t === 'string' && req.t.startsWith('panel')) return panel.serve(peer, req);
     if (typeof req.t === 'string' && req.t.startsWith('harita')) return map.serve(peer, req, calmRate());
     throw new Error('YOK');
   }
@@ -146,19 +161,71 @@ function start() {
     // Oda biz kopukken başkasına geçtiyse onu haber verecek kişi artık "aynı odada" görünmeyebilir.
     createNode: (o) => new PeerNode({ ...o, allow: (id) => o.allow(id) || Boolean(session?.former?.has(id)), relayUrls: settings.relayUrls, serve }) });
   const files = new FileShare({ saveDir: () => process.env.NEARLAN_INDIRILEN || app.getPath('downloads'), fetch: (...a) => friends.node.fetch(...a) });
+  /** Yalnız bu bilgisayardaki dosya burada açılır; arkadaştan gelen resmi pencere (korumalı süreç) çözer. */
+  const shrink = (file, w = 760) => { const i = nativeImage.createFromPath(file); if (i.isEmpty()) return null; const { width } = i.getSize(); return (width > w ? i.resize({ width: w, quality: 'good' }) : i).toJPEG(82); };
+  const pics = new ChatPics({ dataDir, files, shrink, fetch: (...a) => friends.node.fetch(...a) });
+  const shots = new Shots({ dir: () => path.join(mods.dir, 'screenshots'), on: () => session?.agent?.room?.kind === 'minecraft' && session.agent.room.level >= 5 });
+  /** Oyunun kendi dil dosyalarının adları. */
+const GAME_LANG = { tr: 'tr_tr', de: 'de_de', en: 'en_us', es: 'es_es', fr: 'fr_fr', it: 'it_it', ja: 'ja_jp', ko: 'ko_kr', pt: 'pt_br', ru: 'ru_ru', zh: 'zh_cn' };
+const icons = new ItemIcons({ assets: () => path.join(mods.dir, 'assets'), jars: () => iconJars({ dirs: [mc.now?.dir && path.join(mc.now.dir, 'mods'), mods.modsDir].filter(Boolean), versions: path.join(mods.dir, 'versions'), mc: mc.now?.m?.mc ?? session?.agent?.room?.mcs?.mc ?? null }) });
+  const recipeBook = new RecipeBook({ icons, note: (l) => note(l) });
+  const storage = new Storage({ dataDir, mc, worlds, time, note: (l) => note(l), current: () => session?.agent?.room?.world?.id ?? null, cache: { size: () => electronSession.defaultSession.getCacheSize(), clear: () => electronSession.defaultSession.clearCache() } });
   const modShare = new ModShare({ dataDir, mods, hand, files, fetch: (...a) => friends.node.fetch(...a) });
   const worldSync = new WorldSync({ worlds, note: (l) => note(l), getAgent: () => session?.agent ?? null, busyHere: () => mc.active,
     fetchFrom: (peer, R, dest, onProgress) => friends.node.fetch(peer, { t: 'dunya', id: R.id, rev: R.rev }, { dest, maxSize: Math.min(R.size, MAX_WORLD), onProgress }) });
   const handover = new McHandover({ dataDir, mc, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), consent: () => settings.standby === true && settings.eula === true,
     everyMs: Number(process.env.NEARLAN_YEDEK_MS) || undefined, fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o) });
   const map = new RoomMap({ dataDir, mc, con, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), me: () => ({ ad: settings.mapName ?? settings.faceName, gizli: settings.mapHide === true }), fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o) });
+  const lag = new McLag({ dataDir, mc, servers, note: (l) => note(l) });
+  const quick = Number(process.env.NEARLAN_PANEL_MS) || 0; // yalnız denemede: ölçümler sık yapılır, uyarı beklemez
+const panel = new McPanel({ ...(quick ? { speedMs: quick, bagMs: 2 * quick, warmMs: 5000 } : {}), dataDir, lag, mc, con, servers, map, time, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o),
+    setPref: (o) => actions.mcAyar(o), notify: (kind) => (kind === 'dondu' ? attention(t`Sunucu donmuş olabilir`, t`Bir süredir yanıt vermiyor. Yeniden başlatmak için Nearlan'ı aç.`) : attention(t`Sunucu yavaşladı`, t`Nedenini Sunucu Paneli'nden görebilirsin.`)) });
+  // ---- mod araçları ----
+  const serverWorld = () => { const e = settings.lastWorld ? worlds.entry(settings.lastWorld.id) : null; return e?.dir ? e : null; };
+  const safe = new SafeUpdate({ dataDir, mods, mc, note: (l) => note(l), backup: async () => {
+    if (mc.now?.m && servers.status === 'calisiyor') { await panel.backup('elle'); return true; }
+    const w = serverWorld();
+    if (!w || !(await exists(path.join(w.dir, 'level.dat')))) return false;
+    await time.manual(path.basename(w.dir));
+    return true;
+  } });
+  safe.on('change', () => { if (safe.result?.is === 'dondu' && safe.result.auto && !safe.told) { safe.told = true; attention(t`Eski modlara dönüldü`, t`Yeni modlarla sunucu açılmadı. Sunucuyu yeniden açabilirsin.`); } else if (!safe.result) safe.told = false; });
+  const config = new ModConfig({ dataDir, mods, note: (l) => note(l),
+    target: async () => {
+      if (mc.now?.m && mc.now.dir) return { id: mc.now.m.id, name: mc.now.m.name, dir: mc.now.dir, world: servers.status === 'calisiyor' ? path.join(mc.now.dir, 'world') : null, live: true };
+      const l = settings.lastWorld, dir = l && path.join(dataDir, 'sunucular', 'minecraft', l.id);
+      return dir && await exists(path.join(dir, 'config')) ? { id: l.id, name: l.name, dir, world: null, live: false } : null;
+    },
+    host: () => { const a = session?.agent, R = a?.room, h = R?.kind === 'minecraft' && R.server.status === 'calisiyor' && R.mcs && R.server.memberId !== a.self?.id ? R.members.find((m) => m.id === R.server.memberId) : null; return h?.online && h.peer ? { peer: h.peer, name: h.name, key: `${h.peer}|${R.mcs.id}` } : null; },
+    ask: async (peer) => { const dest = path.join(dataDir, 'mod-ayar', '.gelen.json'); await fs.mkdir(path.dirname(dest), { recursive: true }); try { await friends.node.fetch(peer, { t: 'modAyar' }, { dest, maxSize: 512 * 1024 }); return JSON.parse(await fs.readFile(dest, 'utf8')); } finally { await fs.rm(dest, { force: true }).catch(() => {}); } } });
+  let usage = null; // { pct } kullanılmayan modlara bakılırken
+  const canSeal = () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } };
+  const webhook = new Webhook({ file: path.join(dataDir, 'discord-haber.json'), note: (l) => note(l),
+    seal: (s) => { if (!canSeal()) throw new Error('HABER_SAKLANMADI'); return safeStorage.encryptString(s).toString('base64'); }, open: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')),
+    text: (s) => (s.is === 'deneme' ? t`Nearlan bu kanala bağlandı. Sunucun açılınca burada haber verecek.`
+      : s.is === 'acik' ? `🟢 ${t`**${s.world}** sunucusu açıldı`}\n${[s.n ? t`${s.n} kişi oyunda` : t`Şu an oyunda kimse yok`, `Minecraft ${s.mc}`, s.mods ? t`${s.mods} mod` : null].filter(Boolean).join(' · ')}`
+        : `⚪ ${t`**${s.world}** sunucusu kapandı`}\n${s.ms < 3600000 ? t`${Math.max(1, Math.round(s.ms / 60000))} dakika açık kaldı` : t`${Math.floor(s.ms / 3600000)} saat ${Math.round((s.ms % 3600000) / 60000)} dakika açık kaldı`}`) });
+  /** Sunucu bu bilgisayarda açılınca, kapanınca ve oyuncu sayısı değişince. */
+  const news = () => { if (webhook.view().on) webhook.update(mc.now?.m && servers.status === 'calisiyor' ? { world: mc.now.m.name, mc: mc.now.m.mc, mods: mc.now.count ?? 0, n: con.people.size, since: mc.now.at } : null); };
+  for (const x of [mc, con]) x.on('change', news);
+  servers.on('status', news);
   handover.on('took', () => attention(t`Sunucu artık sende`, t`Minecraft sunucusu bilgisayarında sürüyor. Nearlan ve bilgisayarın açık kalsın.`));
   handover.on('taken', () => attention(t`Sunucun kapatıldı`, t`Sen yokken sunucuyu başka biri devraldı. Senin bilgisayarındaki hâli yedeklendi.`));
+  const power = new SafeShutdown({ busy: () => mc.active, note: (l) => note(l), lastMs: () => settings.saveMs ?? null, keepMs: (ms) => { settings.saveMs = ms; saveSettings().catch(() => {}); },
+    // Oda sürerken yalnız sunucu kapanır; devredilecek biri varsa dünya ona gider.
+    save: async () => { if (power.now?.why !== 'windows' && handover.canPass()) await handover.pass(); if (mc.active) await servers.stop(); while (mc.active) await new Promise((r) => setTimeout(r, 200)); if (servers.status === 'hata') throw new Error('KAYIT'); },
+    off: async () => {
+      note('bilgisayar kapatiliyor');
+      if (process.env.NEARLAN_GIZLI || !app.isPackaged && process.env.NEARLAN_VERI) return; // denemede bilgisayar kapanmaz
+      await Promise.race([leave().catch(() => {}), new Promise((r) => setTimeout(r, 15000))]);
+      execFile(path.join(process.env.SystemRoot, 'System32', 'shutdown.exe'), ['/s', '/t', '3'], { windowsHide: true }, (e) => { if (e) note(`kapatma: ${e.message}`); });
+    },
+    quit: async () => { quitting = true; await Promise.race([leave().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]); app.quit(); } });
   const opened = Math.floor(Date.now() / 1000);
   function setSession(s) {
     session = s;
     started = Math.floor(Date.now() / 1000);
-    if (!s) { files.clear(); modShare.clear(); stats.end().catch(() => {}); }
+    if (!s) { files.clear(); pics.clear(); modShare.clear(); stats.end().catch(() => {}); }
     follow();
     friends.setInRoom(Boolean(s));
   }
@@ -176,6 +243,7 @@ function start() {
     discord.set(settings.presence, R ? { details: R.kind === 'minecraft' ? 'Minecraft' : game, state: R.server.status === 'calisiyor' ? t`Arkadaşlarıyla oynuyor` : t`Odada bekliyor`, size: R.members.filter((m) => m.online).length, max: MAX_MEMBERS, start: started } : win && !win.isDestroyed() && win.isVisible() ? { start: opened } : null);
   }
   setInterval(follow, 15000);
+  setInterval(() => { if (mc.opening() || power.now) push(); }, 1000).unref?.(); // geçen süre ve yüzde yürüsün
 
   // ---- görünüm ----
   /** Oyundaki adı odadakinden farklı olanın da yüzü görünsün. */
@@ -190,9 +258,10 @@ function view() {
     return {
       app: { version: app.getVersion(), dataDir, store: inStore },
       settings: { first: settings.guide !== true && !settings.name, name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, modView: settings.modView, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
-      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), modCheck: check.view(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView() }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
+      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), modCheck: check.view(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView(), sp: panel.view(), last: settings.lastWorld ?? null }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
+      safe: safe.view(), config: config.view(), usage, hook: webhook.view(),
       update, friends: friends.node ? friends.view() : null, worlds: worlds.view(),
-      engine, notice, joining,
+      engine, notice, joining, power: power.view(), shot: shots.view(), storage: storage.view(),
       recipes: [describeOwn(), ...recipes.map(describeRecipe)], recipeErrors,
       session: session && {
         stage: leavingRoom ? 'kapaniyor' : session.stage, code: session.code, link: inviteLink(session.code), owner: session.owner, fallback: session.fallback ?? null, netStep: a?.netStep ?? null,
@@ -226,7 +295,8 @@ function view() {
   servers.on('log', () => later(250)); // modlu sunucu açılırken saniyede yüzlerce satır yazar
   servers.on('status', push);
   hand.on('found', (it) => attention(t`${it.title} indi`, t`Eklemek için Nearlan'ı aç.`));
-  for (const x of [hand, packs, friends, files, modShare, worlds, worldSync, looks, time, stats, crash, check, mc, handover, con]) x.on('change', push);
+  for (const x of [hand, packs, friends, files, modShare, worlds, worldSync, looks, time, stats, crash, check, mc, handover, con, power, panel, lag, shots, storage, safe, config, webhook]) x.on('change', push);
+  time.on('bad', ({ name }) => attention(t`Bir yedek bozuk çıktı`, t`${name} dünyasının bir yedeği okunamıyor. Yeni bir yedek al.`));
   crash.on('crash', (c) => { note(`çökme: ${c.kind} ${c.suspects.map((x) => x.file).join(', ')}`); attention(t`Minecraft çöktü`, c.lost ? t`Bir mod eksik. Tamamlamak için Nearlan'ı aç.` : c.suspects.length ? t`Nedeni büyük olasılıkla ${c.suspects[0].title}. Kapatmak için Nearlan'ı aç.` : t`Nedenini görmek için Nearlan'ı aç.`); });
   looks.on('change', () => session?.agent?.reportLooks());
   friends.on('alert', (name) => attention('Nearlan', name && t`${name} seni odasına çağırıyor.`));
@@ -357,6 +427,9 @@ function view() {
     MOD_BAGLANTI: 'Mod sitesine ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', MOD_YOGUN: 'Mod sitesi şu an çok yoğun. Bir dakika sonra yeniden dene.',
     MOD_SURUM_YOK: 'Bu modun seçili Minecraft sürümü ve yükleyici için dosyası yok.', MOD_BOZUK: 'Bu modun dosya bilgisi güvenli görünmüyor, kurulmadı.', MOD_COK: 'Mod sayısı sınırı aşıldı.',
     ELLE_MOD_DEGIL: 'Bu dosya bir Minecraft modu değil ya da yarım inmiş.', ELLE_YOK: 'Dosya İndirilenler klasöründe bulunamadı. Yeniden indir.', ELLE_VAR: 'Bu mod zaten kurulu.', ELLE_UYMAZ: 'Bu dosya seçili sürüme uymuyor. Siteden uygun olanı indir.',
+    PANEL_YOK: 'Bu panele girmek için sunucuyu açan kişinin sana izin vermesi gerekiyor.', PANEL_SAHIP: 'Bunu yalnız sunucuyu açan kişi yapabilir.', PANEL_KAPALI: 'Sunucu şu an açık değil.', ISTEK_GECERSIZ: 'Bu istek yapılamadı. Yeniden dene.',
+    OYUNCU_CIKMADI: 'Oyuncu oyundan çıkmadığı için kaydına dokunulmadı. Çıktıktan sonra yeniden dene.', OYUNDA_DEGILSIN: 'Bunun için senin de oyunda olman gerekiyor.', ESYA_DEGISTI: 'Eşyanın yeri değişmiş, dokunulmadı. Listeye yeniden bak.', ESYA_YERI: 'Bu yerdeki eşyaya uzaktan dokunulamıyor.',
+    OLUM_YOK: 'Bu ölümün eşyaları artık kayıtlı değil.', OLUM_VERILDI: 'Bu eşyalar zaten geri verildi.', NBT_YAZILAMAZ: 'Bu eşyanın bilgisi tam okunamadı, bu yüzden verilemiyor.', DUNYA_ODADA: 'Bu dünya odada paylaşılıyor. Önce odadan kaldır.', RESIM_BOZUK: 'Resim açılamadı.', YEDEK_ERKEN: 'Yeni dünyanın ilk yedeği, sunucu ilk kez kapanınca alınır.', KONUM_YOK: 'Dünyanın başlangıç noktası okunamadı, konum silinmedi.', NBT_BOZUK: 'Oyuncunun kaydı okunamadı.',
     CF_YOK: 'Gönderilecek CurseForge modu bulunamadı.',
     MOD_LISTE_BOZUK: 'Odadaki mod listesi doğrulanamadı, hiçbir şey kurulmadı.', FABRIC_YOK: 'Bu Minecraft sürümü için Fabric bulunamadı.', YUKLEYICI_YOK: 'Bu Minecraft sürümü için seçtiğin mod yükleyici bulunamadı.',
     YUKLEYICI_KURULAMADI: 'Mod yükleyici kurulamadı, Minecraft klasörün değişmedi. İnternetini ve boş disk alanını kontrol edip yeniden dene.', JAVA_YOK: 'Kurulum için gereken Java indirilemedi. Minecraft Launcher\'ı bir kez açıp oyunu başlat, sonra yeniden dene.',
@@ -372,7 +445,9 @@ function view() {
     DUNYA_KAYNAK_YOK: 'Dünyanın bu hâli şu an odadaki kimseden alınamıyor.',
     PAKET_BOZUK: 'Bu mod paketi okunamadı ya da güvenli görünmüyor, hiçbir şey kurulmadı.', PAKET_YUKLEYICI: 'Bu mod paketinin Fabric, Forge ya da NeoForge için uygun bir sürümü yok.', PAKET_VAR: 'Önce kurulu mod paketini kaldır.',
     LAUNCHER_ACILMADI: 'Launcher açılamadı. Bir kez kendin aç ya da başka bir launcher seç.', LAUNCHER_OLMAZ: 'Bu dosya açılamaz. Launcher\'ın .exe, .jar ya da kısayol dosyasını seç.',
-    OYUNCU_YOK: 'Bu oyuncu artık oyunda değil.', HARITA_YOK: 'Haritanın bu kısmı şu an alınamıyor.', ISARET_COK: 'Çok fazla yer işaretlendi. Eskilerden birkaçını sil.', ISARET_BASKASININ: 'Bu yeri yalnızca işaretleyen, oda sahibi ya da sunucuyu açan silebilir.', GECERSIZ: 'Geçersiz istek.',
+    OYUNCU_YOK: 'Bu oyuncu artık oyunda değil.', HARITA_YOK: 'Haritanın bu kısmı şu an alınamıyor.', ISARET_COK: 'Çok fazla yer işaretlendi. Eskilerden birkaçını sil.', ISARET_SINIR: 'Herkesin gördüğü en çok 10 yer işaretleyebilirsin. Eskilerden birini sil ya da "Sadece ben göreyim"i seç.',
+    HABER_ADRES: 'Bu bir Discord webhook adresi değil ya da silinmiş. Discord\'dan yeniden kopyala.', HABER_GITMEDI: 'Discord\'a ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', HABER_SAKLANMADI: 'Adres bu bilgisayarda güvenle saklanamadı, bu yüzden kaydedilmedi.',
+    AYAR_YOK: 'Bu ayar dosyası bulunamadı.', AYAR_OKUNAMADI: 'Bu ayar dosyası okunamadı.', AYAR_DEGISTI: 'Bu ayarlar az önce değişti. Yeniden açıp bak.', AYAR_DEGER: 'Bu değer bu ayara yazılamaz.', AYAR_JSON: 'Yazıda bir hata var, bu hâliyle mod açılmaz. Kaydedilmedi.', TARAMA_DURDU: null, TARAMA_DUNYA: 'Bakılacak bir dünya bulunamadı. Önce sunucuyu bir kez açıp kapat.', ISARET_BASKASININ: 'Bu yeri yalnızca işaretleyen, oda sahibi ya da sunucuyu açan silebilir.', GECERSIZ: 'Geçersiz istek.',
     DEVIR_YOK: 'Sunucuyu devralmaya hazır kimse yok.',
     MOD_SAYFA_YOK: 'Bu sayfa Modrinth\'te artık yok.', SKIN_AD: 'Minecraft adı en çok 16 harf olur; yalnızca İngilizce harf, rakam ve alt çizgi içerir.', SKIN_YOK: 'Bu adla orijinal bir Minecraft hesabı yok. Aşağıdan hazır bir yüz seçebilirsin.', SKIN_HAZIR: 'Bu hesabın kendi görünüşü yok, oyunun hazır görünüşünü kullanıyor. Aşağıdan bir yüz seçebilirsin.',
     SKIN_BAGLANTI: 'Minecraft\'a ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', SKIN_BOZUK: 'Bu resim bir Minecraft görünüşü değil. 64x64 ya da 64x32 piksellik .png dosyası seç.',
@@ -611,10 +686,19 @@ function view() {
       if (settings.eula !== true) { settings.eula = true; await saveSettings(); }
       const pick = { kind: ['yeni', 'kayit', 'oda'].includes(o.kind) ? o.kind : 'oda', folder: o.folder, name: o.name, mode: o.mode, difficulty: o.difficulty, mc: o.mc, online: o.online !== false, upgrade: o.upgrade === true, eula: true };
       await agent.startManaged(freePort, (n) => mc.start(pick, { ...n, room: agent.room, take: (R) => worldSync.take(R) }));
+      if (mc.now?.m) { const { id, name, mc: v } = mc.now.m; settings.lastWorld = { id, name, mc: v, mods: mc.now.count ?? 0, online: o.online !== false, at: Date.now() }; await saveSettings(); push(); }
+    },
+    /** Ayar değişince: aynı dünya kaydedilip yeniden açılır. */
+    mcYeniden: async () => {
+      if (!mc.now?.m || servers.status !== 'calisiyor') throw new Error('PANEL_KAPALI');
+      const { online } = mc.now.m;
+      await need().agent.stopServer();
+      while (mc.active) await new Promise((r) => setTimeout(r, 100));
+      await actions.mcAc({ kind: 'oda', online, eula: settings.eula === true });
     },
     /** Sunucunun RAM'i ve görüş mesafesi; bu bilgisayarda açılacak bütün sunucularda geçerlidir. */
     mcAyar: async (o) => {
-      settings.mc = cleanPrefs({ ...settings.mc, ...(o && typeof o === 'object' ? { ram: 'ram' in o ? o.ram : settings.mc?.ram, view: 'view' in o ? o.view : settings.mc?.view } : {}) });
+      settings.mc = cleanPrefs({ ...settings.mc, ...(o && typeof o === 'object' ? { ram: 'ram' in o ? o.ram : settings.mc?.ram, flow: 'flow' in o ? o.flow : settings.mc?.flow } : {}) });
       push();
       await saveSettings();
     },
@@ -637,6 +721,63 @@ function view() {
       await lookForLaunchers();
       return true;
     },
+    /** Sunucu Paneli: sunucu buradaysa buradan, değilse izin veren arkadaştan. */
+    spBak: (o) => panel.see(o),
+    spYap: (o) => panel.press(o),
+    esyaResim: (id) => icons.get(id),
+    esyaAd: (ids) => icons.names(ids, GAME_LANG[langNow()] ?? 'en_us'),
+    canliAd: (ids) => icons.names(ids, GAME_LANG[langNow()] ?? 'en_us', ['entity']),
+    tarifAra: (q) => recipeBook.search(q, GAME_LANG[langNow()] ?? 'en_us'),
+    tarifBak: (id) => recipeBook.of(String(id), GAME_LANG[langNow()] ?? 'en_us'),
+    // Mod araçları
+    guvenliGuncelle: () => safe.start(),
+    guncelleGeri: () => safe.undo(),
+    guncelleGizle: () => safe.hide(),
+    modGunluk: () => mods.log.view(),
+    modKullanim: async (folder) => {
+      if (usage) return null;
+      const live = mc.now?.m && servers.status === 'calisiyor', save = typeof folder === 'string' ? worlds.saves.find((w) => w.folder === folder) : null, own = serverWorld();
+      const world = save ? path.join(mods.dir, 'saves', save.folder) : live ? path.join(mc.now.dir, 'world') : own?.dir ?? null, name = save?.name ?? (live ? mc.now.m.name : own?.name);
+      if (!world || !(await exists(path.join(world, 'level.dat')))) throw new Error('TARAMA_DUNYA');
+      if (live && !save) await mc.save().catch(() => {});
+      const U = usage = { pct: 0, stop: false };
+      push();
+      try { return { name, ...await findUnused({ mods, world, scan: new WorldScan(), on: (a, b) => { const p = Math.floor((100 * a) / b); if (p !== U.pct) { U.pct = p; push(); } return !U.stop; } }) }; } catch (e) { throw U.stop ? new Error('TARAMA_DURDU') : e; } finally { usage = null; push(); }
+    },
+    modKullanimDur: () => { if (usage) usage.stop = true; },
+    /** Kapatılan mod "Kapattığın modlar" listesine girer, oradan geri açılır. */
+    modKapat: async (file) => { const it = mods.state.installed.find((i) => i.file === file), m = it && mods.state.mods.find((x) => x.sha512 === it.sha512), h = mods.state.hand.find((x) => x.file === file); if (!m && !h) throw new Error('COKME_ESKI'); await crash.pause({ file, title: (m ?? h).title, project: m?.project }); },
+    ayarListe: () => config.list(),
+    ayarAc: (rel) => config.open(rel),
+    ayarYaz: (o) => config.change(o ?? {}),
+    ayarDon: (rel) => config.restore(rel),
+    ayarYanit: (o) => config.answer(o),
+    haber: async (url) => { await webhook.set(url); news(); },
+    // Sohbetteki resimler
+    resimBak: ({ id, big } = {}) => {
+      const a = need().agent, e = a.chat.find((x) => x.file?.id === id), from = a.room.members.find((m) => m.id === e?.by);
+      if (!e) throw new Error('YOK');
+      return pics.get(from?.online && from.id !== a.self?.id ? from.peer : null, e.file, big === true);
+    },
+    /** Pencerenin yeniden çizdiği resim panoya konur; arkadaştan gelen dosya burada açılmaz. */
+    resimKopyala: (b) => { const buf = Buffer.from(b ?? []); if (picType(buf) !== 'image/png' || buf.length > 100 * 1024 * 1024) throw new Error('Geçersiz istek.'); clipboard.writeImage(nativeImage.createFromBuffer(buf)); },
+    ssListe: () => shots.list(),
+    ssResim: (name) => shrink(shots.file(name), 420),
+    ssGonder: async (names) => {
+      const a = need().agent, l = (Array.isArray(names) ? names : []).filter(isPic).slice(0, 4);
+      if (!(a.room?.level >= 5)) throw new Error('Oda sahibinin Nearlan sürümü eski. Bunun için onun da son sürüme geçmesi gerekiyor.');
+      for (const n of l) a.offerFile(await files.offer(shots.file(n)));
+      shots.hide();
+      return l.length;
+    },
+    ssGizle: () => shots.hide(),
+    ssKlasor: () => shell.openPath(path.join(mods.dir, 'screenshots')),
+    depoOlc: () => storage.measure(),
+    depoTemizle: (k) => storage.clean(k),
+    depoEski: (id) => storage.trim(id),
+    depoSil: (id) => storage.drop(id),
+    kaydetKapat: () => { power.ask(); },
+    kaydetKapatma: () => power.keepOn(),
     mcKomut: (line) => mc.command(line),
     /** Sunucu panelinin düğmeleri; yalnız sunucu bu bilgisayarda açıkken çalışır. */
     mcPanel: (o) => con.press(o ?? {}),
@@ -895,7 +1036,13 @@ function view() {
       await Promise.race([leave(), new Promise((r) => setTimeout(r, mc.active ? 240000 : 45000))]).catch(() => {});
       app.quit();
     });
-    // Windows kapanırken de dünyayı kaydetmeye çalış.
+    // Windows kapanıyor: sunucu açıksa kayıt bitene kadar bekletilir. Pencere görünmezse Windows sormadan kapatır.
+    win.on('query-session-end', (e) => {
+      if (!power.hold()) return;
+      e.preventDefault();
+      note('Windows kapaniyor, kayit bekleniyor');
+      if (!process.env.NEARLAN_GIZLI) { win.show(); win.setTitle(t`Dünya kaydediliyor, bilgisayarı kapatma`); }
+    });
     win.on('session-end', () => { servers.stop().catch(() => {}); });
     await win.loadFile(path.join(APP_DIR, 'src', 'ui', 'index.html'), { hash: settings.theme });
   }
@@ -906,7 +1053,7 @@ function view() {
     showWindow();
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => { mods.installer.stop(); hand.stop(); discord.stop(); time.stop(); crash.stop(); check.stop(); handover.stop(); map.stop(); con.stop(); mc.stopTimers(); }); // yarım kalan kurulum arkada çalışmasın
+  app.on('will-quit', () => { mods.installer.stop(); hand.stop(); discord.stop(); time.stop(); crash.stop(); check.stop(); handover.stop(); map.stop(); config.stop(); webhook.stop(); con.stop(); panel.stop(); shots.stop(); mc.stopTimers(); }); // yarım kalan kurulum arkada çalışmasın
 
   if (!inStore) app.setAppUserModelId('Nearlan'); // Store'da kimliği paket verir
   app.whenReady().then(async () => {
@@ -930,6 +1077,11 @@ function view() {
     modKey = mods.key();
     await worlds.load().catch((e) => note(`dünyalar: ${e.message}`));
     await looks.load().catch((e) => note(`görünüm: ${e.message}`));
+    await panel.load();
+    await lag.load();
+    await safe.load();
+    await config.load();
+    await webhook.load();
     await time.load().catch((e) => note(`zaman: ${e.message}`));
     await crash.load().catch((e) => note(`çökme: ${e.message}`));
     check.later();
