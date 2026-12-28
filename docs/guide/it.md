@@ -96,7 +96,7 @@ Non serve aprire il mondo nel gioco. Nearlan può far girare il server ufficiale
 
 **Mappa**, in alto nella stanza, mostra il mondo dall'alto mentre il server di Minecraft è aperto. Nessuno ha bisogno di una mod.
 
-- Con **Segna un luogo** aggiungi la tua casa o la miniera. Lo vedono tutti nella stanza. Fai clic su una persona o un luogo per vedere distanza e direzione.
+- Con **Segna un luogo** aggiungi la tua casa o la miniera. Scegli tu chi lo vede: **Tutti** o **Solo io** (al massimo 10 segni condivisi a persona). Fai clic su una persona o un luogo per vedere distanza e direzione.
 - La mappa si aggiorna quando Minecraft salva il mondo, quindi è un po' in ritardo. I blocchi aggiunti dalle mod possono avere il colore sbagliato.
 - La posizione dei giocatori appare solo quando il server lo apre Nearlan. Per nascondere la tua, disattiva **Mostra la mia posizione alla stanza**.
 - Il **Pannello del server** appare solo mentre il server è attivo e solo a chi lo ha aperto. Cambia difficoltà, modalità di gioco, ora e meteo, espelle i giocatori e li rende operatori senza scrivere comandi.

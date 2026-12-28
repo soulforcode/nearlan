@@ -96,7 +96,7 @@ No hace falta abrir el mundo en el juego. Nearlan puede ejecutar el servidor ofi
 
 **Mapa**, arriba en la sala, muestra el mundo desde el cielo mientras el servidor de Minecraft está abierto. Nadie necesita un mod.
 
-- Usa **Marcar un lugar** para añadir tu casa o tu mina. Lo ven todos en la sala. Haz clic en una persona o un lugar para ver a qué distancia y en qué dirección está.
+- Usa **Marcar un lugar** para añadir tu casa o tu mina. Tú eliges quién lo ve: **Todos** o **Solo yo** (hasta 10 marcas compartidas por persona). Haz clic en una persona o un lugar para ver a qué distancia y en qué dirección está.
 - El mapa se actualiza cuando Minecraft guarda el mundo, así que va un poco por detrás. Los bloques de los mods pueden tener un color incorrecto.
 - La ubicación de los jugadores solo aparece cuando Nearlan abre el servidor. Para ocultar la tuya, desmarca **Mostrar mi ubicación a la sala**.
 - **Panel del servidor** aparece solo mientras el servidor funciona y solo a quien lo abre. Cambia la dificultad, el modo de juego, la hora y el clima, expulsa jugadores y los hace operadores sin escribir comandos.

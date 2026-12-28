@@ -96,7 +96,7 @@ Pas besoin d'ouvrir le monde dans le jeu. Nearlan peut faire tourner le serveur 
 
 **Carte**, en haut du salon, montre le monde vu du ciel tant que le serveur Minecraft est ouvert. Personne n'a besoin d'un mod.
 
-- Avec **Marquer un lieu**, ajoute ta maison ou ta mine. Tout le salon le voit. Clique sur une personne ou un lieu pour voir la distance et la direction.
+- Avec **Marquer un lieu**, ajoute ta maison ou ta mine. Tu choisis qui le voit : **Tout le monde** ou **Moi seulement** (10 repères partagés au plus par personne). Clique sur une personne ou un lieu pour voir la distance et la direction.
 - La carte est mise à jour quand Minecraft enregistre le monde ; elle a donc un peu de retard. Les blocs ajoutés par des mods peuvent avoir une mauvaise couleur.
 - La position des joueurs n'apparaît que si Nearlan ouvre le serveur. Pour cacher la tienne, décoche **Montrer ma position au salon**.
 - Le **Panneau du serveur** n'apparaît que lorsque le serveur tourne, et seulement chez la personne qui l'a ouvert. Il change la difficulté, le mode de jeu, l'heure et la météo, exclut des joueurs et les nomme opérateurs, sans taper de commandes.

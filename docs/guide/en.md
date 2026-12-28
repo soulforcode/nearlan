@@ -61,6 +61,7 @@ If the PC running the server struggles for a while, a warning appears in the roo
 - If you aren't sure about the loader, stay with Fabric. Forge and NeoForge can take 1–2 minutes to install.
 - If you use another launcher, choose its Minecraft folder with **Change folder**.
 - Files you added yourself are not deleted. Mods run like programs, so sync only with people you trust.
+- **Mod tools** are at the bottom of **My mods**: change mod settings, look up recipes, find unused mods and see the change log. **Update mods** backs up the server's world first; if the server doesn't open, the old mods come back.
 - **Modpacks:** choose a ready-made pack from Modrinth and Nearlan installs its mods, loader and settings files. If you have a settings file with the same name, it's backed up first. When you share your list, your friends get the same pack.
 - **My modpacks:** make your own pack with **Create a modpack** and switch between packs with one click.
 - **Shaders** and **Resource packs:** search, add and share them the same way. Shaders need the Iris mod (Oculus on Forge), which Nearlan can add for you. Then select the pack in the game's video settings.
@@ -96,10 +97,10 @@ You don't have to open the world in the game. Nearlan can run the official Minec
 
 **Map** at the top of the room shows the world from above while the Minecraft server is open. Nobody needs a mod.
 
-- Use **Mark a place** to add your home or mine. Everyone in the room sees it. Click a person or a place to see how far away it is and in which direction.
+- Use **Mark a place** to add your home or mine. You choose who sees it: **Everyone** or **Only me** (up to 10 shared marks per person). Click a person or a place to see how far away it is and in which direction.
 - The map updates when Minecraft saves the world, so it is a little behind. Blocks added by mods can have the wrong colour.
 - Player locations appear only when Nearlan runs the server. To hide yours, clear **Show my location to the room**.
-- **Server panel** appears only while the server is running, and only for the person who runs it. It changes the difficulty, game mode, time and weather, kicks players and makes them operators, without typing commands.
+- **Server panel** appears only while the server is running, and only for the person who runs it. It shows the players and their items, server speed, backups and tools for the world. It also changes the difficulty, game mode, time and weather, kicks players and makes them operators, without typing commands.
 
 ## If Minecraft crashes
 

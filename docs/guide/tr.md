@@ -61,6 +61,7 @@ Sunucuyu açan bilgisayar bir süre zorlanırsa odada bir uyarı çıkar. Açan 
 - Yükleyiciden emin değilsen Fabric'te kal. Forge ve NeoForge'un kurulumu 1-2 dakika sürebilir.
 - Başka bir launcher kullanıyorsan **Klasörü değiştir** ile onun Minecraft klasörünü göster.
 - Kendi koyduğun dosyalar silinmez. Modlar program gibi çalışır, yalnızca güvendiğin kişilerle eşitle.
+- **Mod araçları**, **Modlarım** bölümünün altındadır: mod ayarlarını değiştir, tarif ara, kullanılmayan modları bul, değişiklik günlüğüne bak. **Modları güncelle** önce sunucunun dünyasını yedekler; sunucu açılmazsa eski modlar geri gelir.
 - **Mod paketleri:** Modrinth'ten hazır bir paket seç; Nearlan modlarını, yükleyicisini ve ayar dosyalarını kurar. Sende aynı adlı ayar dosyası varsa önce yedeklenir. Listeni paylaşınca arkadaşların da aynı paketi alır.
 - **Mod paketlerim:** **Mod paketi oluştur** ile kendi paketini yap, paketler arasında tek tıkla geç.
 - **Shader** ve **Doku paketleri:** aynı şekilde aranır, eklenir ve paylaşılır. Shader için Iris modu gerekir (Forge'da Oculus), Nearlan onu da ekler. Sonra oyunun görüntü ayarlarından paketi seç.
@@ -96,10 +97,10 @@ Dünyayı oyunda açman gerekmez. Nearlan, resmî Minecraft sunucusunu arka plan
 
 Odanın üstündeki **Harita**, Minecraft sunucusu açıkken dünyayı yukarıdan gösterir. Kimsenin mod kurması gerekmez.
 
-- **Yer işaretle** ile evinizi ya da madeninizi ekleyin; odadaki herkes görür. Birine ya da bir yere tıklayınca uzaklığını ve yönünü görürsün.
+- **Yer işaretle** ile evini ya da madenini ekle. Kimin göreceğini sen seçersin: **Herkes görsün** ya da **Sadece ben göreyim** (herkesin gördüğü işaretler kişi başı en çok 10). Birine ya da bir yere tıklayınca uzaklığını ve yönünü görürsün.
 - Harita, Minecraft dünyayı kaydettikçe yenilenir; bu yüzden biraz geriden gelir. Modların eklediği bloklar yanlış renkte görünebilir.
 - Oyuncuların yeri yalnızca sunucuyu Nearlan açtığında görünür. Yerini gizlemek için **Yerimi odadakilere göster** kutusunu kapat.
-- **Sunucu paneli** yalnızca sunucu açıkken ve yalnızca sunucuyu açan kişide görünür. Zorluğu, oyun türünü, saati ve havayı değiştirir, oyuncu atar ya da yetki verir; komut yazmak gerekmez.
+- **Sunucu paneli** yalnızca sunucu açıkken ve yalnızca sunucuyu açan kişide görünür. Oyuncuları ve eşyalarını, sunucunun hızını, yedekleri ve dünya araçlarını gösterir. Zorluğu, oyun türünü, saati ve havayı değiştirir, oyuncu atar ya da yetki verir; komut yazmak gerekmez.
 
 ## Minecraft çökerse
 

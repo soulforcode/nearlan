@@ -96,7 +96,7 @@ Du musst die Welt nicht im Spiel öffnen. Nearlan kann den offiziellen Minecraft
 
 **Karte** oben im Raum zeigt die Welt von oben, solange der Minecraft-Server offen ist. Niemand braucht eine Mod.
 
-- Mit **Ort markieren** fügst du euer Zuhause oder eure Mine hinzu. Alle im Raum sehen es. Klicke auf eine Person oder einen Ort, um Entfernung und Richtung zu sehen.
+- Mit **Ort markieren** fügst du euer Zuhause oder eure Mine hinzu. Du wählst, wer es sieht: **Alle** oder **Nur ich** (höchstens 10 geteilte Markierungen pro Person). Klicke auf eine Person oder einen Ort, um Entfernung und Richtung zu sehen.
 - Die Karte wird aktualisiert, wenn Minecraft die Welt speichert, und hinkt deshalb etwas hinterher. Blöcke aus Mods können die falsche Farbe haben.
 - Spielerpositionen erscheinen nur, wenn Nearlan den Server betreibt. Um deine zu verbergen, schalte **Meinen Standort im Raum zeigen** aus.
 - Das **Serverpanel** erscheint nur, solange der Server läuft, und nur bei der Person, die ihn betreibt. Es ändert Schwierigkeit, Spielmodus, Uhrzeit und Wetter, wirft Spieler vom Server und macht sie zu Operatoren, ganz ohne Befehle.
