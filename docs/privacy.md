@@ -1,6 +1,6 @@
 # Nearlan privacy policy
 
-Last updated: 26 December 2026. It covers the Microsoft Store version and the version on GitHub.
+Last updated: 28 December 2026. It covers the Microsoft Store version and the version on GitHub.
 
 Nearlan has no accounts, no ads and no analytics. The developer doesn't run a server for it and receives no data from the app.
 
@@ -17,6 +17,9 @@ If you choose **Add from CurseForge** (GitHub version 0.9.1 and later, Microsoft
 - The delay and speed of your connection, and basic information about your PC such as its memory, used to suggest who should host. While you run the server, the room also sees whether your PC is struggling (yes or no), but not why or which programs are open (GitHub version 0.9 and later, Microsoft Store version 1.1 and later).
 - Chat messages, and the files, worlds and mod lists you choose to share.
 - Your position on the world map, if you play on a server that shows it. You can hide it.
+- If you play on a server that Nearlan runs, the person running it (and friends they allow) can see your items, position, play time and deaths on that server (GitHub version 0.9.4 and later).
+- Places you mark for everyone. Places marked **Only me** stay on your PC.
+- If you run a server and change a mod's settings, the changed settings, so friends can use the same ones.
 
 Traffic between room members is encrypted. Your friends can keep what you send them.
 
@@ -32,6 +35,7 @@ These services see your IP address, as with any internet connection. Their own p
 | Modrinth | When you use mods, modpacks, shaders or resource packs | Searching and downloading. Your search text is sent. For a mod file you downloaded yourself, its checksum is sent to see if Modrinth knows it |
 | CurseForge | Only when you choose to open it | It opens in your own browser with your search text, Minecraft version and mod loader. The app itself doesn't contact it |
 | Mojang (Microsoft) | When you start a one-click server, install a mod loader or look up a Minecraft name | Downloading the server and Java, and finding the face of the name you typed |
+| Discord | Only if you add a webhook address in the settings (GitHub version 0.9.4 and later) | Posting to your channel that your server opened or closed, with its name and the number of players. The room code and player names aren't sent. The address is stored encrypted on your PC |
 | Adoptium | Only in GitHub version 0.8 and earlier, when you start a one-click server | Downloading Java |
 | Fabric, Forge and NeoForge | When you install that mod loader | Downloading it |
 
