@@ -43,9 +43,26 @@ export function memoryFor(totalGb, mods = 0, freeGb = totalGb) {
 }
 /** Kişinin sunucuya verebileceği en çok RAM; Windows'a ve oyunun kendisine yer kalır. */
 export const maxRam = (totalGb) => Math.max(2, Math.min(32, Math.round(totalGb) - 3));
-export const VIEWS = [6, 8, 10, 12, 16];
-/** Kaydedilen seçim: ram null ise Nearlan belirler. */
-export const cleanPrefs = ({ ram, view } = {}, totalGb = os.totalmem() / 1024 ** 3) => ({ ram: Number.isInteger(ram) && ram >= 1 ? Math.min(ram, maxRam(totalGb)) : null, view: VIEWS.includes(view) ? view : 10 });
+/** Sunucu ayarı. sim: canlıların ve makinelerin çalıştığı uzaklık, view: görülen uzaklık (16 blokluk parça). old: hesaplama uzaklığı ayrı olmayan sürümler (1.17 ve öncesi). */
+export const FLOWS = { akici: { sim: 5, view: 8, old: 6 }, dengeli: { sim: 8, view: 10, old: 8 }, uzak: { sim: 10, view: 16, old: 12 } };
+const MANY = 20; // bundan çok modla akıcı ayar kendiliğinden seçilir
+/** Kaydedilen seçim: ram null ise belleği, flow null ise akıcılığı Nearlan belirler. view: eski sürümlerin ayarı. */
+export const cleanPrefs = ({ ram, flow, view } = {}, totalGb = os.totalmem() / 1024 ** 3) => ({ ram: Number.isInteger(ram) && ram >= 1 ? Math.min(ram, maxRam(totalGb)) : null, flow: Object.hasOwn(FLOWS, flow) ? flow : flow === undefined && view ? (view <= 6 ? 'akici' : view >= 12 ? 'uzak' : null) : null });
+export const flowFor = (flow, mods = 0) => flow ?? (mods > MANY ? 'akici' : 'dengeli');
+/** 1.17 ve öncesinde görüş uzaklığı aynı zamanda hesaplama uzaklığıdır. */
+export function distances(flow, mc) {
+  const f = FLOWS[flow], m = /^1\.(\d+)/.exec(mc ?? '');
+  return m && Number(m[1]) < 18 ? { 'view-distance': f.old } : { 'view-distance': f.view, 'simulation-distance': f.sim };
+}
+/** Açılışın aşamaları ve sürenin en geç hangi paya geldiği (geçen seferin süresi bilinmiyorsa yüzde bununla yürür). */
+export const STAGES = ['dunya', 'program', 'modlar', 'yukleme', 'harita'];
+const SHARE = { dunya: [0, 8], program: [8, 20], modlar: [20, 32], yukleme: [32, 75], harita: [75, 97] };
+/** Açılışın yüzdesi: geçen sefer biliniyorsa süreye göre, bilinmiyorsa aşamaya göre. */
+export function openingPct({ stage, ms, stageMs = 0, last = null, pct = null }) {
+  const [a, b] = SHARE[stage] ?? SHARE.dunya, inside = pct != null ? pct / 100 : 1 - Math.exp(-stageMs / 60000);
+  const byStage = a + (b - a) * Math.min(1, inside);
+  return Math.floor(Math.min(97, last ? Math.max(a / 2, Math.min(97, (100 * ms) / last)) : byStage));
+}
 const esc = (s) => [...String(s)].map((c) => (/[\\:=#!]/.test(c) ? `\\${c}` : c > '~' || c < ' ' ? [...Array(c.length)].map((_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`).join('') : c)).join('');
 /** Eski ayarlar korunur, Nearlan'ın bildikleri üstüne yazılır. */
 export function properties(old, set) {
@@ -67,16 +84,45 @@ export class McServer extends EventEmitter {
     super();
     Object.assign(this, { dataDir, root: path.join(dataDir, 'sunucular', 'minecraft'), work: path.join(dataDir, 'sunucular', '.kurulum'), mods, finder, worlds, servers, guard, javaRoots, fetcher, download, text, runInstall, java, onWorld, note, prefs, specs });
     this.now = null; // çalışan sunucu: { dir, m, port, bindIp }
+    this.trim = async () => null; // sunucu başlamadan önce onaylı dünya küçültmesini yapar (mc-panel.js)
+    this.wake = async () => false; // sunucu boşken de uyanık kalsın mı
     this.problem = null; // son açılışta çöktüyse nedeni
     this.skip = new Set(); // sunucuda kapatılan modlar
     this.fixFile = path.join(dataDir, 'sunucular', 'duzeltmeler.json');
     this.fixes = null; // kişinin sunucuya eklediği düzeltmeler (mc-room.js FIXES); ilk gerektiğinde okunur
     this.list = null;
+    this.timeFile = path.join(dataDir, 'sunucular', 'sureler.json'); // dünyaların son açılışta kaç ms sürdüğü
+    this.servers.on?.('line', (l) => this.hearOpening(l));
   }
   get active() { return Boolean(this.now); }
   pref(total = this.specs().total) { return cleanPrefs(this.prefs(), total); }
   dir(id) { if (!isRev(id)) throw new Error('DUNYA_YOK'); return path.join(this.root, id); }
-  view() { return { active: this.active, world: this.now?.m?.name ?? null, mc: this.now?.m?.mc ?? null, type: this.now?.m?.type ?? null, online: this.now?.m?.online ?? null, gb: this.now?.gb ?? null, problem: this.problem, versions: this.list?.filter((v) => v.type === 'release').slice(0, 40).map((v) => v.id) ?? null, skipped: [...this.skip] }; }
+  view() { return { active: this.active, world: this.now?.m?.name ?? null, mc: this.now?.m?.mc ?? null, type: this.now?.m?.type ?? null, online: this.now?.m?.online ?? null, gb: this.now?.gb ?? null, problem: this.problem, opening: this.opening(), flow: this.now?.flow ?? null, address: this.active && this.now.port ? { host: this.now.bindIp, port: this.now.port } : null, versions: this.list?.filter((v) => v.type === 'release').slice(0, 40).map((v) => v.id) ?? null, skipped: [...this.skip] }; }
+  /** Açılış sürüyorsa ekranda gösterilecekler. */
+  opening() {
+    const { now } = this;
+    if (!now?.at || now.openMs) return null;
+    const t = Date.now(), ms = t - now.at, pct = this.stepPct ?? null;
+    now.pct = Math.max(now.pct ?? 0, openingPct({ stage: now.stage, ms, stageMs: t - now.stageAt, last: now.last_ms, pct }));
+    return { stage: now.stage, ms, last: now.last_ms ?? null, pct: now.pct, name: now.m?.name ?? now.title ?? null, mods: now.count ?? null, line: now.line ?? null };
+  }
+  enter(now, stage) { if (now.stage === stage) return; Object.assign(now, { stage, stageAt: Date.now() }); this.stepPct = null; this.emit('change'); }
+  /** Açılırken günlükten hangi işin yapıldığı anlaşılır. */
+  hearOpening(l) {
+    const { now } = this;
+    if (!now?.at || now.openMs || !['yukleme', 'harita'].includes(now.stage)) return;
+    now.heard = Date.now();
+    if (/Preparing (?:level|start region|spawn)|Loading \d+ (?:persistent )?chunks|Selecting (?:global )?(?:world )?spawn/i.test(l)) this.enter(now, 'harita');
+    const p = /(?:Preparing spawn area|Loading spawn area).*?(\d{1,3})\s?%/i.exec(l);
+    if (p) this.stepPct = Math.min(100, Number(p[1]));
+    const who = /\[([A-Za-z][\w' .-]{2,30})(?:\/[A-Z]*)?\]\s*:/.exec(l.replace(/^(?:\[[^\]]*\]\s*){1,2}/, ''))?.[1];
+    if (who && !/^(minecraft|server|main|INFO|WARN|ERROR|STDOUT|STDERR)$/i.test(who)) now.line = who;
+  }
+  async times() { const j = await fs.readFile(this.timeFile, 'utf8').then(JSON.parse).catch(() => null); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; }
+  async keepTime(id, ms) {
+    const all = Object.entries({ ...(await this.times()), [id]: { ms, at: Date.now() } }).filter(([k, v]) => isRev(k) && v?.ms > 0).sort((a, b) => b[1].at - a[1].at).slice(0, 30);
+    await writeAtomic(this.timeFile, JSON.stringify(Object.fromEntries(all)));
+  }
   async readMark(dir) { const m = await fs.readFile(path.join(dir, 'nearlan.json'), 'utf8').then(JSON.parse).catch(() => null); return isRev(m?.id) && Array.isArray(m.hist) && Number.isInteger(m.no) ? m : null; }
   mark(dir, m) { return writeAtomic(path.join(dir, 'nearlan.json'), JSON.stringify(m, null, 2)); }
 
@@ -101,7 +147,7 @@ export class McServer extends EventEmitter {
     const online = dir ? await guessOnline(dir) : null;
     const { total, free } = this.specs(), round = (n) => Math.round(n * 10) / 10;
     const target = list?.mc ?? mc ?? (await this.versions()).find((v) => v.type === 'release')?.id ?? null;
-    return { mc: target, from: mc, mods: list?.mods.length ?? 0, online, upgrade: Boolean(mc && target !== mc && await this.newer(target, mc)), older: Boolean(mc && target !== mc && await this.newer(mc, target)), ramGb: memoryFor(total, list?.mods.length ?? 0, free), totalGb: Math.round(total), freeGb: round(free), maxGb: maxRam(total) };
+    return { mc: target, from: mc, mods: list?.mods.length ?? 0, online, upgrade: Boolean(mc && target !== mc && await this.newer(target, mc)), older: Boolean(mc && target !== mc && await this.newer(mc, target)), ramGb: memoryFor(total, list?.mods.length ?? 0, free), flow: flowFor(this.pref(total).flow, list?.mods.length ?? 0), auto: this.pref(total).flow === null, totalGb: Math.round(total), freeGb: round(free), maxGb: maxRam(total) };
   }
 
   // ---- açma ----
@@ -113,12 +159,15 @@ export class McServer extends EventEmitter {
     if (this.now) throw new Error('SUNUCU_ACIK');
     if (o.eula !== true) throw new Error('ONAY_GEREKLI');
     this.problem = null;
-    const now = this.now = { dir: null, m: null, port, bindIp, ended: false };
+    const now = this.now = { dir: null, m: null, port, bindIp, ended: false, at: Date.now(), stage: 'dunya', stageAt: Date.now(), title: cleanWorldName(o.name || '') || null };
+    this.stepPct = null;
     this.emit('change');
     try {
       await this.servers.run({
         name: 'Minecraft', ready: 'Done (', failed: /(?:^|\]: )(?:Failed to start the minecraft server|This crash report has been saved to)/, readyWait: 900, stop: 'stop', stopWait: 90,
-        prepare: async ({ signal, step }) => {
+        prepare: async ({ signal, step: say }) => {
+          const step = (text, pct) => { this.stepPct = pct; say(text, pct); };
+          this.enter(now, 'dunya');
           step('Dünya hazırlanıyor', null);
           await this.recover();
           await this.prep; // devir için önceden inen dosyalar varsa bitsin
@@ -127,18 +176,25 @@ export class McServer extends EventEmitter {
           for (const k of D?.mcs.ek ?? []) (await this.readFixes()).add(k);
           const src = await this.source(o, room.world ?? null, take, share);
           const dir = now.dir = this.dir(src.id), m = now.m = { ...src, type: share ? src.type : 'vanilla', online: o.online !== false, dirty: false };
+          now.last_ms = (await this.times())[src.id]?.ms ?? null;
           await fs.mkdir(dir, { recursive: true });
           await this.placeWorld(dir, m, o, step);
           now.placed = true;
+          now.trimmed = o.kind === 'oda' ? await this.trim(path.join(dir, 'world'), src.id, (p) => step('Dünya küçültülüyor', p)).catch((e) => { this.note(`kucultme: ${e.message}`); return null; }) : null;
+          now.awake = await this.wake(src.id);
           Object.assign(m, { session: D?.mcs.oturum ?? randomUUID(), epoch: D ? D.mcs.sira + 1 : 0 });
           now.share = share;
           now.snap = new Snapshots(dir);
           await now.snap.init(D?.no ?? 0);
+          this.enter(now, 'program');
           const v = await this.versionInfo(m.mc);
           const exe = await this.java({ roots: [...this.javaRoots, path.join(this.mods.dir, 'runtime')], own: path.join(this.dataDir, 'java'), work: this.work, need: v.java, exact: true, fetcher: this.fetcher, download: this.download, step: (t, p) => step(t, p), signal });
           const java = exe.replace(/javaw\.exe$/i, 'java.exe');
+          now.java = java;
           const run = await this.software(dir, m, v, java, step, signal);
-          const count = await this.placeMods(dir, share, step, signal, now.must);
+          this.enter(now, 'modlar');
+          const count = now.count = await this.placeMods(dir, share, step, signal, now.must);
+          now.flow = flowFor(this.pref().flow, count);
           const world = path.join(dir, 'world');
           // Eşleşmeler yedekle birlikte taşınır; dünya başkasında kapanırsa da herkesin eşyası yerine yazılır.
           const before = await readPairs(dir), known = new Set(before.map(([id]) => id));
@@ -148,7 +204,7 @@ export class McServer extends EventEmitter {
           Object.assign(now, { gamemode: rules.gamemode, hardcore: rules.hardcore });
           await fs.writeFile(path.join(dir, 'server.properties'), properties(await fs.readFile(path.join(dir, 'server.properties'), 'utf8').catch(() => ''), {
             'server-ip': bindIp, 'server-port': port, 'level-name': 'world', 'online-mode': m.online, 'enforce-secure-profile': false, 'max-players': 10, motd: `Nearlan: ${m.name}`, 'spawn-protection': 0, 'enable-rcon': false, 'enable-query': false, 'enable-jmx-monitoring': false, 'management-server-enabled': false,
-            'white-list': false, 'allow-flight': true, 'sync-chunk-writes': false, 'view-distance': this.pref().view, 'pause-when-empty-seconds': 60, difficulty: rules.difficulty, gamemode: rules.gamemode, hardcore: rules.hardcore, 'level-seed': m.fresh ? String(o.seed ?? '').slice(0, 40) : '',
+            'white-list': false, 'allow-flight': true, 'sync-chunk-writes': false, ...distances(now.flow, m.mc), 'pause-when-empty-seconds': now.awake ? 0 : 60, difficulty: rules.difficulty, gamemode: rules.gamemode, hardcore: rules.hardcore, 'level-seed': m.fresh ? String(o.seed ?? '').slice(0, 40) : '',
           }));
           await fs.writeFile(path.join(dir, 'eula.txt'), 'eula=true\n'); // kişi Nearlan'da koşulları kabul etti
           await allow?.(java);
@@ -157,14 +213,19 @@ export class McServer extends EventEmitter {
           m.started = Date.now();
           await this.mark(dir, m);
           const { total, free } = this.specs(), gb = now.gb = this.pref(total).ram ?? memoryFor(total, count, free);
+          this.enter(now, 'yukleme');
           return { cwd: dir, args: [this.guard, '90000', java, `-Xmx${gb}G`, '-Xms512M', ...ENGLISH, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-Dlog4j2.formatMsgNoLookups=true', ...run, 'nogui'] };
         },
         finish: (ok) => this.finish(now, ok),
         failure: (e) => this.failure(now, e),
       });
+      now.openMs = Date.now() - now.at;
+      this.emit('opened');
+      await this.keepTime(now.m.id, now.openMs).catch(() => {});
       if (now.m.acildi === false && now.m.dirty) { now.m.acildi = true; await this.mark(now.dir, now.m).catch(() => {}); }
     } catch (e) {
       if (this.now === now) this.now = null;
+      if (['ERKEN_KAPANDI', 'HAZIR_OLMADI'].includes(e.message)) this.emit('failed');
       this.emit('change');
       throw e;
     }
@@ -504,11 +565,23 @@ export class McServer extends EventEmitter {
     if (!now?.snap || this.servers.status !== 'calisiyor') return null;
     now.saving ??= (async () => {
       await now.light?.catch(() => {}); // haritanın kaydı sürüyorsa onun "kaydedildi" satırı bizimki sanılmasın
-      const saved = this.saved();
-      this.servers.sendCommand('save-off');
-      this.servers.sendCommand('save-all flush');
-      try { await saved; return await now.snap.take(); } finally { this.servers.sendCommand('save-on'); now.saving = null; }
+      try { return await this.still(() => now.snap.take()); } finally { now.saving = null; }
     })();
+    return now.saving;
+  }
+  /** Sunucu kaydedip yazmayı durdurur, iş bitince sürdürür. */
+  async still(job) {
+    const saved = this.saved();
+    this.servers.sendCommand('save-off');
+    this.servers.sendCommand('save-all flush');
+    try { await saved; return await job(); } finally { this.servers.sendCommand('save-on'); }
+  }
+  /** Panelin yedeği: job(dünya klasörü) çalışırken dünya dosyaları değişmez. */
+  async copyWorld(job) {
+    const { now } = this;
+    if (!now?.dir || this.servers.status !== 'calisiyor') throw new Error('SUNUCU_KAPALI');
+    while (now.saving) await now.saving.catch(() => {});
+    now.saving = (async () => { await now.light?.catch(() => {}); try { return await this.still(() => job(path.join(now.dir, 'world'))); } finally { now.saving = null; } })();
     return now.saving;
   }
   /** Sunucuyu kapatır ve son hâlini devre hazırlar; dünya, karşı taraf alana kadar burada da durur. */
@@ -685,6 +758,8 @@ export class McServer extends EventEmitter {
       // Kişinin yetkili listesi ya da dünyası varsa klasöre dokunulmaz.
       const own = ((await fs.stat(path.join(dir, 'ops.json')).catch(() => null))?.size ?? 0) > 2;
       if (m?.dirty) continue;
+      // Bilgisayar kayıt sırasında kapandıysa ara yedekler kalır; dünya yerine konduktan sonra işe yaramazlar.
+      if (m && await has('.anlik')) await drop(path.join(dir, '.anlik'), 'ara yedekler');
       if (!m) { if (!own && !(await has('world')) && !(await has('nearlan.json'))) await drop(dir, 'bos'); else if (await has('mods') && !(await has('world'))) await drop(path.join(dir, 'mods'), 'modlar'); continue; }
       // Hiç açılamamış yeni dünya: yayımlanmış hâli yok, kapanmış bir sunucudan kalma dünyası da olamaz.
       if (m.fresh === true && m.rev === null && !own) { fresh.push({ dir, m, at: (await fs.stat(path.join(dir, 'nearlan.json'))).mtimeMs }); continue; }

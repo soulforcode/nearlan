@@ -37,8 +37,8 @@ export class Friends extends EventEmitter {
     this.timer = setInterval(() => this.tick(), this.tickMs);
     this.tick();
   }
-  async save() {
-    await writeAtomic(this.file, JSON.stringify({ secret: this.secret, list: this.list }, null, 2), { mode: 0o600 });
+  save() {
+    return this.saving = writeAtomic(this.file, JSON.stringify({ secret: this.secret, list: this.list }, null, 2), { mode: 0o600 });
   }
   changed() { this.emit('change'); }
   get id() { return this.node.id; }
@@ -155,5 +155,5 @@ export class Friends extends EventEmitter {
       asked: [...this.asked],
     };
   }
-  async stop() { clearInterval(this.timer); await this.node?.stop(); }
+  async stop() { clearInterval(this.timer); await this.node?.stop(); await this.saving?.catch(() => {}); } // az önce eklenen arkadaş kaybolmasın
 }

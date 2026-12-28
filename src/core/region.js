@@ -9,7 +9,7 @@ const MAX_CHUNK = 32 * 1024 * 1024, SIZE = [0, 1, 2, 4, 8, 4, 8];
 const WANT = new Set(['', 'DataVersion', 'Level', 'sections', 'Sections', 'Status', 'status', 'Y', 'block_states', 'biomes', 'palette', 'Palette', 'data', 'BlockStates', 'Name', 'id', 'Blocks', 'Data', 'Add']);
 
 /** NBT'den gereken alanlar. Sayı dizileri Buffer olarak kalır. */
-export function readNbt(b, want = WANT) {
+export function readNbt(b, want = WANT, most = 8192) {
   let p = 0;
   const str = () => { const n = b.readUInt16BE(p), s = b.toString('utf8', p + 2, p + 2 + n); p += 2 + n; return s; };
   const count = () => { const n = b.readInt32BE(p); p += 4; if (n > b.length) throw new Error('BOZUK'); return Math.max(0, n); };
@@ -25,7 +25,7 @@ export function readNbt(b, want = WANT) {
   const read = (t, depth) => {
     if (depth > 20) throw new Error('BOZUK');
     if (t === 10) { const o = {}; for (let k; (k = b.readUInt8(p++));) { const n = str(); if (want.has(n)) o[n] = read(k, depth + 1); else skip(k, 0); } return o; }
-    if (t === 9) { const k = b.readUInt8(p++), n = count(), out = []; if (n > 8192) throw new Error('BOZUK'); for (let i = 0; i < n && k; i++) out.push(read(k, depth + 1)); return out; }
+    if (t === 9) { const k = b.readUInt8(p++), n = count(), out = []; if (n > most) throw new Error('BOZUK'); for (let i = 0; i < n && k; i++) out.push(read(k, depth + 1)); return out; }
     if (t === 8) return str();
     if (t === 7) return cut(count()); if (t === 11) return cut(4 * count()); if (t === 12) return cut(8 * count());
     const at = p;

@@ -11,6 +11,7 @@ import { misfit } from './mod-file.js';
 import { plainText } from './mod-text.js';
 import { LoaderInstaller, loaderVersions, versionId } from './mod-loaders.js';
 import { dotlessI, withEnglish } from './jvm-args.js';
+import { ModLog, listOf } from './mod-log.js';
 import { LOADERS, MAX_MODS, cleanShare, isLoader, isLoaderVersion, isMcVersion, joinLoader, safeFile, safeJar, shareKey, splitLoader } from './mod-list.js';
 
 export const MODRINTH = 'https://api.modrinth.com/v2/';
@@ -76,6 +77,7 @@ export class ModManager extends EventEmitter {
     this.loaders = {}; // yükleyici -> (Minecraft sürümü -> yükleyici sürümü)
     this.busy = null;
     this.queue = Promise.resolve();
+    this.log = new ModLog({ dataDir });
   }
   /** Windows'un dilleri; Türkçe varsa oyunun Java'sı İngilizce çalıştırılır. */
   setLocales(locales) { this.english = dotlessI(locales); }
@@ -97,6 +99,7 @@ export class ModManager extends EventEmitter {
     }
     await fs.rm(this.work, { recursive: true, force: true }).catch(() => {});
     await this.scan();
+    await this.log.load();
     if (this.english && await this.selectProfile(null).catch(() => false)) await this.save(); // önceki sürümlerin eklediği profil
   }
   async save() {
@@ -121,12 +124,14 @@ export class ModManager extends EventEmitter {
   }
 
   /** İşler sırayla yapılır; iki tıklama aynı klasörde çakışmaz. */
-  run(text, job) {
+  run(text, job, { back = false } = {}) {
     const p = this.queue.then(async () => {
       this.step(text, 0);
+      const before = listOf(this.state, this.handOn), { dir } = this;
       try { return await job(); } finally {
         this.busy = null;
         await this.scan().catch(() => {});
+        if (this.dir === dir) await this.log.record(before, listOf(this.state, this.handOn), { mc: this.state.mc, back }).catch(() => {});
         this.emit('change');
       }
     });
@@ -391,6 +396,22 @@ export class ModManager extends EventEmitter {
       return { mc };
     });
   }
+  /** Bütün modları seçili sürümün en yenisine geçirir. Yeni sürümü bulunamayan mod, gerektirdikleriyle birlikte olduğu gibi kalır. Dönüş: değişen mod sayısı. */
+  updateAll() {
+    return this.run('Mod güncellemeleri aranıyor', async () => {
+      if (this.state.pack) throw new Error('PAKET_VAR');
+      const { mc, type, mods } = this.state, was = new Map(mods.map((m) => [m.project, m]));
+      if (!mods.length) return 0;
+      const next = new Map((await this.convert(mods, mc, type)).mods.map((m) => [m.project, m]));
+      const keep = (p) => { if (next.has(p) || !was.has(p)) return; next.set(p, was.get(p)); was.get(p).needs.forEach(keep); };
+      for (const m of mods) if (!m.auto) keep(m.project);
+      const list = [...next.values()], n = list.filter((m) => was.get(m.project)?.version !== m.version).length;
+      if (n) await this.apply({ mc, type, loader: null, mods: list });
+      return n;
+    });
+  }
+  /** Güncellemeden önceki listeye döner. */
+  restoreList({ mc, type, loader, mods }) { return this.run('Eski modlara dönülüyor', () => this.apply({ mc, type, loader, mods }), { back: true }); }
   /** Geçilecek sürüm. Yükleyici değişirken seçili Minecraft sürümünü desteklemiyorsa uygun olana geçilir. */
   async target(mc, type, was) {
     if (!isLoader(type)) throw new Error('YUKLEYICI_YOK');

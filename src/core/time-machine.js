@@ -26,16 +26,16 @@ export function keepList(list, now) {
 
 export class TimeMachine extends EventEmitter {
   /** worlds: WorldManager. İşler onun sırasına girer; aynı anda dünya alışverişi yapılmaz. */
-  constructor({ dataDir, worlds, now = Date.now, tickMs = 60000, everyMs = 20 * 60000, maxBytes = 10 * 1024 ** 3, waitMs = 2000 }) {
+  constructor({ dataDir, worlds, now = Date.now, tickMs = 60000, everyMs = 20 * 60000, maxBytes = 10 * 1024 ** 3, waitMs = 2000, rest = 1 }) {
     super();
-    Object.assign(this, { root: path.join(dataDir, 'zaman'), worlds, now, everyMs, maxBytes, waitMs });
+    Object.assign(this, { root: path.join(dataDir, 'zaman'), worlds, now, everyMs, maxBytes, waitMs, rest });
     this.file = path.join(this.root, 'liste.json');
     this.list = []; // [{ key, dir, name, on, seen, snaps: [{ at, why, print, size }] }]
     this.bytes = 0;
     this.error = null;
     if (tickMs) this.timer = setInterval(() => this.tick().catch(() => {}), tickMs);
   }
-  stop() { clearInterval(this.timer); }
+  stop() { clearInterval(this.timer); this.stopped = true; }
   async load() {
     const s = await fs.readFile(this.file, 'utf8').then(JSON.parse).catch(() => null);
     this.list = (Array.isArray(s) ? s : []).filter((w) => typeof w?.dir === 'string' && w.key === keyOf(w.dir) && Array.isArray(w.snaps))
@@ -54,7 +54,7 @@ export class TimeMachine extends EventEmitter {
     for (const e of await fs.readdir(path.join(this.root, 'parca'), { recursive: true, withFileTypes: true }).catch(() => [])) if (e.isFile()) n += (await fs.stat(path.join(e.parentPath, e.name)).catch(() => ({ size: 0 }))).size;
     return n;
   }
-  view() { return { bytes: this.bytes, error: this.error, worlds: this.list.filter((w) => w.on || w.snaps.length).map((w) => ({ key: w.key, folder: path.basename(w.dir), name: w.name, on: w.on, snaps: w.snaps.map(({ at, why, size }) => ({ at, why, size })).reverse() })) }; }
+  view() { return { bytes: this.bytes, error: this.error, worlds: this.list.filter((w) => w.on || w.snaps.length).map((w) => ({ key: w.key, folder: path.basename(w.dir), name: w.name, on: w.on, snaps: w.snaps.map(({ at, why, size, ok }) => ({ at, why, size, ok: ok ?? null })).reverse() })) }; }
 
   entry(dir, name) {
     let w = this.list.find((x) => x.key === keyOf(dir));
@@ -94,15 +94,50 @@ export class TimeMachine extends EventEmitter {
         this.emit('change');
       }
     } finally { this.ticking = false; }
+    // Eski yedekler de sırayla denetlenir: bakış başına bir tane, en yeniden başlayarak.
+    const left = this.list.flatMap((w) => w.snaps.filter((s) => s.ok === undefined).map((s) => ({ w, s }))).sort((a, b) => b.s.at - a.s.at)[0];
+    if (left) await this.check(left.w, left.s);
+  }
+  /** Yedek gerçekten açılabiliyor mu? Her parça okunur ve içeriği adıyla karşılaştırılır. Sağlam yedeklerle ortak parçalar yeniden okunmaz. */
+  check(w, s) {
+    this.checking = (this.checking ?? Promise.resolve()).then(() => this.verify(w, s)).catch(() => {});
+    return this.checking;
+  }
+  async verify(w, s) {
+    if (s.ok !== undefined || this.stopped || !w.snaps.includes(s)) return;
+    const good = new Set(), bad = [];
+    for (const x of this.list) for (const y of x.snaps) if (y.ok === true) for (const f of await this.read(x, y.at).catch(() => [])) good.add(f.h);
+    const list = await this.read(w, s.at).catch(() => null), read = async (h) => { const b = await fs.readFile(this.blob(h)).then((z) => inflate(z)); if (createHash('sha256').update(b).digest('hex') !== h) throw new Error('DUNYA_BOZUK'); return b; };
+    for (const { h } of list ?? []) {
+      if (good.has(h)) continue;
+      const t0 = Date.now();
+      try { await read(h); good.add(h); } catch (e) { if (['EBUSY', 'EPERM', 'EMFILE', 'ENOMEM'].includes(e.code)) return; bad.push(h); } // geçici engel: sonra yeniden bakılır
+      if (this.stopped || !w.snaps.includes(s)) return;
+      await new Promise((r) => setTimeout(r, (Date.now() - t0) * this.rest)); // oyun aynı bilgisayarda sürüyor olabilir
+    }
+    const level = list?.find((f) => f.n === 'level.dat');
+    let ok = Boolean(level) && !bad.length;
+    if (ok) try { readLevel(await read(level.h)); } catch { ok = false; }
+    if (!w.snaps.includes(s)) return; // bu arada eskidi ve silindi
+    s.ok = ok;
+    // Bozuk parça kaldırılır ki bir sonraki yedek onu dünyanın kendisinden yeniden alsın.
+    for (const h of bad) { this.bytes -= (await fs.stat(this.blob(h)).catch(() => null))?.size ?? 0; await fs.rm(this.blob(h), { force: true }).catch(() => {}); }
+    await this.save();
+    if (!ok) this.emit('bad', { name: w.name, at: s.at });
+    this.emit('change');
   }
   /** Değişen bir şey yoksa yeni yedek oluşmaz. */
+  /** Açık sunucudaki dünyanın yedeği; dir: dünyanın Minecraft'taki klasörü. */
+  live(dir, name, from, why = 'elle') { return this.snap(this.entry(dir, name), why, from); }
+  of(dir) { return this.list.find((x) => x.key === keyOf(dir)) ?? null; }
   take(w, why) { return this.worlds.run(why === 'elle' ? 'Dünya yedekleniyor' : null, () => this.snap(w, why)); }
 
-  async snap(w, why) {
+  /** from: dünya o an sunucuda açıksa dosyaların okunacağı yer. */
+  async snap(w, why, from = w.dir) {
     for (let i = 0; i < 4; i++) {
       if (i) await new Promise((r) => setTimeout(r, this.waitMs));
-      const before = await files(w.dir), print = printOf(before), last = w.snaps.at(-1);
-      if (last?.print === print) return last;
+      const before = await files(from), print = printOf(before), last = w.snaps.at(-1);
+      if (last?.print === print && last.ok !== false) return last;
       const size = before.reduce((s, f) => s + f.size, 0), disk = await fs.statfs(this.worlds.savesDir()).catch(() => null);
       if (disk && disk.bavail * disk.bsize < size + 2 * 1024 ** 3) throw new Error('DISK_DOLU');
       const old = new Map((last ? await this.read(w, last.at).catch(() => []) : []).map((f) => [f.n, f])), out = [];
@@ -112,7 +147,7 @@ export class TimeMachine extends EventEmitter {
           out.push(p && p.s === f.size && p.m === f.mtime && await exists(this.blob(p.h)) ? p : { n: f.name, s: f.size, m: f.mtime, h: await this.put(f.full) });
         }
         // Oyun bu sırada yazdıysa dosyalar birbirini tutmayabilir; sakin bir anda yeniden denenir.
-        if (printOf(await files(w.dir)) !== print) continue;
+        if (printOf(await files(from)) !== print) continue;
       } catch (e) { if (['ENOENT', 'EBUSY'].includes(e.code)) continue; throw e; }
       const snap = { at: Math.max(this.now(), (last?.at ?? 0) + 1), why, print, size };
       await fs.mkdir(path.dirname(this.manifest(w, snap.at)), { recursive: true });
@@ -122,6 +157,7 @@ export class TimeMachine extends EventEmitter {
       await this.prune(w);
       await this.save();
       this.emit('change');
+      this.check(w, snap);
       return snap;
     }
     throw new Error('DUNYA_ACIK');
@@ -160,6 +196,17 @@ export class TimeMachine extends EventEmitter {
       await fs.rm(this.manifest(w, s.at), { force: true });
       for (const { h } of l) if (!used.has(h)) { used.add(h); const n = (await fs.stat(this.blob(h)).catch(() => null))?.size ?? 0; await fs.rm(this.blob(h), { force: true }); this.bytes -= n; }
     }
+  }
+  /** Dünyanın yalnız son n yedeği kalır. */
+  thin(dir, n) {
+    return this.worlds.run('Yedekler siliniyor', async () => {
+      const w = this.of(dir);
+      if (!w || w.snaps.length <= n) return;
+      const gone = w.snaps.slice(0, -n).map((s) => [w, s]);
+      w.snaps = w.snaps.slice(-n);
+      await this.sweep(gone);
+      await this.save();
+    }).finally(() => this.emit('change'));
   }
   forget(key) {
     return this.worlds.run('Yedekler siliniyor', async () => {

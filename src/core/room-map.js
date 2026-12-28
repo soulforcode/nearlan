@@ -1,7 +1,7 @@
 // Haritanın odadaki tarafı. Sunucuyu açan kişi haritayı çizer; diğerleri resimleri, konumları ve işaretleri doğrudan ondan alır.
 // Karşıdan gelen her şey güvenilmez sayılır ve burada temizlenir. Konumunu gizleyenin yeri sunucuyu açanın bilgisayarından dışarı çıkmaz.
 import { EventEmitter } from 'node:events';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { moveFile, writeAtomic } from './disk.js';
@@ -11,7 +11,7 @@ import { cleanWorldName, isRev } from './world-info.js';
 import { isOpen } from './worlds.js';
 
 export const MARK_ICONS = ['ev', 'kazma', 'kapi', 'bayrak', 'sandik', 'olum'];
-export const MAX_MARKS = 200;
+export const MAX_MARKS = 200, MAX_OWN = 10; // MAX_OWN: bir kişinin herkese gösterebileceği işaret sayısı
 const FAR = 3e7, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const int = (n, max = FAR) => (Number.isFinite(n) && Math.abs(n) <= max ? Math.floor(n) : null);
 export const cleanLabel = (s) => String(s ?? '').normalize('NFC').replace(/[\p{C}<>]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 32);
@@ -21,7 +21,7 @@ const spot = (o) => { const d = int(o?.d, 3), x = int(o?.x), y = int(o?.y, 4096)
 export function cleanMarks(l) {
   return (Array.isArray(l) ? l : []).slice(0, MAX_MARKS).flatMap((m) => {
     const p = spot(m), name = cleanLabel(m?.name);
-    return p && name && /^[0-9a-f]{8}$/.test(m.id) ? [{ id: m.id, name, icon: MARK_ICONS.includes(m.icon) ? m.icon : 'bayrak', ...p, by: cleanLabel(m.by), at: int(m.at, 1e14) ?? 0 }] : [];
+    return p && name && /^[0-9a-f]{8}$/.test(m.id) ? [{ id: m.id, name, icon: MARK_ICONS.includes(m.icon) ? m.icon : 'bayrak', ...p, by: cleanLabel(m.by), at: int(m.at, 1e14) ?? 0, ...(/^[0-9a-f]{12}$/.test(m.u ?? '') ? { u: m.u } : {}) }] : [];
   });
 }
 const cleanTiles = (l) => (Array.isArray(l) ? l : []).slice(0, MAX_TILES).filter((t) => Array.isArray(t) && t.length === 4 && t.every(Number.isInteger) && t[0] >= 0 && t[0] <= 2 && Math.abs(t[1]) < 1e5 && Math.abs(t[2]) < 1e5 && t[3] > 0);
@@ -140,20 +140,24 @@ export class RoomMap extends EventEmitter {
       }) : [],
     };
   }
+  /** İşareti koyanın değişmeyen imzası: adını değiştiren sınırı aşamaz. */
+  sign(m) { return createHash('sha256').update(String(m.peer ?? m.id)).digest('hex').slice(0, 12); }
   async change(src, m, o) {
     const data = await this.load(src), R = this.room;
     if (o?.is === 'sil') {
       const x = data.marks.find((k) => k.id === o.no);
       if (!x) return;
-      if (x.by !== m.name && m.id !== this.self && !R.members.find((k) => k.id === m.id)?.owner) throw new Error('ISARET_BASKASININ');
+      if ((x.u ? x.u !== this.sign(m) : x.by !== m.name) && m.id !== this.self && !R.members.find((k) => k.id === m.id)?.owner) throw new Error('ISARET_BASKASININ');
       data.marks = data.marks.filter((k) => k !== x);
     } else {
       const p = spot(o), name = cleanLabel(o?.name), recent = (this.used.get(m.id) ?? []).filter((t) => Date.now() - t < 60000);
       if (!p || p.d > 2 || !name || !MARK_ICONS.includes(o.icon)) throw new Error('GECERSIZ');
       if (data.marks.length >= MAX_MARKS || recent.length >= 20) throw new Error('ISARET_COK');
+      const u = this.sign(m);
+      if (data.marks.filter((k) => (k.u ? k.u === u : k.by === m.name)).length >= MAX_OWN) throw new Error('ISARET_SINIR');
       this.used.set(m.id, [...recent, Date.now()]);
       const h = await this.map.height(src.id, p.d, p.x, p.z);
-      data.marks = [...data.marks, { id: randomBytes(4).toString('hex'), name, icon: o.icon, ...p, y: h === null ? null : h + 1, by: m.name, at: Date.now() }];
+      data.marks = [...data.marks, { id: randomBytes(4).toString('hex'), name, icon: o.icon, ...p, y: h === null ? null : h + 1, by: m.name, at: Date.now(), u }];
     }
     await writeAtomic(data.file, JSON.stringify(data.marks)); // iki kişi aynı anda işaretlerse sırayla yazılır
     if (data.at) await this.keep(src, data);
@@ -225,7 +229,9 @@ export class RoomMap extends EventEmitter {
   }
   /** Ekranın gördüğü. have: ekrandaki karo listesinin { id, kok, no } değerleri; aynıysa liste yeniden gönderilmez. */
   async see(have = {}) {
-    const src = await this.source(), pack = (state, m, why = null) => ({ state, why, self: this.self, me: this.me(), map: m && { ...m, tiles: have.id === m.id && have.kok === m.kok && have.no === m.no ? null : m.tiles } });
+    const src = await this.source();
+    await this.openSecrets(src?.id ?? this.last?.id ?? this.room?.world?.id);
+    const pack = (state, m, why = null) => ({ state, why, self: this.self, me: this.me(), map: m && { ...m, marks: [...m.marks, ...this.secret(m.id).map((k) => ({ ...k, ozel: true }))], tiles: have.id === m.id && have.kok === m.kok && have.no === m.no ? null : m.tiles } });
     if (src) {
       this.touch();
       const m = await this.state(src, this.self);
@@ -263,8 +269,31 @@ export class RoomMap extends EventEmitter {
       return b;
     } finally { await fs.rm(part, { force: true }).catch(() => {}); }
   }
+  // "Sadece ben göreyim" işaretleri bu bilgisayardan dışarı çıkmaz, sunucuyu açana da gitmez.
+  secret(id) { return this.secrets?.id === id ? this.secrets.marks : []; }
+  async openSecrets(id) {
+    if (!isRev(id) || this.secrets?.id === id) return;
+    const marks = cleanMarks(await fs.readFile(path.join(this.root, `ozel-${id}.json`), 'utf8').then(JSON.parse).catch(() => []));
+    if (this.secrets?.id !== id) this.secrets = { id, marks };
+  }
+  async hide(o) {
+    const id = (await this.source())?.id ?? this.last?.id;
+    await this.openSecrets(id);
+    if (!this.secrets || this.secrets.id !== id) throw new Error('HARITA_YOK');
+    const p = spot(o), name = cleanLabel(o?.name);
+    if (o.is === 'sil') this.secrets.marks = this.secrets.marks.filter((k) => k.id !== o.no);
+    else {
+      if (!p || p.d > 2 || !name || !MARK_ICONS.includes(o.icon)) throw new Error('GECERSIZ');
+      if (this.secrets.marks.length >= MAX_MARKS) throw new Error('ISARET_COK');
+      const h = this.last?.own ? await this.map.height(id, p.d, p.x, p.z) : null;
+      this.secrets.marks = [...this.secrets.marks, { id: randomBytes(4).toString('hex'), name, icon: o.icon, ...p, y: h === null ? null : h + 1, by: '', at: Date.now() }];
+    }
+    await fs.mkdir(this.root, { recursive: true });
+    await writeAtomic(path.join(this.root, `ozel-${id}.json`), JSON.stringify(this.secrets.marks));
+  }
   /** İşaret ekler ya da siler; dönüş ekranın yeni hâli. */
   async mark(o) {
+    if (o?.ozel === true) { await this.hide(o); return this.see(); }
     const src = await this.source(), R = this.room;
     if (src) await this.change(src, R.members.find((m) => m.id === this.self), o);
     else { const { is, no, name, icon, d, x, z } = o ?? {}; this.got(await this.ask({ t: 'haritaIsaret', is, no, name, icon, d, x, z })); }

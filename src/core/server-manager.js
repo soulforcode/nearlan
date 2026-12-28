@@ -31,7 +31,10 @@ export class ServerManager extends EventEmitter {
   }
   addLog(line) {
     // Renk kodlarını ve denetim karakterlerini temizle.
-    const clean = line.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/[^\P{Cc}\t]/gu, '').slice(0, 2000);
+    const full = line.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/[^\P{Cc}\t]/gu, ''), clean = full.slice(0, 2000);
+    const p = /^nearlan-surec (\d{1,10})$/.exec(clean);
+    if (p) { this.pid = Number(p[1]); return; }
+    if (this.tap?.(full)) return; // Sunucu Paneli'nin sorduğunun yanıtı; eşya listeleri uzun olabilir
     this.emit('line', clean);
     if (this.hush?.(clean)) return; // Nearlan'ın kendi sorusunun yanıtı
     this.log.push(clean);
@@ -191,7 +194,7 @@ export class ServerManager extends EventEmitter {
         return (d) => {
           rest += text.write(d);
           const parts = rest.split(/\r?\n/);
-          rest = parts.pop().slice(-8192);
+          rest = parts.pop().slice(-1048576);
           for (const l of parts) {
             this.addLog(l);
             if (recipe.hazir.metin && l.includes(recipe.hazir.metin)) settle();
@@ -214,6 +217,7 @@ export class ServerManager extends EventEmitter {
       child.once('error', (e) => settle(new Error('PROGRAM_ACILMADI', { cause: e })));
       child.once('exit', (code) => {
         this.child = null;
+        this.pid = null;
         clearTimeout(hung);
         if (!settled) { // son satırlar (kapanma nedeni) okunmadan karar verilmez
           const end = () => settle(this.abort.signal.aborted ? new Error('IPTAL') : Object.assign(new Error('ERKEN_KAPANDI'), { code }));

@@ -8,7 +8,7 @@ import { moveFile, writeAtomic } from './disk.js';
 import { hashFile, unzip } from './download.js';
 import { readLevel, withoutPlayer } from './level-dat.js';
 import { HISTORY, MAX_WORLD, cleanWorldName, compareWorld, isRev } from './world-info.js';
-import { writeZip } from './zip-write.js';
+import { HALF, writeZip } from './zip-write.js';
 
 const KEEP = 3; // her dünya için saklanan sürüm sayısı
 const SKIP = new Set(['session.lock']);
@@ -58,11 +58,15 @@ export class WorldManager extends EventEmitter {
     this.list = (Array.isArray(s?.list) ? s.list : []).filter((w) => isRev(w?.id) && isRev(w.rev) && typeof w.dir === 'string' && Array.isArray(w.hist) && Number.isInteger(w.no));
     // Değiştirme sırasında uygulama ya da bilgisayar kapandıysa eski dünya yerine konur.
     if (s?.swap && !(await exists(s.swap.dir)) && await exists(s.swap.old)) await fs.rename(s.swap.old, s.swap.dir).catch(() => {});
+    // Yazılırken yarıda kalan paketler
+    for (const id of await fs.readdir(this.store).catch(() => [])) for (const n of await fs.readdir(path.join(this.store, id)).catch(() => [])) if (n.endsWith(HALF)) await fs.rm(path.join(this.store, id, n), { force: true }).catch(() => {});
   }
   async save(swap) {
     await writeAtomic(this.file, JSON.stringify({ list: this.list, swap }, null, 2));
   }
   zipOf(id, rev) { return path.join(this.store, id, `${rev}.zip`); }
+  /** Dünyayı Nearlan'ın listesinden çıkarır; Minecraft'taki klasörü durur. */
+  async forget(id) { this.list = this.list.filter((w) => w.id !== id); await this.save(); await this.scan(); }
   entry(id) { return this.list.find((w) => w.id === id) ?? null; }
   view() { return { saves: this.saves, known: this.list.map(({ id, name, no, dir, auto }) => ({ id, name, no, folder: path.basename(dir), auto: auto !== false })), busy: this.busy, found: this.found ?? true }; }
 
@@ -142,7 +146,7 @@ export class WorldManager extends EventEmitter {
   /** Son birkaç sürüm ve yedek saklanır. */
   async prune(w) {
     const dir = path.join(this.store, w.id), all = [];
-    for (const n of await fs.readdir(dir)) if (n !== `${w.rev}.zip`) all.push({ n, t: (await fs.stat(path.join(dir, n))).mtimeMs });
+    for (const n of await fs.readdir(dir)) if (n !== `${w.rev}.zip` && !n.endsWith(HALF)) all.push({ n, t: (await fs.stat(path.join(dir, n))).mtimeMs });
     for (const { n } of all.sort((a, b) => b.t - a.t).slice(KEEP - 1)) await fs.rm(path.join(dir, n), { force: true });
   }
 

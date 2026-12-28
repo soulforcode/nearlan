@@ -9,6 +9,7 @@ const child = spawn(program, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHid
 
 // Nearlan gittiyse yazacak yer yoktur; sunucu bundan etkilenmesin.
 for (const s of [process.stdout, process.stderr, child.stdin]) s.on('error', () => {});
+if (child.pid) process.stdout.write(`nearlan-surec ${child.pid}\n`); // bellek ve yük ölçümü için
 child.stdout.on('data', (d) => process.stdout.write(d));
 child.stderr.on('data', (d) => process.stderr.write(d));
 child.on('error', (e) => { process.stderr.write(`${e.message}\n`); process.exit(127); });

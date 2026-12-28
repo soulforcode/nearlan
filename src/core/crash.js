@@ -248,7 +248,13 @@ export class CrashDoctor extends EventEmitter {
   async turnOff(file) {
     const x = this.last?.suspects.find((s) => s.file === file);
     if (!x) throw new Error('COKME_ESKI');
-    const at = Date.now(), dir = this.mods.dir;
+    await this.pause(x);
+    x.off = true;
+    this.emit('change');
+  }
+  /** Modu kapatır ve kapatılanlar listesine yazar; oradan yeniden açılabilir. x: { file, title, project } */
+  async pause(x) {
+    const { file } = x, at = Date.now(), dir = this.mods.dir;
     if (x.project) {
       const gone = await this.mods.turnOff(x.project);
       for (const m of gone) this.state.off.unshift({ id: `${m.project}`, title: m.title, project: m.project, dir, at });
@@ -258,7 +264,6 @@ export class CrashDoctor extends EventEmitter {
     }
     const ids = new Set();
     this.state.off = this.state.off.filter((o) => !ids.has(o.dir + o.id) && ids.add(o.dir + o.id)).slice(0, KEEP_OFF);
-    x.off = true;
     await this.save();
     this.emit('change');
   }

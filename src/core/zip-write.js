@@ -3,15 +3,19 @@ import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { crc32, deflateRaw } from 'node:zlib';
+import { moveFile } from './disk.js';
 
 const deflate = promisify(deflateRaw);
 const MAX_FILES = 60000, MAX_TOTAL = 0xf0000000;
+
+/** Yazılması sürenin adı böyle biter; bilgisayar o sırada kapanırsa yarım dosya gerçek paket sanılmaz. */
+export const HALF = '.yarim';
 
 /** entries: [{ name, read: () => Buffer, size }]. Özet ve boyutu verir. */
 export async function writeZip(entries, dest, { onProgress, maxTotal = MAX_TOTAL } = {}) {
   if (entries.length > MAX_FILES) throw new Error('DUNYA_BUYUK');
   const all = entries.reduce((s, e) => s + e.size, 0) || 1;
-  const fh = await fs.open(dest, 'w');
+  const tmp = dest + HALF, fh = await fs.open(tmp, 'w');
   const hash = createHash('sha256'), dir = [];
   let off = 0, done = 0;
   const put = async (b) => { off += b.length; if (off > maxTotal) throw new Error('DUNYA_BUYUK'); hash.update(b); await fh.write(b); };
@@ -35,6 +39,7 @@ export async function writeZip(entries, dest, { onProgress, maxTotal = MAX_TOTAL
     await put(cd);
     await put(end);
     await fh.close();
+    await moveFile(tmp, dest);
     return { size: off, sha256: hash.digest('hex') };
-  } catch (e) { await fh.close().catch(() => {}); await fs.rm(dest, { force: true }); throw e; }
+  } catch (e) { await fh.close().catch(() => {}); await fs.rm(tmp, { force: true }); throw e; }
 }
