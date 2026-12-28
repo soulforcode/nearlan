@@ -3,9 +3,9 @@ import { locale, t, tr } from './i18n.js';
 import { THEMES } from './themes.js';
 import { icon } from './icons.js';
 
-const st = { doctor: null, from: null, report: null, reportOpen: false, story: '' };
+const st = { doctor: null, from: null, report: null, reportOpen: false, story: '', hook: '' };
 
-export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirmed, getV, render, brand, langPicker, goBack, openPage, openGuide, faces, modViews }) {
+export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirmed, getV, render, brand, langPicker, goBack, openPage, openGuide, openStorage, faces, modViews }) {
   const back = () => btn(t`← Geri`, goBack, { cls: 'yazi', 'data-k': 'geri' });
   const themeNames = () => ({ grafit: t`Grafit`, gece: t`Gece mavisi`, orman: t`Orman`, murdum: t`Mürdüm`, kum: t`Kum (açık)`, kar: t`Kar (açık)` });
 
@@ -23,8 +23,18 @@ export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirme
           !V.app.store && box('autostart', t`Windows ile birlikte aç`, t`Bilgisayar açılınca pencere göstermeden saatin yanında başlar.`)),
         h('section.adim', {}, h('h2', {}, t`Davet ve görünürlük`),
           !V.app.store && box('links', t`Davet linklerini Nearlan'da aç`, t`Linke tıklayınca oda sorulur, sen onaylamadan girilmez.`),
-          s.discordReady && box('presence', t`Discord profilimde göster`, t`Oynadığın oyun ve odadaki kişi sayısı görünür. Oda kodu ve arkadaşların görünmez.`)),
-        h('div.satir.sar', {}, btn(t`Grup istatistikleri`, () => openPage('istatistik'), { 'data-k': 'istatistik' }), btn(t`Kullanım kılavuzu`, () => act('kilavuz'), { 'data-k': 'kilavuz' }), btn(t`Sorun bildir`, openReport, { 'data-k': 'rapor' }), !V.session && btn(t`Rehberi yeniden aç`, openGuide, { 'data-k': 'rehber' }), h('span.kucuk.soluk', {}, `Nearlan ${V.app.version}`))))];
+          s.discordReady && box('presence', t`Discord profilimde göster`, t`Oynadığın oyun ve odadaki kişi sayısı görünür. Oda kodu ve arkadaşların görünmez.`), news(V.hook)),
+        h('div.satir.sar', {}, btn(t`Grup istatistikleri`, () => openPage('istatistik'), { 'data-k': 'istatistik' }), btn(t`Depolama`, openStorage, { 'data-k': 'depolama' }), btn(t`Kullanım kılavuzu`, () => act('kilavuz'), { 'data-k': 'kilavuz' }), btn(t`Sorun bildir`, openReport, { 'data-k': 'rapor' }), !V.session && btn(t`Rehberi yeniden aç`, openGuide, { 'data-k': 'rehber' }), h('span.kucuk.soluk', {}, `Nearlan ${V.app.version}`))))];
+  }
+
+  /** Sunucu açılınca Discord kanalına yazma. Adres gizlidir, kaydedildikten sonra bir daha gösterilmez. */
+  function news(H) {
+    const save = async () => { if (await act('haber', st.hook)) { st.hook = ''; st.hookOpen = false; say(t`Bağlandı. Kanalına bir deneme iletisi gitti.`); render(); } };
+    return h('div.haber', { 'data-k': 'haber' }, h('div.satir', {}, h('span.doldur', {}, h('b', {}, t`Sunucu açılınca Discord kanalıma yaz`), h('br'), h('span.kucuk.soluk', {}, t`Sunucunun açıldığı ve kaç kişinin oynadığı yazılır. Oda kodu ve oyuncu adları gitmez.`)),
+      H.on ? [h('span.kucuk.iyi', {}, t`Bağlı`), btn(t`Kaldır`, () => act('haber', ''), { cls: 'yazi', busy: 'haber', 'data-k': 'haberkaldir' })] : btn(st.hookOpen ? t`Vazgeç` : t`Bağla`, () => { st.hookOpen = !st.hookOpen; st.hook = ''; render(); }, { 'data-k': 'haberac', 'aria-expanded': Boolean(st.hookOpen) })),
+    H.error && h('p.kucuk.kotu', { role: 'alert' }, t`Discord bu adresi artık kabul etmiyor. Kaldırıp yeniden bağla.`),
+    !H.on && st.hookOpen && [h('p.kucuk.soluk', {}, t`Discord'da kanalın ayarlarını aç, Entegrasyonlar bölümünde bir webhook oluştur ve adresini kopyalayıp buraya yapıştır. Adresi kimseyle paylaşma; bilen herkes kanalına yazabilir.`),
+      h('div.satir', {}, h('input.doldur', { type: 'password', maxLength: 300, value: st.hook, autocomplete: 'off', placeholder: 'https://discord.com/api/webhooks/…', 'aria-label': t`Webhook adresi`, 'data-k': 'haberadres', oninput: (e) => { st.hook = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') save(); } }), btn(t`Kaydet`, save, { cls: 'ana', busy: 'haber', 'data-k': 'haberkaydet' }))]);
   }
 
   // ---- istatistik ----

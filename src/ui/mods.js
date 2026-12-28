@@ -14,7 +14,7 @@ const fresh = () => ({ q: '', cat: null, hits: null, total: 0, searching: false,
 const st = { tab: 'mod', s: { mod: fresh(), paket: fresh(), shader: fresh(), doku: fresh(), paketim: fresh() }, mine: { id: null, making: false, name: '', fill: true, versions: null }, preview: null, look: null, pack: null, ask: null, all: null, pages: {} }; // pages: sekme -> açık olan mod sayfası
 
 /** Ortak yardımcıları app.js verir; böylece ekran parçaları tek yerde kalır. */
-export function createMods({ h, btn, act, say, nf, select, brand, bold, langPicker, getV, render, goBack, confirmRow, ask, confirmed, offList, missing, openPane, closePane, playButton }) {
+export function createMods({ h, btn, act, say, nf, select, brand, bold, langPicker, getV, render, goBack, confirmRow, ask, confirmed, offList, missing, openPane, closePane, playButton, tools }) {
   let timer = null;
   const hand = createHandMods({ h, btn, act, say, bold, getV, icon, nameOf, findMod: (q) => search(q) });
   const modern = () => getV().settings.modView !== 'legacy';
@@ -180,16 +180,16 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
     const off = Boolean(M.busy), main = M.mods.filter((m) => !m.auto), extra = M.mods.filter((m) => m.auto), mine = getV().packs.find((p) => p.active);
     return h('div.zaman', {}, h('div.ic', {}, h('header', {}, h('h2', {}, main.length + M.hand.length ? t`Modlarım (${main.length + M.hand.length})` : t`Modlarım`), M.mc && h('p.soluk', {}, `${nameOf(M.type)}, Minecraft ${M.mc}`),
       M.pack && h('p', {}, bold(t`Kurulu mod paketi: **${M.pack.title}** ${M.pack.number}`)), mine && h('p', {}, bold(t`Kullandığın paket: **${mine.name}**. Eklediğin modlar bu pakete de girer.`))),
-      busyBar(M.busy), askBox(),
+      busyBar(M.busy), askBox(), tools.note(), tools.trial(),
       main.length ? cards(main, { back: 'modlarim' }, (m) => act('modSil', m.project, 'mod'), off) : !M.hand.length && h('div.satir.sar', {}, h('p.soluk.doldur', {}, t`Henüz mod yok.`), btn(t`Mod ara`, () => go('mod'), { cls: 'ana', 'data-k': 'modbul' })),
       helpers(extra, { back: 'modlarim' }), hand.list(M),
       M.extra.length > 0 && h('p.kucuk.soluk', {}, t`Paketin kendi içinden gelenler: ${M.extra.join(', ')}`),
       M.foreign.length > 0 && h('div.uyari', {}, h('p.kucuk', {}, t`Mod klasöründe Nearlan'ın kurmadığı ${M.foreign.length} dosya var. Bunlara dokunulmaz ama oyun onları da yükler.`),
         h('div.satir', {}, btn(t`Tanınanları listeye al`, async () => { const r = await act('modTara', undefined, 'mod'); if (r) say(r.added ? t`${r.added} mod listeye alındı.` : t`Bu sürüm için tanınan mod bulunamadı.`); }, { disabled: off, 'data-k': 'modtara' }))),
       offList(),
-      h('div.satir.sar', {}, main.length > 0 && !M.pack && btn(t`Modları güncelle`, () => changeVersion(M.mc), { disabled: off, 'data-k': 'modguncel' }),
+      h('div.satir.sar', {}, main.length > 0 && !M.pack && btn(t`Modları güncelle`, tools.update, { disabled: off || getV().safe.busy, busy: 'mod', title: t`Önce dünyan yedeklenir. Sunucu yeni modlarla açılmazsa eskilerine dönülür.`, 'data-k': 'modguncel' }),
         btn(t`Mod klasörünü aç`, () => act('modKlasor'), { 'data-k': 'modklasor', disabled: !M.found }), btn(t`Klasörü değiştir`, () => act('modKlasorSec', undefined, 'mod'), { cls: 'yazi', disabled: off, 'data-k': 'modklasorsec' })),
-      h('p.kucuk.soluk.yol', {}, M.dir)));
+      tools.row(), h('p.kucuk.soluk.yol', {}, M.dir)));
   }
 
   // ---- kendi mod paketlerim ----
@@ -403,7 +403,7 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
             btn(t`Şimdi yedekle`, async () => { if (await act('zamanAl', folder, 'zaman')) say(t`Yedek alındı.`); }, { busy: 'zaman', disabled: off, 'data-k': 'zal-' + folder })]),
         w?.snaps.length > 0 && h('ul.yedekler', {}, (st.all === w.key ? w.snaps : w.snaps.slice(0, 5)).map((s) => h('li', { 'data-k': `an-${w.key}-${s.at}` },
           confirmed(`don-${w.key}-${s.at}`) ? confirmRow([t`Dünya ${when(s.at)} hâline dönecek. Şimdiki hâli önce yedeklenir.`, shared && id === shared.id && [' ', t`Bu dünya odayla paylaşıldığı için eski hâli herkese gider.`]], async () => { if (await act('zamanDon', { key: w.key, at: s.at }, 'zaman')) say(t`Dünya o ana döndü.`); })
-            : [h('span.doldur', {}, when(s.at), h('span.soluk', {}, ` · ${whys()[s.why] ?? ''} · ${size(s.size)}`)), btn(t`Bu ana dön`, () => ask(`don-${w.key}-${s.at}`), { disabled: off, 'data-k': 'don' })]))),
+            : [h('span.doldur', {}, when(s.at), h('span.soluk', {}, ` · ${whys()[s.why] ?? ''} · ${size(s.size)}`), s.ok === true && h('span.kucuk.iyi', { title: t`Yedeğin bütün dosyaları okunup denetlendi.` }, ' · ', t`sağlam`), s.ok === false && h('span.kucuk.kotu', { title: t`Yedeğin bazı dosyaları okunamıyor.` }, ' · ', t`bozuk`)), btn(t`Bu ana dön`, () => ask(`don-${w.key}-${s.at}`), { disabled: off, 'data-k': 'don' })]))),
         w?.snaps.length > 0 && h('div.satir.sar', {}, w.snaps.length > 5 && btn(st.all === w.key ? t`Daha az göster` : t`Hepsini göster (${w.snaps.length})`, () => { st.all = st.all === w.key ? null : w.key; render(); }, { cls: 'yazi kucuk' }),
           confirmed('zsil-' + w.key) ? confirmRow(t`Bu dünyanın bütün yedekleri kalıcı olarak silinsin mi? Dünyanın kendisi silinmez.`, () => act('zamanSil', w.key, 'zaman')) : btn(t`Yedekleri sil`, () => ask('zsil-' + w.key), { cls: 'yazi kucuk', disabled: off, 'data-k': 'zsil-' + folder })))),
       T.bytes > 0 && h('p.kucuk.soluk', {}, t`Yedekler toplam ${size(T.bytes)} yer kaplıyor (en fazla 10 GB). Son 8 yedek ve son 14 günün her birinden bir tane tutulur.`)));

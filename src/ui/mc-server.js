@@ -1,14 +1,17 @@
 // Tek tık Minecraft sunucusunun ekran parçaları: dünya seçimi, koşullar, açma; sunucu açıkken komut ve günlük.
-import { t, tr } from './i18n.js';
+import { locale, t, tr } from './i18n.js';
+import { icon } from './icons.js';
 import { grade, linkOf } from '../core/live.js';
 
-const st = { room: null, way: 'tek', pick: null, name: '', mode: 'survival', difficulty: 'normal', mc: null, eula: false, online: null, said: null, upgrade: false, plan: null, key: null, line: '', log: false };
+const st = { room: null, way: 'tek', pick: null, name: '', mode: 'survival', difficulty: 'normal', mc: null, eula: false, online: null, said: null, more: false, upgrade: false, plan: null, key: null };
 
 const ago = (at) => Math.max(0, Math.round((Date.now() - at) / 60000));
 
-export function createMcServer({ h, btn, act, say, nf, select, getV, render, crash, bold }) {
+export function createMcServer({ h, btn, act, say, nf, select, getV, render, crash, bold, confirmRow, ask, confirmed }) {
   const { reason } = crash;
   const params = () => (st.pick === 'yeni' ? { kind: 'yeni' } : st.pick === 'oda' ? { kind: 'oda' } : { kind: 'kayit', folder: st.pick.slice(2) });
+  /** Bu dünya daha önce buradan açıldıysa hesap seçimi hatırlanır. */
+  function remembered() { const V = getV(), l = V.mc.last, id = st.pick === 'oda' ? V.session?.room?.world?.id : V.worlds.saves.find((x) => `k:${x.folder}` === st.pick)?.id; return l && id && l.id === id ? l.online : null; }
   /** Seçilen dünya için sürüm, mod ve hesap bilgisi ana süreçten gelir. */
   async function plan(key) {
     st.key = key;
@@ -16,47 +19,68 @@ export function createMcServer({ h, btn, act, say, nf, select, getV, render, cra
     const r = await window.nearlan.yap('mcPlan', params());
     if (st.key !== key) return;
     st.plan = r.value ?? { failed: true };
-    if (st.said !== st.pick) st.online = r.value?.online ?? true; // kişi bu dünya için kendisi seçtiyse öneri onun yerine geçmez
+    if (st.said !== st.pick) st.online = remembered() ?? r.value?.online ?? true; // kişi bu dünya için kendisi seçtiyse öneri onun yerine geçmez
     st.upgrade = false;
     render();
   }
-  /** Sunucuya ayrılacak RAM ve görüş mesafesi. Seçim hatırlanır. */
+  /** Sunucuya ayrılacak RAM ve akıcılık ayarı. Seçim hatırlanır. */
+  const flowNames = () => ({ akici: t`Akıcı`, dengeli: t`Dengeli`, uzak: t`Uzak görüş` });
   function power(p, busy) {
-    const { ram, view } = getV().mc.prefs, all = [2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 28].filter((n) => n <= p.maxGb);
+    const { ram, flow } = getV().mc.prefs, all = [2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 28].filter((n) => n <= p.maxGb), names = flowNames();
     if (ram && !all.includes(ram)) all.push(ram);
     return [h('div.portsec', {}, h('label.alan', {}, h('span', {}, t`Sunucuya verilecek RAM`), select([['', t`Otomatik: ${p.ramGb} GB (önerilen)`], ...all.sort((a, b) => a - b).map((n) => [String(n), `${n} GB`])], ram ? String(ram) : '', (v) => act('mcAyar', { ram: v ? Number(v) : null }), busy, 'mcram')),
-      h('label.alan', {}, h('span', {}, t`Görüş mesafesi`), select([[6, t`Yakın (en akıcı)`], [8, t`Orta`], [10, t`Normal`], [12, t`Uzak`], [16, t`Çok uzak (güçlü bilgisayar)`]].map(([v, x]) => [String(v), x]), String(view), (v) => act('mcAyar', { view: Number(v) }), busy, 'mcgorus'))),
+      h('label.alan', {}, h('span', {}, t`Sunucu ayarı`), select([['', t`Otomatik: ${names[p.auto ? p.flow : p.mods > 20 ? 'akici' : 'dengeli']} (önerilen)`], ...Object.entries(names)], flow ?? '', async (v) => { await act('mcAyar', { flow: v || null }); plan(st.key); }, busy, 'mcakis'))),
+    h('p.kucuk.soluk', {}, { akici: t`Akıcı: 80 bloktan uzaktaki canlılar ve makineler sen yaklaşana kadar durur. Çok modlu dünyalar için önerilir.`, dengeli: t`Dengeli: 128 blok ötesi durur. Az modlu dünyalar için uygundur.`, uzak: t`Uzak görüş: en uzağı gösterir, en çok yükü getirir. Güçlü bilgisayar ister.` }[p.flow]),
     ram && ram > p.freeGb - 1 ? h('p.uyari.kucuk', {}, t`Şu an ${nf(p.freeGb)} GB boş RAM var. Bu kadar verirsen oyun da takılabilir; daha az seç ya da açık programları kapat.`)
       : ram && ram < p.ramGb ? h('p.uyari.kucuk', {}, t`Bu dünya ve modlar için ${p.ramGb} GB öneriliyor. Daha azında sunucu takılabilir.`)
         : h('p.kucuk.soluk', {}, t`Bilgisayarında ${p.totalGb} GB RAM var, ${nf(p.freeGb)} GB'ı boş. Emin değilsen otomatikte bırak; Nearlan mod sayısına göre ayarlar.`)];
   }
+  /** En son oynanan dünya: odanınki, yoksa bu bilgisayarda en son açılan, o da yoksa Minecraft'ta en son oynanan. */
+  function latest(W, w, last) {
+    const save = w ? null : W.saves.find((x) => x.id && x.id === last?.id) ?? W.saves[0];
+    if (!w && !save) return null;
+    const mine = last && last.id === (w?.id ?? save.id) ? last : null;
+    return { pick: w ? 'oda' : `k:${save.folder}`, name: w?.name ?? save.name, at: mine?.at ?? save?.played ?? null, online: mine?.online };
+  }
   function form(S, R) {
     const V = getV(), W = V.worlds, w = R.world;
-    if (st.room !== S.code) { Object.assign(st, { room: S.code, way: 'tek', said: null, pick: null, chosen: false, plan: null, key: null, name: '', mc: null }); act('dunyaListe'); act('mcSurumler'); }
+    if (st.room !== S.code) { Object.assign(st, { room: S.code, way: 'tek', more: false, said: null, pick: null, chosen: false, plan: null, key: null, name: '', mc: null }); act('dunyaListe'); act('mcSurumler'); }
     const choices = [...(w ? [['oda', t`Odanın dünyası: ${w.name}`]] : []), ...W.saves.filter((x) => !w || x.id !== w.id).map((x) => [`k:${x.folder}`, `${x.name}${x.mc ? ` (${x.mc})` : ''}`]), ['yeni', t`Yeni dünya oluştur`]];
     if (!st.chosen || !choices.some(([k]) => k === st.pick)) st.pick = choices[0][0]; // liste sonradan gelince öneri de değişir, kişinin seçtiği kalır
+    const top = latest(W, w, V.mc.last), quick = top !== null && !st.more;
+    if (quick) st.pick = top.pick;
     const key = `${st.pick}|${w?.rev ?? ''}|${R.mods?.key ?? V.mods.key ?? ''}`;
     if (st.key !== key) plan(key);
     const p = st.plan, fresh = st.pick === 'yeni', busy = Boolean(W.busy), eula = V.mc.eula || st.eula;
     const versions = V.mc.versions ?? [], hasMods = p?.mods > 0;
-    const go = () => act('mcAc', { ...params(), name: st.name, mode: st.mode, difficulty: st.difficulty, mc: st.mc ?? versions[0], online: st.online !== false, eula, upgrade: st.upgrade }, 'mcAc');
+    const go = async () => { if (await act('mcAc', { ...params(), name: st.name, mode: st.mode, difficulty: st.difficulty, mc: st.mc ?? versions[0], online: st.online !== false, eula, upgrade: st.upgrade }, 'mcAc')) Object.assign(st, { more: false, chosen: false }); };
+    const warn = p && !p.failed && [p.older && h('div.uyari.hata', {}, t`Bu dünya ${p.from} ile oynanmış, seçili Minecraft sürümü ise daha eski (${p.mc}). Eski sürümde açılırsa bozulur; Modlar bölümünden ${p.from} seç.`),
+      p.upgrade && h('label.kutu.uyari', {}, h('input', { type: 'checkbox', checked: st.upgrade, 'data-k': 'mcyukselt', onchange: (e) => { st.upgrade = e.target.checked; render(); } }), h('span.kucuk', {}, t`Dünya ${p.from} sürümünden ${p.mc} sürümüne yükselsin. Geri dönülemez, ama şimdiki hâli yedeklenir.`))];
+    const terms = !V.mc.eula && h('label.kutu', {}, h('input', { type: 'checkbox', checked: st.eula, 'data-k': 'mceula', onchange: (e) => { st.eula = e.target.checked; render(); } }),
+      h('span', {}, t`Minecraft kullanım koşullarını (EULA) kabul ediyorum.`, ' ', btn(t`Koşulları oku`, (e) => { e.preventDefault(); act('mcKosul'); }, { cls: 'yazi' })));
+    const off = !eula || busy || !p || p.failed || p.older || (p.upgrade && !st.upgrade);
+    const failed = p?.failed && h('div.uyari', {}, h('p.kucuk', {}, t`Minecraft sürüm listesi alınamadı. İnternetini kontrol et.`), h('div.satir', {}, btn(t`Yeniden dene`, () => plan(key))));
+    if (quick) return h('div.adim', { 'data-k': 'mcdevam' },
+      h('div', {}, h('p.soluk', {}, t`Kaldığın yerden devam et`), h('h2.dunyaad', {}, top.name), h('p.kucuk.soluk', { role: 'status' }, [top.at && t`son oynadığın: ${new Date(top.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}`, p && !p.failed && `Minecraft ${p.mc}`, p && !p.failed && (hasMods ? t`${p.mods} mod` : t`modsuz`), !p && t`Dünyaya bakılıyor…`].filter(Boolean).join(' · '))),
+      failed, warn,
+      p?.flow === 'akici' && p.auto && h('p.kucuk.soluk', {}, t`Çok modlu olduğu için akıcı ayarla açılacak. Sunucu Paneli'nden değiştirebilirsin.`),
+      terms,
+      h('div.satir.sar', {}, btn([icon('oynat'), t`Sunucuyu aç`], go, { cls: 'ana buyuk', busy: 'mcAc', disabled: off, 'data-k': 'mcac' }), btn(t`Başka dünya ya da yeni dünya`, () => { st.more = true; render(); }, { cls: 'yazi', 'data-k': 'mcbaska' })),
+      h('p.kucuk.soluk', {}, `${t`Hesaplar`}: ${st.online === false ? t`hesapsızlar da girebilir` : t`yalnız orijinal`}`));
     return h('div.adim', { 'data-k': 'mcform' },
+      top && h('div.satir', {}, btn(t`← ${top.name} dünyasına dön`, () => { Object.assign(st, { more: false, chosen: false }); render(); }, { cls: 'yazi', 'data-k': 'mcgeri' })),
       h('p', {}, t`Sunucu arka planda çalışır; oyunda olman gerekmez. Bilgisayarın ve Nearlan açık kalsın yeter.`),
       h('label.alan', {}, h('span', {}, t`Dünya`), select(choices, st.pick, (v) => { st.pick = v; st.chosen = true; render(); }, busy, 'mcdunya')),
       fresh && h('div.portsec', {}, h('label.alan', {}, h('span', {}, t`Dünyanın adı`), h('input', { type: 'text', maxLength: 40, value: st.name, placeholder: 'Nearlan', 'data-k': 'mcad', oninput: (e) => { st.name = e.target.value; } })),
         h('label.alan', {}, h('span', {}, t`Oyun türü`), select([['survival', t`Hayatta kalma`], ['creative', t`Yaratıcı`]], st.mode, (v) => { st.mode = v; }, false, 'mctur')),
         h('label.alan', {}, h('span', {}, t`Zorluk`), select([['peaceful', t`Barışçıl`], ['easy', t`Kolay`], ['normal', t`Normal`], ['hard', t`Zor`]], st.difficulty, (v) => { st.difficulty = v; }, false, 'mczor')),
         !hasMods && versions.length > 0 && h('label.alan', {}, h('span', {}, t`Minecraft sürümü`), select(versions.map((v) => [v, v]), st.mc ?? versions[0], (v) => { st.mc = v; }, false, 'mcsurum'))),
-      !p ? h('p.kucuk.soluk', { role: 'status' }, t`Dünyaya bakılıyor…`) : p.failed ? h('div.uyari', {}, h('p.kucuk', {}, t`Minecraft sürüm listesi alınamadı. İnternetini kontrol et.`), h('div.satir', {}, btn(t`Yeniden dene`, () => plan(key))))
-        : [h('p.kucuk.soluk', {}, [!(fresh && !hasMods) && `Minecraft ${p.mc}`, hasMods ? t`${p.mods} mod (yalnız oyuncuda gerekenler atlanır)` : t`modsuz`].filter(Boolean).join(' · ')),
-          p.older && h('div.uyari.hata', {}, t`Bu dünya ${p.from} ile oynanmış, seçili Minecraft sürümü ise daha eski (${p.mc}). Eski sürümde açılırsa bozulur; Modlar bölümünden ${p.from} seç.`),
-          p.upgrade && h('label.kutu.uyari', {}, h('input', { type: 'checkbox', checked: st.upgrade, 'data-k': 'mcyukselt', onchange: (e) => { st.upgrade = e.target.checked; render(); } }), h('span.kucuk', {}, t`Dünya ${p.from} sürümünden ${p.mc} sürümüne yükselsin. Geri dönülemez, ama şimdiki hâli yedeklenir.`))],
+      !p ? h('p.kucuk.soluk', { role: 'status' }, t`Dünyaya bakılıyor…`) : failed || [h('p.kucuk.soluk', {}, [!(fresh && !hasMods) && `Minecraft ${p.mc}`, hasMods ? t`${p.mods} mod (yalnız oyuncuda gerekenler atlanır)` : t`modsuz`].filter(Boolean).join(' · ')), warn],
       p && !p.failed && power(p, busy),
       h('label.kutu', {}, h('input', { type: 'checkbox', checked: st.online !== false, 'data-k': 'mchesap', onchange: (e) => { st.online = e.target.checked; st.said = st.pick; render(); } }),
         h('span', {}, t`Herkesin Minecraft hesabı orijinal`, h('br'), h('span.kucuk.soluk', {}, t`Hesapsız (crackli) oynayan varsa kapat; yoksa o kişi giremez.`))),
-      !V.mc.eula && h('label.kutu', {}, h('input', { type: 'checkbox', checked: st.eula, 'data-k': 'mceula', onchange: (e) => { st.eula = e.target.checked; render(); } }),
-        h('span', {}, t`Minecraft kullanım koşullarını (EULA) kabul ediyorum.`, ' ', btn(t`Koşulları oku`, (e) => { e.preventDefault(); act('mcKosul'); }, { cls: 'yazi' }))),
-      h('div.satir.sar', {}, btn(t`Sunucuyu başlat`, go, { cls: 'ana buyuk', busy: 'mcAc', disabled: !eula || busy || !p || p.failed || p.older || (p.upgrade && !st.upgrade), 'data-k': 'mcac' })));
+      terms,
+      h('div.satir.sar', {}, btn(t`Sunucuyu başlat`, go, { cls: 'ana buyuk', busy: 'mcAc', disabled: off, 'data-k': 'mcac' })));
   }
   /** Açılışta çöktüyse nedeni ve tek tık çözümü. */
   function problem() {
@@ -73,13 +97,30 @@ export function createMcServer({ h, btn, act, say, nf, select, getV, render, cra
     const one = (k, text) => btn(text, () => { st.way = k; render(); }, { cls: st.way === k ? 'secili' : '', 'aria-pressed': st.way === k, 'data-k': 'yol-' + k });
     return [problem(), h('div.tur', { role: 'group', 'aria-label': t`Sunucuyu kim çalıştırsın?` }, one('tek', t`Nearlan açsın`), one('oyun', t`Oyunun içinden açacağım`)), st.way === 'tek' ? form(S, R) : manual()];
   }
-  /** Sunucu açıkken, onu çalıştıran kişide. */
-  function tools() {
-    const V = getV(), send = () => { const x = st.line.trim(); if (!x) return; st.line = ''; const e = document.querySelector('[data-k=mckomut]'); if (e) e.value = ''; act('mcKomut', x, 'komut' + Date.now()); };
-    return h('div.adim', { 'data-k': 'mcarac' }, h('p.kucuk.soluk', {}, t`Sunucu bilgisayarında arka planda çalışıyor. Oyundan çıkabilirsin; Nearlan ve bilgisayarın açık kalsın. Durdurunca dünya kaydedilir ve odaya verilir.`, V.mc.gb && [' ', t`Sunucuya ${V.mc.gb} GB RAM ayrıldı.`]),
-      h('details', { open: st.log, ontoggle: (e) => { st.log = e.target.open; } }, h('summary', { 'data-k': 'mcgunluk' }, t`Sunucu komutları ve günlük`),
-        h('div.adim', {}, h('div.gunluk', { tabindex: 0, 'data-scroll': 'mcgunluk' }, V.localServer.log.map((l) => (l.startsWith('—') ? tr(l) : l)).join('\n')),
-          h('div.satir', {}, h('input.doldur', { type: 'text', maxLength: 300, value: st.line, placeholder: t`Örneğin op OyuncuAdı`, 'aria-label': t`Sunucu komutu`, autocomplete: 'off', spellcheck: false, 'data-k': 'mckomut', oninput: (e) => { st.line = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) send(); } }), btn(t`Gönder`, send, { 'data-k': 'mckomutg' })))));
+  const length = (ms) => { const n = Math.max(0, Math.round(ms / 1000)); return n < 60 ? t`${n} sn` : t`${Math.floor(n / 60)} dk ${n % 60} sn`; };
+  /** Sunucu açılırken: yüzde, süre ve aşamalar. */
+  function opening(message) {
+    const o = getV().mc.opening;
+    if (!o) return null;
+    const list = [['dunya', t`Dünya hazırlanıyor`], ['program', t`Sunucu dosyaları hazırlanıyor`], ['modlar', o.mods ? t`Modlar yerleştiriliyor (${o.mods})` : t`Modlar yerleştiriliyor`], ['yukleme', t`Oyun ve modlar yükleniyor`], ['harita', t`Dünya açılıyor`]], at = list.findIndex(([k]) => k === o.stage);
+    return h('div.adim', { 'data-k': 'mcaciliyor' }, h('div.acilis', { role: 'status' }, h('b', {}, `%${nf(o.pct)}`), h('span.soluk', {}, o.last ? t`${length(o.ms)} geçti, geçen sefer ${length(o.last)} sürmüştü` : t`${length(o.ms)} geçti`)), h('progress', { max: 100, value: o.pct, 'aria-label': t`Sunucu açılıyor` }),
+      h('ol.asama', {}, list.map(([k, x], i) => h('li', { class: i < at ? 'bitti' : i === at ? 'simdi' : '', 'data-k': 'asama-' + k }, i < at ? icon('onay', 17) : h('i', {}, i === at ? '•' : ''), h('span', {}, x), i === at && k === 'yukleme' && o.line && h('span.kucuk.soluk', {}, o.line)))),
+      ['dunya', 'program', 'modlar'].includes(o.stage) && message && h('p.kucuk.soluk', {}, message),
+      o.last && o.ms > o.last * 1.8 ? h('p.kucuk', {}, t`Bu sefer uzun sürüyor, ama program çalışıyor. İstersen biraz daha bekle.`) : h('p.kucuk.soluk', {}, t`Takılmadı, çalışıyor. İlerleme durursa burada nedenini yazarız.`));
+  }
+  /** Sunucu açıkken ana ekranda: kapanış. Ayrıntılar Sunucu Paneli'nde. */
+  function closing() {
+    return h('div.kapat', { 'data-k': 'mckapat' }, h('div', {}, h('b', {}, t`Bu gecelik bu kadar mı?`), h('p.kucuk.soluk', {}, t`Dünya kaydedilir, kayıt bitince bilgisayar kapanır.`)),
+      confirmed('kapatpc') ? confirmRow(t`Oyundakiler düşecek, dünya kaydedilince bilgisayarın kapanacak. Açık işlerini kaydettin mi?`, () => act('kaydetKapat')) : btn(t`Kaydet ve bilgisayarı kapat`, () => ask('kapatpc'), { 'data-k': 'kapatpc' }));
+  }
+  /** Dünya kaydedilirken bütün ekranın önünde duran pencere. */
+  function shuttingDown() {
+    const p = getV().power, name = getV().mc.last?.name ?? t`Dünya`;
+    if (!p) return null;
+    if (p.failed) return [h('header', {}, h('h2', { id: 'pencere-baslik' }, t`Dünya kaydedilemedi`)), h('p', {}, t`Bilgisayar kapatılmadı. Sunucuyu yeniden açıp bir kez daha durdurmayı dene; dünyanın son hâli bu bilgisayarda duruyor.`), h('div.satir', {}, btn(t`Tamam`, () => act('kaydetKapatma'), { cls: 'ana', 'data-k': 'kpkapat' }))];
+    return [h('header', {}, h('h2', { id: 'pencere-baslik' }, t`${name} kaydediliyor`), h('p.soluk', {}, !p.off ? t`Bilgisayar açık kalacak.` : t`Kayıt bitince bilgisayar kendiliğinden kapanacak. Bu arada kapatma tuşuna basma.`)),
+      h('div.adim', { role: 'status' }, h('progress', { max: 100, value: p.pct }), h('p.kucuk.soluk', {}, p.left ? t`Yaklaşık ${length(p.left)} kaldı` : t`${length(p.ms)} geçti`)),
+      p.off && h('div.satir', {}, btn(t`Kaydet ama kapatma`, () => act('kaydetKapatma'), { 'data-k': 'kpkapatma' }))];
   }
   /** Sunucu el değiştirirken herkesin gördüğü. */
   function moving(S, R) {
@@ -108,6 +149,7 @@ export function createMcServer({ h, btn, act, say, nf, select, getV, render, cra
   /** Sunucuyu açan bilgisayar zorlanınca: açan kişiye ne yapacağı, diğerlerine nedeni. */
   function strain(S, R, host) {
     const V = getV(), H = V.handover, box = (...kids) => h('div.uyari', { role: 'status', 'data-k': 'zorlanma' }, kids);
+    if (S.strain === 'sunucu' && V.mc.sp?.alert) return null; // aynı şeyi lag uyarısı söylüyor
     if (!S.strain) {
       if (!host || host.id === S.self || !S.live?.[host.id]?.zor) return null;
       const fine = grade(linkOf(S.live, S.self, host.id)) === 'iyi' && [null, 'iyi'].includes(grade(S.live[S.self]?.net));
@@ -119,5 +161,5 @@ export function createMcServer({ h, btn, act, say, nf, select, getV, render, cra
     h('p.kucuk', {}, t`Kullanmadığın ağır programları kapat.`, can && [' ', t`Düzelmezse sunucuyu devredebilirsin. Oyundakiler kısa süre düşer ve yeni adrese bağlanır.`]),
     can && h('div.satir', {}, btn(t`Sunucuyu şimdi devret`, handOver, { busy: 'mcDevret', disabled: H.passing, 'data-k': 'zordevret' })));
   }
-  return { opener, problem, tools, moving, standby, strain };
+  return { opener, problem, opening, closing, shuttingDown, moving, standby, strain };
 }
