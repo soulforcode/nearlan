@@ -34,14 +34,38 @@ const s = net.createServer((c) => { c.on('error', () => {}); c.on('data', () => 
 s.listen(Number(conf['server-port']), conf['server-ip'], () => say('Done (1.234s)! For help, type "help"'));
 /** Panelin ve haritanın soruları: gerçek sunucunun (26.4) yanıt biçimiyle. */
 const men = new Map(), rules = { keep_inventory: false, mob_griefing: true, advance_time: true };
-let level = conf.difficulty ?? 'normal';
+let level = conf.difficulty ?? 'normal', ms = 20, frozen = false;
 const big = (s) => s[0].toUpperCase() + s.slice(1), dims = ['minecraft:overworld', 'minecraft:the_nether', 'minecraft:the_end'], modes = ['survival', 'creative', 'adventure', 'spectator'];
 function ask(l) {
   let m;
-  if ((m = /^gir (\w+) (\S+)$/.exec(l))) { men.set(m[1], { pos: [0.5, 64, 0.5], d: 0, mode: 0, death: null }); say(`${m[1]}[/${m[2]}:50000] logged in with entity id 7 at (0.5, 64.0, 0.5)`); return say(`${m[1]} joined the game`); }
+  if ((m = /^gir (\w+) (\S+)$/.exec(l))) { men.set(m[1], { pos: [0.5, 64, 0.5], d: 0, mode: 0, death: null, inv: '[]', ender: '[]' }); say(`${m[1]}[/${m[2]}:50000] logged in with entity id 7 at (0.5, 64.0, 0.5)`); return say(`${m[1]} joined the game`); }
   if ((m = /^git (\w+) (\S+) (\S+) (\S+) (\d)$/.exec(l))) { Object.assign(men.get(m[1]), { pos: m.slice(2, 5).map(Number), d: Number(m[5]) }); return reply('oldu'); }
-  if ((m = /^ol (\w+)$/.exec(l))) { const p = men.get(m[1]); p.death = { d: p.d, pos: p.pos.map(Math.floor) }; return say(`${m[1]} fell from a high place`); }
+  if ((m = /^ol (\w+)$/.exec(l))) { const p = men.get(m[1]); p.death = { d: p.d, pos: p.pos.map(Math.floor) }; p.inv = '[]'; return say(`${m[1]} fell from a high place`); }
   if ((m = /^kick (\w+)/.exec(l))) { men.delete(m[1]); say(`${m[1]} lost connection: Kicked by an operator`); say(`${m[1]} left the game`); return reply(`Kicked ${m[1]}: Kicked by an operator`); }
+  if ((m = /^ekle (\w+) (inv|ender) (.*)$/.exec(l))) { const p = men.get(m[1]); p[m[2]] = p[m[2]] === '[]' ? `[${m[3]}]` : `${p[m[2]].slice(0, -1)}, ${m[3]}]`; return undefined; }
+  if ((m = /^esya (\w+) (inv|ender) (.*)$/.exec(l))) { men.get(m[1])[m[2]] = m[3]; return undefined; }
+  if ((m = /^data get entity (\w+) (\w+)$/.exec(l))) { const p = men.get(m[1]), v = p && { Inventory: p.inv, EnderItems: p.ender }[m[2]]; return reply(!p ? 'No entity was found' : v ? `${m[1]} has the following entity data: ${v}` : `Found no elements matching ${m[2]}`); }
+  if ((m = /^execute as @a run data get entity @s (\w+) (\d+)$/.exec(l))) { for (const n of men.keys()) reply(`${m[1]} on ${n} after scale factor of ${m[2]}.00 is ${{ Health: 17.5, foodLevel: 14, XpLevel: 31 }[m[1]] * m[2]}`); return undefined; }
+  if (l === 'execute as @a run data get entity @s Inventory') { for (const [n, p] of men) reply(`${n} has the following entity data: ${p.inv}`); return undefined; }
+  if (l === 'execute if entity @e') return reply('Test passed, count: 312');
+  if (l === 'execute if entity @e[type=item]') return reply('Test failed');
+  if ((m = /^forceload (add|remove) (-?\d+) (-?\d+) (-?\d+) (-?\d+)$/.exec(l))) {
+    const [a, b, c, d] = m.slice(2).map((x) => Math.floor(Number(x) / 16)), n = (c - a + 1) * (d - b + 1);
+    if (m[1] === 'add') for (let x = a; x <= c; x++) for (let z = b; z <= d; z++) { // oluşturulan parçanın bölge dosyasındaki yeri dolar
+      const f = path.join(world, 'region', `r.${x >> 5}.${z >> 5}.mca`), r = fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(8192);
+      r.writeUInt32BE(0x00000201, (((z & 31) * 32) + (x & 31)) * 4);
+      fs.writeFileSync(f, r);
+    }
+    return reply(`${m[1] === 'add' ? 'Marked' : 'Unmarked'} ${n} chunks in minecraft:overworld from [${a}, ${b}] to [${c}, ${d}] to be force loaded`);
+  }
+  if (/^execute if loaded /.test(l)) return reply('Test passed');
+  if (l === 'time query day') return reply('The time is 12');
+  if (l === 'time query daytime') return reply('The time is 6000');
+  if ((m = /^hiz (\d+)$/.exec(l))) { ms = Number(m[1]); return undefined; }
+  if (l === 'tick query') { reply('The game is running normally'); reply('Target tick rate: 20.0 per second.'); reply(`Average time per tick: ${ms.toFixed(1)}ms (Target: 50.0ms)`); return reply('Percentiles: P50: 1.0ms P95: 2.0ms P99: 3.0ms, sample: 100'); }
+  if ((m = /^give (\w+) (.*) (\d+)$/.exec(l))) return reply(`Gave ${m[3]} [${m[2]}] to ${m[1]}`);
+  if ((m = /^item replace entity (\w+) (\S+) with minecraft:air$/.exec(l))) { men.get(m[1]).inv = '[]'; return reply(`Replaced a slot on ${m[1]} with [Air]`); }
+  if ((m = /^tp (\w+) (\w+)$/.exec(l))) return reply(`Teleported ${m[1]} to ${m[2]}`);
   if (l === 'list') return reply(`There are ${men.size} of a max of 10 players online: ${[...men.keys()].join(', ')}`);
   if (l === 'difficulty') return reply(`The difficulty is ${big(level)}`);
   if ((m = /^difficulty (\w+)$/.exec(l))) { level = m[1]; return reply(`The difficulty has been set to ${big(level)}`); }
@@ -55,6 +79,7 @@ function ask(l) {
   if ((m = /^(op|deop) (\w+)$/.exec(l))) { fs.writeFileSync('ops.json', JSON.stringify(m[1] === 'op' ? [{ name: m[2], level: 4 }] : [])); return reply(m[1] === 'op' ? `Made ${m[2]} a server operator` : `Made ${m[2]} no longer a server operator`); }
   if ((m = /^say (.*)$/.exec(l))) return reply(`[Server] ${m[1]}`);
   if ((m = /^execute as @a run data get entity @s (\w+)$/.exec(l))) for (const [n, p] of men) {
+    if (m[1] === 'equipment') { reply('Found no elements matching equipment'); continue; }
     if (m[1] === 'LastDeathLocation' && !p.death) { reply('Found no elements matching LastDeathLocation'); continue; }
     reply(`${n} has the following entity data: ${{ Pos: () => `[${p.pos.map((x) => `${Number.isInteger(x) ? x.toFixed(1) : x}d`).join(', ')}]`, Dimension: () => `"${dims[p.d]}"`, playerGameType: () => String(p.mode), LastDeathLocation: () => `{pos: [I; ${p.death.pos.join(', ')}], dimension: "${dims[p.death.d]}"}` }[m[1]]()}`);
   }
@@ -65,6 +90,9 @@ process.stdin.on('data', (d) => {
   const lines = (rest + d).split('\n');
   rest = lines.pop();
   for (const l of lines.map((x) => x.trim())) {
+    if (l === 'don') frozen = true;
+    if (l === 'cozul') frozen = false;
+    if (frozen && l !== 'stop') continue;
     if (l === 'stop') { say('Stopping the server'); save(); fs.closeSync(lock); process.exit(0); }
     if (l === 'oyna') { count++; if (saving) save(); say(`oynandi ${count}`); }
     if (l === 'cok') process.exit(9);

@@ -179,6 +179,18 @@ test('harita: odadakiler resmi, konumları ve işaretleri sunucuyu açandan alı
   await assert.rejects(a.map.mark({ is: 'ekle', name: '', icon: 'ev', d: 0, x: 6, z: 0 }), /GECERSIZ/);
   await assert.rejects(c.map.mark({ is: 'sil', no: v.map.marks[0].id }), /ISARET_BASKASININ/);
   await c.map.mark({ is: 'ekle', name: 'Maden', icon: 'kazma', d: 0, x: 1, z: 1 });
+  // Sadece ben göreyim: başkasının ve sunucunun haberi olmaz, sınıra sayılmaz.
+  v = await a.map.mark({ is: 'ekle', name: 'Gizli', icon: 'sandik', d: 0, x: 5, z: 5, ozel: true });
+  assert.deepEqual(v.map.marks.filter((m) => m.ozel).map((m) => m.name), ['Gizli']);
+  assert.ok(!(await b.map.see()).map.marks.some((m) => m.name === 'Gizli') && !(await fs.readFile(path.join(b.server.now.dir, 'world', 'nearlan-harita.json'), 'utf8')).includes('Gizli'));
+  // Kişi başı en çok 10 ortak işaret.
+  const more = [];
+  for (let i = 0; i < 9; i++) more.push(...(await a.map.mark({ is: 'ekle', name: `Yer ${i}`, icon: 'ev', d: 0, x: i, z: 0 })).map.marks.filter((m) => m.name === `Yer ${i}`));
+  await assert.rejects(a.map.mark({ is: 'ekle', name: 'Fazla', icon: 'ev', d: 0, x: 1, z: 0 }), /ISARET_SINIR/);
+  await c.map.mark({ is: 'ekle', name: 'Benim', icon: 'ev', d: 0, x: 2, z: 2 }).then((x) => c.map.mark({ is: 'sil', no: x.map.marks.find((m) => m.name === 'Benim').id }));
+  for (const m of more) await a.map.mark({ is: 'sil', no: m.id });
+  v = await a.map.see();
+  await a.map.mark({ is: 'sil', no: v.map.marks.find((m) => m.ozel).id, ozel: true });
   // ölüm
   b.servers.sendCommand('ol Ada');
   await until(async () => (await b.map.see()).map.people.find((p) => p.n === 'Ada')?.death, 'ölüm yeri');

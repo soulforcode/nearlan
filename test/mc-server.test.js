@@ -10,6 +10,7 @@ import { guessOnline, offlineId } from '../src/core/mc-players.js';
 import { readLevel, readRules } from '../src/core/level-dat.js';
 import { mcPlayer } from './mc-helpers.js';
 import { hashFile } from '../src/core/download.js';
+import { writeZip } from '../src/core/zip-write.js';
 import { ModFinder } from '../src/core/mod-finder.js';
 import { fakeHub, level, makeZip, ROOT, sleep, tmp, until } from './helpers.js';
 
@@ -52,7 +53,7 @@ test('sunucu: seçilen kişi tek tıkla açar, dünya oynanıp yerine döner, ke
   assert.deepEqual(b.nets.at(-1).ports, { tcp: [], udp: [] });
 
   // İkinci açılış kaldığı yerden sürer; kişinin seçtiği RAM ve görüş mesafesi geçerlidir.
-  Object.assign(b.prefs, { ram: 6, view: 16 });
+  Object.assign(b.prefs, { ram: 6, flow: 'uzak' });
   let args = null;
   const run = b.servers.run;
   b.servers.run = (o) => run.call(b.servers, { ...o, prepare: async (x) => { const r = await o.prepare(x); args = r.args; return r; } });
@@ -148,16 +149,44 @@ test('sunucu: açılamayan denemeler yer kaplamaz, klasör sonraki dünyaya kull
   await make(3, { rev: id(9), fresh: true }, 'mods/a.jar', 'ops.json'); // oynanmış dünyanın klasörü
   await make(4, {}, 'mods/a.jar', 'ops.json'); // yetkili listesi olan
   await make(5, null, 'world/level.dat'); // tanınmayan ama dünyası var
+  await make(7, { rev: id(9), fresh: false }, '.anlik/1.yama', '.anlik/kopya/world/level.dat', 'ops.json'); // kayıt sırasında bilgisayar kapanınca kalan ara yedekler
   await S.tidy(true);
-  assert.equal(await has(id(2), 'mods'), true, 'yalnız bakınca silmez');
+  assert.deepEqual([await has(id(2), 'mods'), await has(id(7), '.anlik')], [true, true], 'yalnız bakınca silmez');
   await S.recover();
-  assert.deepEqual((await dirs()).filter((x) => x !== first && x !== id(1)).sort(), [id(3), id(4), id(5)]);
-  assert.equal((await dirs()).length, 4, 'boş klasörlerden yalnız biri kalır');
+  assert.deepEqual((await dirs()).filter((x) => x !== first && x !== id(1)).sort(), [id(3), id(4), id(5), id(7)]);
+  assert.deepEqual([await has(id(7), '.anlik'), await has(id(7), 'ops.json')], [false, true], 'kapanmış sunucunun ara yedekleri kalmaz');
+  assert.equal((await dirs()).length, 5, 'boş klasörlerden yalnız biri kalır');
   assert.deepEqual([await has(id(3), 'mods'), await has(id(3), 'ops.json'), await has(id(4), 'ops.json'), await has(id(5), 'world', 'level.dat')], [false, true, true, true]);
   // Hiç açılamadan yarıda kalan sunucu, kişinin dünyaları arasına boş bir dünya koymaz.
   await make(6, { dirty: true, acildi: false }, 'world/level.dat');
   assert.equal(await S.recover(), 0);
   assert.deepEqual(await fs.readdir(b.saves), ['Ev']);
+  // Dünyası henüz yerine konamamış sunucunun ara yedeklerine dokunulmaz.
+  await make(8, { dirty: true, acildi: true, rev: id(9), fresh: false }, 'world/level.dat', '.anlik/1.yama');
+  await S.recover();
+  assert.deepEqual([(await S.readMark(S.dir(id(8)))).dirty, await has(id(8), '.anlik'), await has(id(8), 'world', 'level.dat')], [true, true, true]);
+  await close();
+});
+
+test('sunucu: kayıt sırasında bilgisayar kapanırsa dünya kurtarılır, yarım paket ve ara yedek kalmaz', async () => {
+  const { b, close } = await room(), S = b.server, W = S.worlds, id = 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee', dir = S.dir(id), store = path.join(W.store, id);
+  for (const f of ['world/region/r.0.0.mca', '.anlik/1.yama']) { await fs.mkdir(path.dirname(path.join(dir, f)), { recursive: true }); await fs.writeFile(path.join(dir, f), 'son hâl'); }
+  await fs.copyFile(path.join(b.saves, 'Ev', 'level.dat'), path.join(dir, 'world', 'level.dat'));
+  await S.mark(dir, { id, hist: [], no: 0, name: 'Gece', mc: '26.4.1', type: 'vanilla', loader: null, rev: null, fresh: true, dirty: true, acildi: true });
+  // Paket yazılırken başka adla durur; asıl adı ancak bitince konur.
+  await fs.mkdir(store, { recursive: true });
+  let during = null;
+  await writeZip([{ name: 'a', size: 1, read: async () => { during = await fs.readdir(store); return Buffer.from('a'); } }], path.join(store, 'deneme.zip'));
+  assert.deepEqual([during, await fs.readdir(store)], [['deneme.zip.yarim'], ['deneme.zip']]);
+  await fs.rm(path.join(store, 'deneme.zip'));
+  await fs.writeFile(path.join(store, `${V4}.zip.yarim`), 'yarım');
+  await W.load();
+  assert.deepEqual(await fs.readdir(store), [], 'yarım paket açılışta silinir');
+  assert.equal(await S.recover(), 1);
+  const w = W.entry(id);
+  assert.equal(await fs.readFile(path.join(w.dir, 'region', 'r.0.0.mca'), 'utf8'), 'son hâl');
+  assert.deepEqual(await fs.readdir(store), [`${w.rev}.zip`]);
+  assert.deepEqual((await fs.readdir(dir)).filter((n) => ['.anlik', 'world', 'mods'].includes(n)), []);
   await close();
 });
 
@@ -264,7 +293,7 @@ test('sunucu: birden kapanırsa dünya kurtarılır, oyunda açıksa beklenir, e
   b.session.agent.shareMods({ ...b.N.share('iyi'), mc: '26.3' });
   await until(() => b.state.mods, 'liste');
   await assert.rejects(b.start({ kind: 'oda' }), /DUNYA_YENI/);
-  assert.deepEqual(await b.server.plan({ kind: 'kayit', folder: 'Ev', roomMods: { ...b.N.share('iyi'), mc: '26.5' } }), { mc: '26.5', from: '26.4.1', mods: 1, online: null, upgrade: true, older: false, ramGb: 4, totalGb: 16, freeGb: 10, maxGb: 13 });
+  assert.deepEqual(await b.server.plan({ kind: 'kayit', folder: 'Ev', roomMods: { ...b.N.share('iyi'), mc: '26.5' } }), { mc: '26.5', from: '26.4.1', mods: 1, online: null, upgrade: true, older: false, ramGb: 4, flow: 'dengeli', auto: true, totalGb: 16, freeGb: 10, maxGb: 13 });
   await close();
 });
 
@@ -297,7 +326,7 @@ test('sunucu: bekçi, Nearlan birden kapanınca sunucuya stop yazar', async () =
 
 test('sunucu: bellek, ayar dosyası ve dünya kuralları', () => {
   assert.deepEqual([maxRam(4), maxRam(8), maxRam(31.9), maxRam(128)], [2, 5, 29, 32]);
-  assert.deepEqual([cleanPrefs({ ram: 6, view: 12 }, 16), cleanPrefs({ ram: 64, view: 99 }, 16), cleanPrefs({ ram: '6; x', view: '10' }, 16), cleanPrefs({ ram: -1 }, 16), cleanPrefs(undefined, 16)], [{ ram: 6, view: 12 }, { ram: 13, view: 10 }, { ram: null, view: 10 }, { ram: null, view: 10 }, { ram: null, view: 10 }]);
+  assert.deepEqual([cleanPrefs({ ram: 6, view: 12 }, 16), cleanPrefs({ ram: 64, flow: 'x' }, 16), cleanPrefs({ ram: '6; x', flow: 'akici' }, 16), cleanPrefs({ ram: -1 }, 16), cleanPrefs(undefined, 16)], [{ ram: 6, flow: 'uzak' }, { ram: 13, flow: null }, { ram: null, flow: 'akici' }, { ram: null, flow: null }, { ram: null, flow: null }]);
   assert.deepEqual([memoryFor(8), memoryFor(16), memoryFor(32, 200), memoryFor(16, 0, 2.5)], [2, 4, 10, 2]);
   assert.equal(properties('a=1\n#yorum\nmotd=x\n', { motd: 'Köy: 1', b: false }), 'a=1\nmotd=K\\u00f6y\\: 1\nb=false\n');
   assert.deepEqual(readRules(level('x')), { difficulty: 'normal', gamemode: 'survival', hardcore: false });
