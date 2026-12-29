@@ -449,6 +449,8 @@ test('temalar: her temada yazılar okunur, pencere çerçevesi aynı renkte', as
   }
   // Minecraft teması: her renkte yazılar okunur, pencere çerçevesi zeminle aynıdır.
   const mc = (await fs.readFile(path.join(ROOT, 'src/ui/minecraft.css'), 'utf8')).replaceAll('\r\n', '\n');
+  // Başlığın arkasındaki resim sürükleme alanı sayılırsa Windows altındaki düğmelere basmayı geçirmez.
+  assert.doesNotMatch(mc, /\.ust(?:\.\w+)?::(?:before|after)/);
   for (const [name, [frame, symbol]] of Object.entries(MC_THEMES)) {
     const b = mc.slice(mc.indexOf(`:root[data-tema=mc-${name}] {`)), v = Object.fromEntries([...b.slice(0, b.indexOf('}')).matchAll(/--([\w-]+): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
     assert.deepEqual([v.z, v.soluk], [frame, symbol], name);

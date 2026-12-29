@@ -46,6 +46,24 @@ test('fotoğraf herkese ulaşır, sonradan girende de görünür, kaldırılınc
   photos.b = jpeg(128, 128, 3);
   b.session.agent.reportPhoto();
   await until(() => seen(c, b) === photos.b, 'yeni fotoğraf');
+  const round = (by, who) => by.state.members.find((m) => m.id === who.me().id).round;
+  assert.equal(round(c, b), false);
+  b.session.agent.getRound = () => true;
+  b.session.agent.reportPhoto();
+  await until(() => round(c, b) && round(a, b), 'daire herkeste');
+  assert.equal(seen(c, b), photos.b, 'şekil değişince fotoğraf durur');
+  // Çerçeve ve hareketli fotoğrafın özeti de herkese gider; bilinmeyen ad ve bozuk özet gitmez.
+  const look = (by, who) => { const m = by.state.members.find((x) => x.id === who.me().id); return [m.frame, m.move]; }, move = { key: 'a'.repeat(64), ms: 1800 };
+  assert.deepEqual(look(c, b), [null, null]);
+  Object.assign(b.session.agent, { getFrame: () => 'alev', getMove: () => move });
+  b.session.agent.reportPhoto();
+  await until(() => look(c, b)[0] === 'alev' && look(c, b)[1]?.ms === 1800, 'çerçeve herkeste');
+  Object.assign(b.session.agent, { getFrame: () => 'x;}body{', getMove: () => ({ key: '../a', ms: 1e9 }) });
+  b.session.agent.reportPhoto();
+  await until(() => look(c, b)[0] === null && look(c, b)[1] === null, 'bozuk olan silindi');
+  Object.assign(b.session.agent, { getMove: () => move, getPhoto: () => null });
+  b.session.agent.reportPhoto();
+  await until(() => seen(c, b) === null && look(c, b)[1] === null, 'fotoğraf gidince hareketlisi de gider');
 });
 
 test('giriş izni: kabul edilmeden kimse odayı görmez, ret ve vazgeçme anlaşılır', async (t) => {
