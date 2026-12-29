@@ -2,14 +2,19 @@
 import { locale, t, tr } from './i18n.js';
 import { MC_THEMES, THEMES } from './themes.js';
 import { icon } from './icons.js';
+import { celebrate } from './party.js';
+import { PARTIES } from '../core/party.js';
 
 const st = { doctor: null, from: null, report: null, reportOpen: false, story: '', hook: '' };
 
-export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirmed, getV, render, brand, langPicker, goBack, openPage, openGuide, openStorage, faces, modViews, skins, mcLook, pageTitle, leave, closes }) {
+export function createSettings({ h, select, btn, act, say, nf, confirmRow, ask, confirmed, getV, render, brand, langPicker, goBack, openPage, openGuide, openStorage, faces, modViews, skins, mcLook, pageTitle, leave, closes, editNow }) {
   const back = () => btn(t`← Geri`, goBack, { cls: 'yazi', 'data-k': 'geri' });
   const themeNames = () => ({ grafit: t`Grafit`, gece: t`Gece mavisi`, orman: t`Orman`, murdum: t`Mürdüm`, kum: t`Kum (açık)`, kar: t`Kar (açık)` });
 
   const colorNames = () => ({ harita: t`Harita`, gece: t`Gece mavisi`, murdum: t`Mürdüm`, toprak: t`Toprak`, kum: t`Kum (açık)`, kar: t`Kar (açık)` });
+  const partyNames = () => ({ konfeti: t`Konfeti`, havai: t`Havai fişek`, isik: t`Işık`, yok: t`Yok` });
+  /** Seçilen kutlama hemen bir kez gösterilir. */
+  const party = (s) => select(PARTIES.map((k) => [k, partyNames()[k]]), s.party, (v) => { act('ayar', { ad: 'party', deger: v }, 'ayar-party'); celebrate(v); }, false, 'kutlama');
   const links = (V) => [btn(t`Grup istatistikleri`, () => openPage('istatistik'), { 'data-k': 'istatistik' }), btn(t`Depolama`, openStorage, { 'data-k': 'depolama' }), btn(t`Kullanım kılavuzu`, () => act('kilavuz'), { 'data-k': 'kilavuz' }), btn(t`Sorun bildir`, openReport, { 'data-k': 'rapor' }), !V.session && btn(t`Rehberi yeniden aç`, openGuide, { 'data-k': 'rehber' })];
   /** Minecraft teması: iki sütun kart, her satırda bir ad ve karşısında düğmesi. */
   function mcScreen() {
@@ -20,9 +25,10 @@ export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirme
     return [pageTitle(t`Ayarlar`), h('div.zaman', {}, h('div.ic.mcikili', {},
       h('div', {}, part(t`Görünüm`, skins('gorunum'),
         line(t`Renkler`, null, h('div.mcrenkler', { role: 'group', 'aria-label': t`Renkler` }, Object.keys(MC_THEMES).map((k) => h('button.tema.mcrenk', { type: 'button', class: s.mcTheme === k ? 'secili' : '', 'aria-pressed': s.mcTheme === k, 'aria-label': colorNames()[k], title: colorNames()[k], 'data-tema': 'mc-' + k, 'data-k': 'mctema-' + k, onclick: () => act('ayar', { ad: 'mcTheme', deger: k }, 'ayar-theme') })))),
-        flip('pixelText', t`Piksel yazı`, t`Kapatırsan düz yazı görünür.`), flip('sounds', t`Düğme sesleri`, t`Bir şeye bastığında kısa bir tık sesi gelir.`)),
+        flip('pixelText', t`Piksel yazı`, t`Kapatırsan düz yazı görünür.`), flip('sounds', t`Düğme sesleri`, t`Bir şeye bastığında kısa bir tık sesi gelir.`),
+        line(t`Sunucu açılınca kutlama`, null, party(s)), flip('motion', t`Hareketli resimleri oynat`, t`Kapatırsan hareketli fotoğraflar ve arka planlar durur.`)),
       part('Discord', s.discordReady && flip('presence', t`Discord profilimde göster`, t`Oynadığın oyun ve odadaki kişi sayısı görünür. Oda kodu ve arkadaşların görünmez.`), news(V.hook))),
-      h('div', {}, part(t`Profil`, h('div.mcsatir', {}, faces.head({ name: s.name, face: s.face, photo: s.photo }, 'orta'), h('span.doldur', {}, h('b', {}, s.name || t`Adın`), h('span.kucuk.soluk', {}, t`Odada ve sohbette adının yanında görünür.`)), btn(t`Değiştir`, faces.choose, { 'data-k': 'yuzayar' }))),
+      h('div', {}, part(t`Profil`, h('div.mcsatir', {}, faces.head(faces.mine(), 'orta'), h('span.doldur', {}, h('b', {}, s.name || t`Adın`), h('span.kucuk.soluk', {}, t`Odada ve sohbette adının yanında görünür.`)), btn(t`Değiştir`, faces.choose, { 'data-k': 'yuzayar' }))),
         part(t`Uygulama`, line(t`Dil`, null, langPicker()), flip('tray', t`Pencereyi kapatınca açık kal`, t`Nearlan saatin yanına küçülür, odan sürer ve davetler gelir. Tamamen kapatmak için simgesine sağ tıklayıp Çık de.`),
           !V.app.store && flip('autostart', t`Windows ile birlikte aç`, t`Bilgisayar açılınca pencere göstermeden saatin yanında başlar.`), !V.app.store && flip('links', t`Davet linklerini Nearlan'da aç`, t`Linke tıklayınca oda sorulur, sen onaylamadan girilmez.`))),
       h('div.satir.sar.mcson', {}, links(V), V.session && btn([icon('cikis'), closes() ? t`Odayı kapat` : t`Odadan ayrıl`], leave, { cls: 'sp-kirmizi', 'data-k': 'ayarayril' }), h('span.kucuk.soluk', {}, `Nearlan ${V.app.version}`))))];
@@ -33,9 +39,10 @@ export function createSettings({ h, btn, act, say, nf, confirmRow, ask, confirme
     const box = (ad, title, text) => h('label.kutu', {}, h('input', { type: 'checkbox', checked: s[ad], 'data-k': 'ayar-' + ad, onchange: (e) => act('ayar', { ad, deger: e.target.checked }, 'ayar-' + ad) }), h('span', {}, h('b', {}, title), h('br'), h('span.kucuk.soluk', {}, text)));
     return [h('header.ust', {}, back(), h('b', {}, t`Ayarlar`), h('div.itici'), langPicker()),
       h('div.zaman', {}, h('div.ic', {},
-        h('section.adim', {}, h('h2', {}, t`Tema`), skins('gorunum'), h('h3', {}, t`Renkler`), h('div.temalar', { role: 'group', 'aria-label': t`Renkler` }, Object.keys(THEMES).map((k) => h('button.tema', { type: 'button', class: s.theme === k ? 'secili' : '', 'aria-pressed': s.theme === k, 'data-tema': k, 'data-k': 'tema-' + k, onclick: () => act('ayar', { ad: 'theme', deger: k }, 'ayar-theme') },
-          h('span.ornek', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), themeNames()[k]))),
-          box('sounds', t`Düğme sesleri`, t`Bir şeye bastığında kısa bir tık sesi gelir.`)),
+        h('section.adim', {}, h('h2', {}, t`Tema`), skins('gorunum'), s.skin === 'ozel' ? h('div.satir.sar', {}, h('p.kucuk.soluk.doldur', {}, t`Renkleri, resmi, yazıyı ve düzeni arayüzünün içinden değiştirirsin.`), btn(t`Arayüzler`, () => openPage('arayuzler'), { 'data-k': 'arayuzler' }), btn(t`Arayüzünü düzenle`, () => editNow(), { cls: 'ana', 'data-k': 'arayuzduzenle' })) : [h('h3', {}, t`Renkler`), h('div.temalar', { role: 'group', 'aria-label': t`Renkler` }, Object.keys(THEMES).map((k) => h('button.tema', { type: 'button', class: s.theme === k ? 'secili' : '', 'aria-pressed': s.theme === k, 'data-tema': k, 'data-k': 'tema-' + k, onclick: () => act('ayar', { ad: 'theme', deger: k }, 'ayar-theme') },
+          h('span.ornek', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), themeNames()[k])))],
+          box('sounds', t`Düğme sesleri`, t`Bir şeye bastığında kısa bir tık sesi gelir.`), box('motion', t`Hareketli resimleri oynat`, t`Kapatırsan hareketli fotoğraflar ve arka planlar durur.`),
+          h('label.kutlasec', {}, h('b', {}, t`Sunucu açılınca kutlama`), party(s))),
         h('section.adim', {}, h('h2', {}, t`Modlar sayfasının görünümü`), modViews('ayargorunum')),
         faces.section(),
         h('section.adim', {}, h('h2', {}, t`Arka planda çalışma`),

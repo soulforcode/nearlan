@@ -17,13 +17,14 @@ export const MC_THEMES = {
   kar: ['#e6eef2', '#46586a'],
 };
 export const isMcTheme = (t) => typeof t === 'string' && Object.hasOwn(MC_THEMES, t);
-/** Pencerenin arkası, sağ üstteki Windows düğmelerinin yeri ve sayfanın renk adı. Minecraft temasında düğmelerin arkasında harita görünür. */
-export const frame = ({ skin, theme, mcTheme }) => (skin === 'minecraft'
+/** Pencerenin arkası, sağ üstteki Windows düğmelerinin yeri ve sayfanın renk adı. Minecraft temasında düğmelerin arkasında harita görünür. look: kişinin kendi yaptığı arayüz */
+export const frame = ({ skin, theme, mcTheme }, look) => (skin === 'ozel' && look
+  ? { name: 'ozel', back: look.z, bar: { color: '#00000000', symbolColor: look.t, height: 40 } } : skin === 'minecraft'
   ? { name: `mc-${mcTheme}`, back: MC_THEMES[mcTheme][0], bar: { color: '#00000000', symbolColor: MC_THEMES[mcTheme][1], height: 40 } }
   : { name: theme, back: THEMES[theme][0], bar: { color: THEMES[theme][0], symbolColor: THEMES[theme][1], height: 56 } });
 export const isTheme = (t) => typeof t === 'string' && Object.hasOwn(THEMES, t);
 /** Uygulamanın görünüşleri: true olan seçilebilir, diğerleri hazırlanıyor. Renkler (THEMES) görünüşün içinde ayrıca seçilir. */
-export const SKINS = { minecraft: true, nearlan: true, yeni: false };
+export const SKINS = { minecraft: true, nearlan: true, ozel: true };
 export const isSkin = (s) => typeof s === 'string' && Object.hasOwn(SKINS, s) && SKINS[s];
 /** Oda simgeleri; oda sahibi yalnızca bunlardan seçebilir. */
 export const ICONS = ['🏠', '🎮', '⛏️', '🗡️', '🚀', '🐉', '🌙', '🔥', '🍕', '👾', '🌲', '⚽', '🏁', '🐸', '👑', '💎'];

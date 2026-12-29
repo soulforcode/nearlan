@@ -77,12 +77,13 @@
   button:has(> .ikon + .t) { display: inline-flex; align-items: center; justify-content: center; }
   :is(.resimdugme, .galeri button) { padding: 0; background: var(--y1); box-shadow: none; }
   .galeri button.secili { outline: 0; background: var(--acc); padding: 4px; }
+  .yuzler button.secili { outline: 0; background: var(--acc); }
   .yuzdugme { padding: 0; background: var(--y2); box-shadow: none; }
 
   /* ---- yazılan ve seçilen yerler ---- */
   input:is([type=text], [type=number], [type=password]), select, textarea { background-color: var(--al); border: 0; padding: 11px 14px; }
   :is(.panel, .kutucuk, .one, .sp-kart, .mododa, .bilgi) select { background-color: var(--y2); }
-  select { padding-right: 34px; }
+  select { padding-right: 34px; text-overflow: ellipsis; }
   input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--soluk) 80%, var(--al)); }
   input[type=checkbox]:not(.salter input, .anahtar input), input[type=radio] { appearance: none; flex: none; width: 18px; height: 18px; background: var(--al); border: 0; box-shadow: inset 0 0 0 2px var(--y2); cursor: pointer; }
   :is(input[type=checkbox]:not(.salter input, .anahtar input), input[type=radio]):checked { background: var(--ust); box-shadow: inset 0 0 0 4px var(--cim); }
@@ -112,7 +113,8 @@
 
   /* ---- sayfa başlığı ve arkasındaki harita ---- */
   .ust { height: 96px; align-items: flex-end; gap: 10px; padding: 0 40px 6px 28px; }
-  #kok > .ust::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 220px; z-index: -1; pointer-events: none; background: var(--dunya) 0 0 / max(1920px, 100%) auto; image-rendering: pixelated; filter: var(--pus); opacity: .42; -webkit-mask-image: linear-gradient(#000, #0000 88%), linear-gradient(to right, #0000 380px, #000 860px); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  /* Resim #kok'a bağlı: başlığa bağlı olursa sürükleme alanı sayılır, altındaki düğmelere basılmaz. */
+  #kok:has(> .ust:not(.ince))::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 220px; z-index: -1; pointer-events: none; background: var(--dunya) 0 0 / max(1920px, 100%) auto; image-rendering: pixelated; filter: var(--pus); opacity: .42; -webkit-mask-image: linear-gradient(#000, #0000 88%), linear-gradient(to right, #0000 380px, #000 860px); -webkit-mask-composite: source-in; mask-composite: intersect; }
   .ust > b { white-space: nowrap; }
   .ust > :is(button, .tur) { flex: none; }
   .ust .kod { font: 600 14px/24px Consolas, monospace; background: var(--koyu); }
@@ -121,7 +123,6 @@
 
   /* ---- oda ---- */
   .ust.ince { position: absolute; left: var(--ray); right: 0; top: 0; height: 40px; padding: 0; z-index: 3; }
-  .ust.ince::before { display: none; }
   .mcoda { height: 100%; grid-template-columns: minmax(0, 1fr); }
   .mcoda.sohbetli { grid-template-columns: minmax(0, 1fr) 330px; }
   .mcoda .akis { padding: 0 0 56px; }
@@ -189,6 +190,7 @@
   .tanit .harita { width: 100%; margin: 0; aspect-ratio: 16 / 9; background: var(--dunya) -420px -160px / 1920px auto; image-rendering: pixelated; clip-path: polygon(0 8px, 8px 8px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 8px), 0 calc(100% - 8px)); }
   .tanit .harita .kisi { scale: .84; }
   .tanit p { font-size: 15px; }
+  .giris button { max-width: 100%; white-space: normal; }
   .giris { gap: 24px 56px; padding: 16px 40px 28px 28px; margin: 0 auto; }
   .ilerleme i { height: 6px; background: var(--y2); }
   .ilerleme i.simdi, .ilerleme i.bitti { background: var(--acc); }
@@ -291,12 +293,13 @@
   .konukart { font: 400 14px/1.4 "Segoe UI", sans-serif; }
   .gorsel { background: var(--y2); }
   .modsol { gap: 20px; padding: 16px 8px 48px 28px; }
-  .modlar { grid-template-columns: 280px minmax(0, 1fr); }
+  .modlar { grid-template-columns: 316px minmax(0, 1fr); }
   .modsol > section.adim { background: var(--y1); padding: 20px; gap: 16px; align-content: start; }
   .modsol .oynama { background: none; padding: 0; clip-path: none; }
   .modsol .mododa { background: var(--y2); }
   .modsol > * { max-width: 100%; min-width: 0; }
   .modsol .satir { flex-wrap: wrap; }
+  .modsol button { max-width: 100%; white-space: normal; padding-inline: 12px; }
   .modsol h2 { font-size: var(--p); line-height: var(--ps); }
   .arama { padding: 16px 40px 48px 20px; }
   .yenimod .arama { padding-left: 28px; }
@@ -387,6 +390,7 @@
   .gorunumler + .mcsatir { margin-top: 16px; }
   label.mcsatir { cursor: pointer; }
   .mcsatir > .doldur > * { display: block; }
+  .mcsatir > select { width: auto; flex: none; }
   .mcsatir b { font-weight: 500; }
   .mcsatir .dil { margin: 0; }
   .haber { padding: 14px 0; }
@@ -400,6 +404,7 @@
   .gorunum svg { border-radius: 0; }
   .gorunum.secili, .gorunum.secili:hover:not(:disabled) { background: var(--cim); color: #fff; box-shadow: none; }
   .gorunum.secili .soluk { color: #fff; }
+  :is(.kafa, .daire, .kirp).yuvarlak, .yuzdugme:has(> .yuvarlak) { border-radius: 50% !important; clip-path: none !important; }
   .kart b { font: var(--pk) var(--p)/var(--ps) var(--yazitipi); }
   .tablo :is(th, td) { border-color: var(--y2); }
 }
@@ -432,6 +437,8 @@
   :root[data-gorunum=minecraft] {
     --ray: 92px; --pb: 27px; --pbs: 36px;
     .raybtn { width: 84px; }
+    .giris .tur button { padding-inline: 6px; }
+    .giris .tur .t { font: 600 14px/24px "Segoe UI Variable Text", "Segoe UI", sans-serif; background: none; -webkit-text-fill-color: currentColor; }
     .mcoda .akis > .ic, .zirve { padding-inline: 28px; }
     .zirveust, .zirvesor { right: 28px; }
     .ust { padding-inline: 24px; }

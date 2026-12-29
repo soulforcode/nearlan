@@ -197,7 +197,7 @@ progress::-webkit-progress-value { background: var(--vurgu); border-radius: 3px;
 
 /* Üst çubuk (pencere bununla taşınır; sağda Windows düğmeleri) */
 .ust { height: var(--cizgi-ust); display: flex; align-items: center; gap: 14px; padding: 0 150px 0 18px; -webkit-app-region: drag; }
-.ust button { -webkit-app-region: no-drag; }
+.ust button, dialog, .sohbet, .davetler, .ssbildirim { -webkit-app-region: no-drag; }
 .marka { display: flex; align-items: center; gap: 9px; font: 700 18px "Segoe UI Variable Display", "Segoe UI", sans-serif; }
 .marka img { width: 22px; height: 22px; }
 .ust .kod { font: 600 14px Consolas, monospace; letter-spacing: .05em; padding: 9px 14px; background: var(--yuzey); box-shadow: none; }
@@ -209,7 +209,7 @@ progress::-webkit-progress-value { background: var(--vurgu); border-radius: 3px;
 :lang(ko) { word-break: keep-all; }
 .dar { display: none; }
 @media (max-width: 1300px) { .ipucu { display: none; } }
-@media (max-width: 1100px) {
+@media (max-width: 1480px) {
   .genis { display: none; }
   .dar { display: inline; }
   .ust [data-k=sohbet], .ust [data-k=kilavuz], .ust [data-k=ayarlar] { flex: none !important; }
@@ -1138,11 +1138,66 @@ input[type=password] { width: 100%; background: var(--zemin); border: 1px solid 
 
 /* Profil fotoğrafı */
 img.kafa { object-fit: cover; user-select: none; }
+:is(.kafa, .daire, .kirp).yuvarlak, .yuzdugme:has(> .yuvarlak) { border-radius: 50% !important; }
+.sekil { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .fotosec { display: grid; justify-items: center; gap: 16px; text-align: center; padding: 6px 0; }
 .kirp { width: 220px; height: 220px; border-radius: 24px; cursor: grab; touch-action: none; }
 .kirp:active { cursor: grabbing; }
 .yakin { display: flex; align-items: center; gap: 12px; color: var(--yazi-2); }
 input[type=range] { width: 200px; accent-color: var(--vurgu); }
+
+/* Hareketli fotoğraf: 36 kare tek resimdedir, resim adım adım kayar */
+.kafa.canli { display: inline-block; }
+.canli > i { display: block; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; }
+.canli img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+.canli[data-oynar] img { width: 600%; height: 600%; max-width: none; animation: kare-yan 500ms steps(6) infinite, kare-alt 3s steps(6) infinite; }
+@keyframes kare-yan { to { translate: -100% 0; } }
+@keyframes kare-alt { to { transform: translateY(-100%); } }
+.kimden .canli img, :root[data-uyku] .canli img { animation-play-state: paused; }
+:root:not([data-uyku]) .mesaj:hover .kimden .canli img { animation-play-state: running; }
+
+/* Profil çerçeveleri: resmin kenarında bir şerit. Kutunun yeri değişmez, yalnızca dışarı doğru biraz büyür. */
+@property --don { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.kafa.cerceveli { --s: 4.25px; box-sizing: border-box; padding: var(--s) !important; scale: 1.2; overflow: hidden; background: var(--cer) 0 0 / var(--cb, 100%) 100% no-repeat border-box !important; clip-path: none !important; }
+.kafa.harf.cerceveli { background: linear-gradient(var(--yuzey-2) 0 0) 0 0 / 100% 100% no-repeat content-box, var(--cer) 0 0 / var(--cb, 100%) 100% no-repeat border-box !important; }
+.kimden .cerceveli { --s: 2.5px; }
+.kisiad .cerceveli { --s: 3.75px; }
+.cerceveli.orta, .uyeler .cerceveli { --s: 6px; }
+.cerceveli.dev { --s: 12px; }
+.adsatir .cerceveli { --s: 5.5px; }
+.ark .cerceveli { --s: 7px; }
+.ark.ben .cerceveli { --s: 8px; }
+.cok .ark .cerceveli { --s: 4.75px; }
+.cok .ark.ben .cerceveli { --s: 5.75px; }
+:is(.yuzdugme, .daire):has(> .cerceveli) { clip-path: none !important; overflow: visible; }
+.daire:has(> .cerceveli) { background: none !important; }
+.cerceveli { --cer: var(--kare); }
+.yuvarlak.cerceveli, :root[data-yuz=daire] .cerceveli { --cer: var(--daire); }
+:root[data-yuz=kare] .cerceveli { --cer: var(--kare); }
+.c-altin { --kare: conic-gradient(from var(--don), #fff1b0, #e2a522 12%, #8f5d0a 25%, #f5cc50 38%, #fff6cf 50%, #e2a522 62%, #8f5d0a 75%, #f5cc50 88%, #fff1b0); --daire: var(--kare); }
+.c-neon { --kare: conic-gradient(from var(--don), #ff3df0, #7a4dff 25%, #1fe5ff 50%, #7a4dff 75%, #ff3df0); --daire: var(--kare); }
+.c-piksel { --kare: url(frames/piksel-kare.svg); --daire: url(frames/piksel-daire.svg); }
+.c-alev { --kare: url(frames/alev-kare.svg); --daire: url(frames/alev-daire.svg); --cb: 300%; }
+.c-yildiz { --kare: url(frames/yildiz-kare.svg); --daire: url(frames/yildiz-daire.svg); --cb: 300%; }
+.c-buz { --kare: url(frames/buz-kare.svg); --daire: url(frames/buz-daire.svg); }
+.c-cicek { --kare: url(frames/cicek-kare.svg); --daire: url(frames/cicek-daire.svg); }
+/* Saniyede en çok on kez değişir; yalnız büyükçe duranlarda ve pencere öndeyken. */
+:root:not([data-uyku]) :is(.orta, .dev, .uyeler .kafa, .ark .kafa, .daire .kafa):is(.c-altin, .c-neon) { animation: cerceve-don 6s steps(60) infinite; }
+:root:not([data-uyku]) :is(.orta, .dev, .uyeler .kafa, .ark .kafa, .daire .kafa):is(.c-alev, .c-yildiz) { animation: cerceve-kare .6s step-end infinite; }
+:root:not([data-uyku]) .kafa.kafa.c-yildiz { animation-duration: 2.4s; }
+@keyframes cerceve-don { to { --don: 360deg; } }
+@keyframes cerceve-kare { 0% { background-position: 0 0; } 33% { background-position: 50% 0; } 66% { background-position: 100% 0; } }
+.cerceveler { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cerceveler button { display: grid; justify-items: center; gap: 10px; padding: 14px 6px 9px; border-radius: 12px; font-size: 13.5px; outline: 2px solid transparent; outline-offset: -2px; }
+.cerceveler button.secili { outline-color: var(--vurgu); }
+.cerceveler .kafa { width: 44px; height: 44px; --s: 5.5px; }
+@media (max-height: 740px) { .fotosec:has(+ .cerceveler) .dev { width: 72px; height: 72px; --s: 9px; } .cerceveler button { padding: 10px 6px 5px; gap: 6px; } }
+@media (prefers-reduced-motion: reduce) { .canli[data-oynar] img, .kafa.cerceveli { animation: none !important; } }
+
+/* Kutlama */
+.kutlama { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 30; pointer-events: none; }
+.kutlasec { display: flex; align-items: center; gap: 16px; }
+.kutlasec select { width: auto; }
 
 /* Tema kartları */
 .gorunumler { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -1150,6 +1205,7 @@ input[type=range] { width: 200px; accent-color: var(--vurgu); }
 .gorunum.secili { outline-color: var(--vurgu); }
 .gorunum:disabled { opacity: 1; }
 .gorunum:disabled > :not(.resmi) { color: var(--yazi-2); }
+.gorunum > :first-child { justify-self: stretch; }
 .gorunum .resmi { width: 100%; margin-bottom: 8px; }
 .gorunum svg { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 9px; background: var(--zemin); }
 .gorunum.minecraft:disabled svg { filter: grayscale(.75) brightness(.7); }
@@ -1175,4 +1231,4 @@ input[type=range] { width: 200px; accent-color: var(--vurgu); }
 .davet .kafa { margin-left: -6px; }
 .izinsor { padding: 0 4px; }
 .kisimenu { grid-column: 2 / -1; display: grid; gap: 10px; padding: 10px 0 4px; font-size: 14px; }
-@media (max-height: 740px) { .kirp { width: 160px; height: 160px; } .fotosec { gap: 10px; } }
+@media (max-height: 740px) { .kirp { width: 140px; height: 140px; } .fotosec { gap: 6px; padding: 0; } .fotosec:has(.kirp) > p { display: none; } #pencere:has(.fotosec, .yuzler) .ic { gap: 14px; } }

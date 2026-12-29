@@ -13,11 +13,11 @@ function logo() {
 
 export function createMinecraft({ h, btn, say, getV, together, isMc, page, go, chat, openPage, openMods, openMap, openPanel }) {
   /** Açık sayfa menüde hangi düğmeye karşılık geliyor? Alt sayfalar Ayarlar'ın altındadır. */
-  const NESTED = { istatistik: 'ayarlar', rapor: 'ayarlar', depolama: 'ayarlar' };
+  const NESTED = { istatistik: 'ayarlar', rapor: 'ayarlar', depolama: 'ayarlar', arayuzler: 'ayarlar', arayuzyap: 'ayarlar' };
   function rail() {
     const V = getV(), S = V.session?.room ? V.session : null, now = NESTED[page()] ?? page(), c = S && together.chatInfo(S);
       /** Kutuya sığmayan uzun adlar (Einstellungen gibi) düz ve küçük yazılır. */
-    const cls = (text, on) => [on, text.length > 9 && 'uzun'].filter(Boolean).join(' ');
+    const cls = (text, on) => [on, text.length > 8 && 'uzun'].filter(Boolean).join(' ');
     const item = (key, ic, text, on, onclick, more) => h('button.raybtn', { type: 'button', class: cls(text, on && 'secili'), 'aria-current': on ? 'page' : null, onclick, 'data-k': key }, icon(ic), h('span.t', {}, text), more);
     return h('nav.ray', { 'data-k': 'ray', 'aria-label': t`Menü` }, logo(),
       item('evgit', 'ev', S ? t`Oda` : t`Giriş`, !now, () => go(null)),

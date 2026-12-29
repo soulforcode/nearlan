@@ -28,7 +28,7 @@ export function createFirstRun({ h, btn, act, say, brand, bold, langPicker, getV
 
   /** Soldaki harita: önce yalnız sen, her adımda yeni arkadaşlar. */
   function people() {
-    const me = { id: '0', name: form.name.trim() || t`sen`, ready: true, online: true, face: getV().settings.face, photo: getV().settings.photo };
+    const me = { id: '0', name: form.name.trim() || t`sen`, ready: true, online: true, face: getV().settings.face, photo: getV().settings.photo, round: getV().settings.round };
     const el = map([me, ...FRIENDS.map(([name], i) => ({ id: String(i + 1), name, ready: last(), online: true, face: FACES[i + 1] }))],
       { ranking: [{ id: '0', ms: 8 }, ...FRIENDS.map(([, ms], i) => ({ id: String(i + 1), ms }))], hostId: last() ? '0' : null });
     const all = [...el.querySelectorAll('.kisi')], show = { tema: 1, sen: 1, oyun: 3, ag: 4, basla: 5 }[list()[now]];
@@ -43,7 +43,7 @@ export function createFirstRun({ h, btn, act, say, brand, bold, langPicker, getV
   const steps = {
     tema: () => ({
       left: [t`Hoş geldin`, t`Nearlan, uzaktaki arkadaşlarınla aynı evdeymiş gibi oynaman için. Birkaç kısa adımda hazırsın.`],
-      card: [heading(t`Nasıl görünsün?`, t`Üçüncü tema yolda, gelince buradan seçebileceksin.`), skins('rehbertema')],
+      card: [heading(t`Nasıl görünsün?`, t`Üçüncüsünü kendin yaparsın: renkleri, resmi ve düzeni Ayarlar'dan değiştir.`), skins('rehbertema')],
     }),
     sen: () => ({
       left: [t`Seni tanıyalım`, t`Adın ve resmin, aynı odada olduğun arkadaşlarına görünür.`],

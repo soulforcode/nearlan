@@ -177,7 +177,7 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, mcLook, 
   const since = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? t`az önce` : m < 60 ? t`${m} dakika önce` : m < 1440 ? t`${Math.round(m / 60)} saat önce` : t`${Math.round(m / 1440)} gün önce`; };
   function people() {
     const S = getV().session, m = st.data?.map;
-    return (m?.people ?? []).map((p) => { const x = S.room.members.find((k) => k.id === p.u), mine = p.u !== null && p.u === st.data.self; return { key: `p:${p.n}`, name: x?.name ?? p.n, head: { name: x?.name ?? p.n, face: x?.face, photo: x?.photo }, me: mine, pos: p.pos, hidden: p.hidden, person: true, death: p.death }; })
+    return (m?.people ?? []).map((p) => { const x = S.room.members.find((k) => k.id === p.u), mine = p.u !== null && p.u === st.data.self; return { key: `p:${p.n}`, name: x?.name ?? p.n, head: { name: x?.name ?? p.n, face: x?.face, photo: x?.photo, round: x?.round }, me: mine, pos: p.pos, hidden: p.hidden, person: true, death: p.death }; })
       .sort((a, b) => b.me - a.me || a.name.localeCompare(b.name));
   }
   function places() {
