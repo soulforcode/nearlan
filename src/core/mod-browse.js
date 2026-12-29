@@ -113,11 +113,11 @@ export class ModBrowse {
   }
   async showcase(at, day) {
     const out = [], order = SHOWCASE.map((_, i) => SHOWCASE[(day * 3 + i) % SHOWCASE.length]);
-    for (let i = 0; i < order.length && out.length < 3; i += 3) {
-      const lists = await Promise.all(order.slice(i, i + 3).map((k) => this.top(k, at)));
+    for (let i = 0; i < order.length && out.length < 4; i += 4) {
+      const lists = await Promise.all(order.slice(i, i + 4).map((k) => this.top(k, at)));
       lists.forEach((list, n) => {
         const good = list.filter((h) => brief(h).pic && !out.some((x) => x.project === h.project_id)).slice(0, 5), h = good[day % (good.length || 1)];
-        if (h && out.length < 3) out.push({ ...this.brief(h), topic: order[i + n] });
+        if (h && out.length < 4) out.push({ ...this.brief(h), topic: order[i + n] });
       });
     }
     return out;

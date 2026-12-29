@@ -36,6 +36,9 @@ export const END_TEXT = {
   YER_KAYBI: 'Bağlantın uzun süre kopuk kaldı. Kodla yeniden katılabilirsin.',
   ODA_BULUNAMADI: 'Oda bulunamadı. Kod doğruysa oda sahibinin uygulaması kapalı olabilir.',
   AKTARICI_YOK: 'Buluşma sunucusuna ulaşılamadı. İnternet bağlantını kontrol et.',
+  IZIN_VERILMEDI: 'Giriş isteğin kabul edilmedi.',
+  IZIN_YOK: 'Giriş isteğine yanıt gelmedi. Yeniden isteyebilirsin.',
+  ISTEK_YARIM: 'Yanıt gelmeden bağlantı koptu. Yeniden izin iste.',
   KOD_GECERSIZ: 'Bu kod geçerli değil. Bir harfi yanlış yazmış olabilirsin.',
   BAGLANTI_YOK: 'Oda sahibine yeniden ulaşılamadı. Her şey düzgünce kapatıldı.',
 };
@@ -55,10 +58,10 @@ export class Session extends EventEmitter {
     this.former = new Set(); // odada görülen kişilerin kimlikleri: oda başkasına geçtiyse onlar haber verir
   }
   makeAgent() {
-    const { name, servers, getRecipes, createNetwork, mode, scanGames, internet, watchMs, modKey, modFit, getFace, hasLooks, peerId, liveMs, readLoad } = this.deps;
+    const { name, servers, getRecipes, createNetwork, mode, scanGames, internet, watchMs, modKey, modFit, getFace, getPhoto, hasLooks, peerId, liveMs, readLoad } = this.deps;
     // Herkes hem dinler hem oda sahibine giden tüneli bilir; oda el değiştirince ağın yeniden kurulması gerekmez.
     const startNet = () => ({ room: this.room, listenPort: this.port, peerPort: this.tunnel.address().port });
-    this.agent = new Agent({ name, servers, getRecipes, network: createNetwork(mode), startNet, scanGames, internet, watchMs, modKey, modFit, getFace, hasLooks, peerId, liveMs, readLoad });
+    this.agent = new Agent({ name, servers, getRecipes, network: createNetwork(mode), startNet, scanGames, internet, watchMs, modKey, modFit, getFace, getPhoto, hasLooks, peerId, liveMs, readLoad });
     this.agent.on('state', () => this.emit('state'));
     this.agent.on('log', (l) => this.emit('log', l));
     this.agent.on('chat', (l) => this.emit('chat', l));
@@ -103,7 +106,8 @@ export class Session extends EventEmitter {
     this.startNetworkWithFallback().catch(() => {});
   }
 
-  async join(input) {
+  /** pass: arkadaş davetiyle gelen geçiş. Yoksa ve oda izin istiyorsa yanıt gelene kadar beklenir. */
+  async join(input, { pass = null } = {}) {
     this.owner = false;
     const code = parseCode(input);
     if (!code) throw new Error('KOD_GECERSIZ');
@@ -114,17 +118,24 @@ export class Session extends EventEmitter {
     let channel;
     try { channel = await this.bridge.start({ timeoutMs: 25000 }); } catch (e) { await this.bridge.close(); this.closePorts(); throw e; }
     this.makeAgent();
+    this.agent.pass = pass;
     const welcome = new Promise((res, rej) => {
-      this.agent.once('welcome', res);
+      const t = setTimeout(() => rej(new Error('ODA_BULUNAMADI')), 15000);
+      this.agent.once('welcome', () => { clearTimeout(t); res(); });
+      this.agent.once('asking', (who) => { clearTimeout(t); this.waiting = { who }; this.stage = 'izin'; this.emit('state'); });
+      this.agent.once('disconnected', () => { if (this.stage !== 'kapaniyor') rej(new Error(this.waiting ? 'ISTEK_YARIM' : 'ODA_BULUNAMADI')); }); // kapanışın nedenini 'ending' söyler
       this.once('ending', (why) => rej(new Error(why)));
-      setTimeout(() => rej(new Error('ODA_BULUNAMADI')), 15000);
     });
     this.agent.attach(channel);
     this.bridge.run();
     try { await welcome; } catch (e) { await this.finish(e.message, { silent: true }); throw e; }
+    this.waiting = null;
     this.stage = 'odada';
     this.emit('state');
   }
+
+  /** İzin beklerken vazgeçti. */
+  cancel() { if (this.stage === 'izin') this.finish('IPTAL'); }
 
   async reconnect() {
     if (this.over || this.stage !== 'odada') return;

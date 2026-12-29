@@ -160,11 +160,12 @@ export const bindUdp = () => new Promise((res, rej) => {
   s.bind(0, '127.0.0.1', () => { s.removeListener('error', rej); s.on('error', () => {}); res(s); });
 });
 
-/** Oda sahibi tarafı: üyenin paketlerini yalnızca yerel EasyTier portuna taşır. */
-function serveNet(conn, easytierPort) {
+/** Oda sahibi tarafı: üyenin paketlerini yalnızca yerel EasyTier portuna taşır. Odaya alınmamış kişininkiler atılır. */
+function serveNet(conn, easytierPort, allowed) {
   const sockets = new Map();
   const send = datagramSender(conn);
   datagramLoop(conn, async (session, data) => {
+    if (!allowed()) return;
     let s = sockets.get(session);
     if (!s) {
       if (sockets.size >= 16) return;
@@ -226,7 +227,7 @@ export class HostBridge extends EventEmitter {
     channel.once('close', () => this.members.delete(channel));
     this.emit('member', { peerId, channel, conn });
     channel.pump();
-    serveNet(conn, this.easytierPort); // hedef sabit: üye başka porta ulaşamaz
+    serveNet(conn, this.easytierPort, () => channel.allowed === true); // hedef sabit: üye başka porta ulaşamaz
     conn.closed().then(() => channel.close('koptu'), () => channel.close('koptu'));
   }
   async close() {

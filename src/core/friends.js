@@ -95,7 +95,7 @@ export class Friends extends EventEmitter {
       case 'davet': {
         const code = friend && parseCode(m.kod);
         if (!code) return;
-        this.invites.set(id, { code, at: this.now() });
+        this.invites.set(id, { code, pass: typeof m.gecis === 'string' ? m.gecis.slice(0, 64) : null, at: this.now() });
         this.emit('alert', friend.name);
         return this.changed();
       }
@@ -140,10 +140,10 @@ export class Friends extends EventEmitter {
     await this.save();
     this.changed();
   }
-  async invite(id, code) {
+  async invite(id, code, pass = null) {
     if (!this.isFriend(id)) throw new Error('KISI_YOK');
     await this.node.connect(id);
-    this.node.send(id, { t: 'davet', kod: code });
+    this.node.send(id, { t: 'davet', kod: code, gecis: pass ?? undefined });
   }
   dismiss(id) { if (this.invites.delete(id)) this.changed(); }
   view() {

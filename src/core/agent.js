@@ -2,8 +2,10 @@
 import { EventEmitter } from 'node:events';
 import net from 'node:net';
 import os from 'node:os';
+import { randomBytes } from 'node:crypto';
 import { MeasureServices, blast, pingInternet, pingTarget } from './measure.js';
-import { LEVEL, PROTOCOL, cleanText } from './room-host.js';
+import { LEVEL, PROTOCOL, cleanName, cleanText } from './room-host.js';
+import { cleanPhoto } from './photo.js';
 import { cleanCard } from './mod-list.js';
 import { fillTemplate, recipePorts, resolveOptions } from './recipes.js';
 import { OWN_ID, OWN_SHA, cleanOwn, isListening, ownRecipe } from './own-server.js';
@@ -30,9 +32,10 @@ export class Agent extends EventEmitter {
    * network: SimpleNetwork ya da FullNetwork, startNet: ağ başlatma değerleri
    * getRecipes: () => [{ recipe, sha, approved }], servers: ServerManager
    */
-  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, modFit = () => null, getFace = () => null, hasLooks = () => false, peerId = null, liveMs = 4000, readLoad }) {
+  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, modFit = () => null, getFace = () => null, getPhoto = () => null, hasLooks = () => false, peerId = null, liveMs = 4000, readLoad }) {
     super();
-    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey, modFit, getFace, hasLooks, peerId });
+    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey, modFit, getFace, getPhoto, hasLooks, peerId });
+    this.photos = new Map(); // anahtar → fotoğraf
     this.chat = [];
     this.live = null; // oda sahibinden gelen canlı tablo
     this.load = new Strain({ read: readLoad });
@@ -64,7 +67,7 @@ export class Agent extends EventEmitter {
       this.handle(m).catch((e) => this.emit('log', `${m.t}: ${e.message}`));
     });
     channel.on('close', (reason) => { if (this.channel === channel) { this.channel = null; this.emit('disconnected', reason); } });
-    channel.send({ t: 'merhaba', surum: PROTOCOL, ad: this.name, ozellikler: machineSpecs(), seviye: LEVEL, jeton: this.self?.token, kimlik: this.peerId ?? undefined, yuz: this.getFace() ?? undefined });
+    channel.send({ t: 'merhaba', surum: PROTOCOL, ad: this.name, ozellikler: machineSpecs(), seviye: LEVEL, jeton: this.self?.token, kimlik: this.peerId ?? undefined, yuz: this.getFace() ?? undefined, gecis: this.pass ?? undefined });
   }
   send(m) { this.channel?.send(m); }
 
@@ -74,7 +77,9 @@ export class Agent extends EventEmitter {
         const first = !this.self;
         if (!first && this.self.ip !== m.ip) return this.emit('ended', 'YER_KAYBI'); // oda bu arada bizi çıkardı
         this.self = { id: m.id, ip: m.ip, token: m.jeton };
+        this.pass = null;
         this.emit('welcome', this.self, first);
+        this.reportPhoto();
         this.reportMods();
         this.looksSent = null;
         if (!first) {
@@ -82,6 +87,14 @@ export class Agent extends EventEmitter {
           if (this.lastServer && this.lastServer.status !== 'kapali') this.serverStatus(this.lastServer);
         }
         return;
+      }
+      case 'bekle': return this.emit('asking', typeof m.sahip === 'string' ? cleanName(m.sahip) : null);
+      case 'foto': {
+        const photo = cleanPhoto(m.foto);
+        if (!photo || typeof m.no !== 'string') return;
+        this.photos.set(m.no, photo);
+        if (this.photos.size > 30) this.photos.delete(this.photos.keys().next().value);
+        return this.emit('state');
       }
       case 'red': return this.emit('ended', m.neden);
       case 'atildin': return this.emit('ended', 'ATILDIN');
@@ -118,6 +131,13 @@ export class Agent extends EventEmitter {
 
   /** Adın yanında görünen yüz değişti. */
   reportFace() { this.send({ t: 'yuz', yuz: this.getFace() }); }
+  /** Eski sürümlü oda bu mesajı tanımaz, yok sayar; orada yüz ya da harf görünür. */
+  reportPhoto() { this.send({ t: 'foto', foto: this.getPhoto() }); }
+
+  // ---- giriş izni ----
+  answerJoin(id, yes) { this.send({ t: 'izin', id, kabul: yes }); }
+  /** Davet edilen arkadaş izin beklemesin diye odaya bırakılan tek kullanımlık geçiş. */
+  makePass() { const pass = randomBytes(24).toString('base64url'); this.send({ t: 'gecis', gecis: pass }); return pass; }
 
   // ---- Minecraft modları ----
   reportMods() { this.send({ t: 'modDurum', anahtar: this.modKey(), hazir: this.modFit() }); }

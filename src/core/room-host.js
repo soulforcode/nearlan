@@ -10,17 +10,19 @@ import { cleanLooks, looksKey } from './looks.js';
 import { ICONS } from '../ui/themes.js';
 import { cleanSample } from './live.js';
 import { cleanFace } from './face.js';
+import { cleanPhoto } from './photo.js';
 import { cleanWorld, continues, isRev } from './world-info.js';
 import { cleanMcs, heirs, nextHost } from './mc-room.js';
 import { cleanFit } from './ready.js';
 
 export const PROTOCOL = 2;
 export const MAX_MEMBERS = 10;
-/** Bu uygulamanın odada anladığı ek özellikler (5: sohbet, dosya, dünya, canlı ölçüm; 6: shader ve doku paketi, oda simgesi, mod paketi; 7: sunucunun ve odanın devri; 8: sohbette CurseForge modları). Eski sürümlerde yoktur. */
-export const LEVEL = 8;
+/** Bu uygulamanın odada anladığı ek özellikler (5: sohbet, dosya, dünya, canlı ölçüm; 6: shader ve doku paketi, oda simgesi, mod paketi; 7: sunucunun ve odanın devri; 8: sohbette CurseForge modları; 9: profil fotoğrafı, giriş izni). Eski sürümlerde yoktur. */
+export const LEVEL = 9;
 const hash = (s) => createHash('sha256').update(s).digest('hex');
 export const KINDS = ['minecraft', 'diger'];
 const CHAT_KEEP = 200, CHAT_LENGTH = 500, MAX_FILE = 4 * 1024 ** 3;
+const MAX_ASKS = 10, ASK_MS = 5 * 60000, PASS_MS = 10 * 60000;
 
 export function cleanName(s) {
   const n = String(s ?? '').normalize('NFC').replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 20);
@@ -40,7 +42,7 @@ const SERVER_STATES = ['kapali', 'hazirlaniyor', 'basliyor', 'calisiyor', 'duruy
 const NET_STATES = ['kapali', 'kuruluyor', 'hazir', 'hata'];
 
 export class RoomHost extends EventEmitter {
-  constructor({ subnetByte, graceMs = 90000, measure = {}, kind = 'minecraft', icon = null, liveMs = 4000, takeoverMs = 30000, vaultMs = 2000, restore = null, self = null }) {
+  constructor({ subnetByte, graceMs = 90000, measure = {}, kind = 'minecraft', icon = null, liveMs = 4000, takeoverMs = 30000, vaultMs = 2000, restore = null, self = null, ask = false, askMs = ASK_MS }) {
     super();
     this.subnetByte = subnetByte;
     this.graceMs = graceMs;
@@ -64,24 +66,28 @@ export class RoomHost extends EventEmitter {
     this.closed = false;
     this.mcs = null; // Nearlan'ın çalıştırdığı Minecraft sunucusu ve yedekleri
     Object.assign(this, { takeoverMs, vaultMs });
-    this.liveTimer = setInterval(() => this.sendLive(), liveMs);
+    this.askJoin = ask === true; // girmek isteyen önce izin ister
+    this.askMs = askMs;
+    this.asks = new Map(); // yanıt bekleyenler
+    this.passes = new Map(); // arkadaşa giden davetin tek kullanımlık geçişi: davet edilen beklemeden girer
+    this.liveTimer = setInterval(() => { this.sendLive(); for (const a of this.asks.values()) a.channel.send({ t: 'bekle' }); }, liveMs);
     if (restore) this.restore(restore, self);
   }
 
   // ---- odanın devri ----
   /** Odayı sürdürebilmek için gerekenler. Üyelerin jetonları değil özetleri taşınır. */
   vault() {
-    const { phase, ranking, note, game, hostMemberId, server, mods, kind, looks, icon, world, chatNo, mcs } = this;
-    const v = { members: [...this.members.values()].map((m) => ({ id: m.id, ozet: m.hash ?? hash(m.token), ip: m.ip, name: m.name, face: m.face, peer: m.peer, level: m.level, standby: m.standby, snap: m.snap, specs: m.specs, worldRev: m.worldRev, modKey: m.modKey, looksKey: m.looksKey })),
-      owner: [...this.members.values()].find((m) => m.owner)?.id ?? null, phase: phase === 'olcum' ? 'lobi' : phase, ranking, note, game, hostMemberId, server, mods, kind, looks, icon, world, chatNo, mcs, chat: this.chat.slice(-50) };
+    const { phase, ranking, note, game, hostMemberId, server, mods, kind, looks, icon, world, chatNo, mcs, askJoin } = this;
+    const v = { members: [...this.members.values()].map((m) => ({ id: m.id, ozet: m.hash ?? hash(m.token), ip: m.ip, name: m.name, face: m.face, may: m.may, peer: m.peer, level: m.level, standby: m.standby, snap: m.snap, specs: m.specs, worldRev: m.worldRev, modKey: m.modKey, looksKey: m.looksKey })),
+      owner: [...this.members.values()].find((m) => m.owner)?.id ?? null, phase: phase === 'olcum' ? 'lobi' : phase, ranking, note, game, hostMemberId, server, mods, kind, looks, icon, world, chatNo, mcs, askJoin, chat: this.chat.slice(-50) };
     if (Buffer.byteLength(JSON.stringify(v)) > 200 * 1024) v.chat = []; // tek mesaja sığmayan kasa alıcının bağlantısını düşürürdü (bridge.js MAX_LINE)
     return v;
   }
   restore(v, self) {
-    for (const k of ['phase', 'ranking', 'game', 'hostMemberId', 'server', 'mods', 'kind', 'looks', 'icon', 'world', 'chat', 'chatNo', 'mcs']) if (v[k] !== undefined) this[k] = v[k];
+    for (const k of ['phase', 'ranking', 'game', 'hostMemberId', 'server', 'mods', 'kind', 'looks', 'icon', 'world', 'chat', 'chatNo', 'mcs', 'askJoin']) if (v[k] !== undefined) this[k] = v[k];
     this.rankingStale = Boolean(this.ranking);
     for (const x of v.members) {
-      const m = { id: x.id, token: null, hash: x.ozet, ip: x.ip, name: x.name, face: cleanFace(x.face), owner: x.id === self, ready: false, online: false, net: 'kapali', mode: null, netError: null, waiting: new Map(), peer: x.peer, level: x.level, standby: x.standby, snap: x.snap, specs: x.specs, worldRev: x.worldRev, modKey: x.modKey, looksKey: x.looksKey };
+      const m = { id: x.id, token: null, hash: x.ozet, ip: x.ip, name: x.name, face: cleanFace(x.face), may: cleanMay(x.may), owner: x.id === self, ready: false, online: false, net: 'kapali', mode: null, netError: null, waiting: new Map(), peer: x.peer, level: x.level, standby: x.standby, snap: x.snap, specs: x.specs, worldRev: x.worldRev, modKey: x.modKey, looksKey: x.looksKey };
       this.members.set(m.id, m);
       if (x.id !== self) m.timer = setTimeout(() => this.remove(m, `${m.name} geri dönmedi, odadan çıkarıldı.`), this.graceMs);
     }
@@ -169,37 +175,97 @@ export class RoomHost extends EventEmitter {
 
   // ---- üyeler ----
   addChannel(channel, { path = () => null, owner = false } = {}) {
-    let member = null;
-    const timer = setTimeout(() => { if (!member) channel.close('merhaba gelmedi'); }, 10000);
+    let member = null, asked = false;
+    const timer = setTimeout(() => { if (!member && !asked) channel.close('merhaba gelmedi'); }, 10000);
+    const admit = (msg, m = null) => { member = this.admit(channel, msg, { path, owner }, m); };
     channel.on('message', (msg) => {
       try {
         if (!member) {
+          if (asked) return; // yanıt beklerken söylenen hiçbir şey dinlenmez
           if (msg.t !== 'merhaba') return channel.close('beklenmeyen mesaj');
-          member = this.hello(channel, msg, { path, owner });
           clearTimeout(timer);
+          asked = this.hello(channel, msg, { owner, admit }) === 'bekle';
         } else if (member.channel === channel) this.handle(member, msg);
       } catch (e) { this.emit('log', `mesaj islenemedi: ${e.message}`); }
     });
     channel.on('close', () => {
       clearTimeout(timer);
       if (member && member.channel === channel) this.dropped(member);
+      else if (asked) this.dropAsk([...this.asks.values()].find((a) => a.channel === channel));
     });
   }
 
-  hello(channel, msg, { path, owner }) {
-    const refuse = (neden) => { channel.send({ t: 'red', neden }); channel.close('red'); return null; };
+  hello(channel, msg, { owner, admit }) {
+    const refuse = (neden) => refuseChannel(channel, neden);
     if (msg.surum !== PROTOCOL) return refuse('SURUM_FARKLI');
-    const peer = typeof msg.kimlik === 'string' && /^[0-9a-f]{64}$/.test(msg.kimlik) ? msg.kimlik : null;
     // Kısa süreli kopmadan dönen üye aynı yerini alır.
-    let m = typeof msg.jeton === 'string' ? [...this.members.values()].find((x) => x.token === msg.jeton || (x.hash && x.hash === hash(msg.jeton))) : null;
+    const m = typeof msg.jeton === 'string' ? [...this.members.values()].find((x) => x.token === msg.jeton || (x.hash && x.hash === hash(msg.jeton))) : null;
+    if (m) return admit(msg, m);
+    if (this.members.size >= MAX_MEMBERS) return refuse('ODA_DOLU');
+    if (owner || !this.askJoin || this.usePass(msg.gecis)) return admit(msg);
+    if (typeof msg.jeton === 'string') return refuse('YER_KAYBI'); // odadan çıkarılmış; yeniden izin istemesi gerekir
+    if (this.asks.size >= MAX_ASKS) return refuse('IZIN_YOK');
+    const a = { id: randomUUID().slice(0, 8), name: cleanName(msg.ad), face: cleanFace(msg.yuz), peer: cleanPeer(msg.kimlik), channel, msg, admit };
+    // Uygulamasını kapatıp yeniden isteyen kişi iki kez görünmesin.
+    const old = a.peer && [...this.asks.values()].find((x) => x.peer === a.peer);
+    if (old) { this.dropAsk(old); refuseChannel(old.channel, 'ISTEK_YARIM'); }
+    a.timer = setTimeout(() => { this.dropAsk(a); refuse('IZIN_YOK'); }, this.askMs);
+    a.timer.unref?.();
+    this.asks.set(a.id, a);
+    channel.send({ t: 'bekle', sahip: [...this.members.values()].find((x) => x.owner)?.name });
+    this.changed();
+    return 'bekle';
+  }
+
+  // ---- giriş izni ----
+  dropAsk(a) {
+    if (!a || !this.asks.delete(a.id)) return;
+    clearTimeout(a.timer);
+    this.changed();
+  }
+  /** by: yanıtı veren üye; oda sahibi ya da onun yetki verdiği kişi olabilir. */
+  answerAsk(by, id, yes) {
+    const a = this.asks.get(id);
+    if (!a || !(by.owner || by.may?.accept)) return;
+    this.dropAsk(a);
+    if (!yes) return void refuseChannel(a.channel, 'IZIN_VERILMEDI');
+    if (this.members.size >= MAX_MEMBERS) return void refuseChannel(a.channel, 'ODA_DOLU');
+    a.admit(a.msg);
+  }
+  mayInvite(m) { return m.owner || !this.askJoin || Boolean(m.may?.invite); }
+  addPass(m, pass) {
+    if (typeof pass !== 'string' || !/^[\w-]{32}$/.test(pass) || !this.mayInvite(m)) return;
+    this.passes.set(pass, Date.now());
+    if (this.passes.size > 30) this.passes.delete(this.passes.keys().next().value);
+  }
+  usePass(pass) {
+    const at = typeof pass === 'string' ? this.passes.get(pass) : undefined;
+    return this.passes.delete(pass) && Date.now() - at < PASS_MS;
+  }
+  setAsk(on) {
+    if (this.askJoin === (on === true)) return;
+    this.askJoin = on === true;
+    const me = [...this.members.values()].find((m) => m.owner);
+    if (!this.askJoin && me) for (const id of [...this.asks.keys()]) this.answerAsk(me, id, true);
+    this.changed();
+  }
+  /** what: 'accept' (izinleri kabul edebilsin) ya da 'invite' (başkalarını davet edebilsin) */
+  setMay(id, what, on) {
+    const m = this.members.get(id);
+    if (!m || m.owner || !['accept', 'invite'].includes(what)) return;
+    m.may = { ...cleanMay(m.may), [what]: on === true };
+    this.changed();
+  }
+
+  admit(channel, msg, { path, owner }, m) {
+    const peer = cleanPeer(msg.kimlik);
     if (m) {
       clearTimeout(m.timer);
       m.token = msg.jeton;
       if (m.channel && m.channel !== channel) { const old = m.channel; m.channel = null; old.close('yeniden baglandi'); }
     } else {
-      if (this.members.size >= MAX_MEMBERS) return refuse('ODA_DOLU');
       const id = randomUUID().slice(0, 8);
-      m = { id, peer, token: randomBytes(24).toString('base64url'), ip: this.freeIp(), owner, ready: false, net: 'kapali', mode: null, netError: null, waiting: new Map() };
+      m = { id, peer, token: randomBytes(24).toString('base64url'), ip: this.freeIp(), owner, ready: false, net: 'kapali', mode: null, netError: null, waiting: new Map(), may: cleanMay() };
       this.members.set(id, m);
       if (this.ranking) this.rankingStale = true;
       this.say(`${this.uniqueName(msg.ad, m)} odaya girdi.`);
@@ -213,7 +279,9 @@ export class RoomHost extends EventEmitter {
     m.channel = channel;
     m.path = path;
     m.online = true;
+    channel.allowed = true; // sanal ağın trafiği ancak bundan sonra taşınır (bridge.js)
     channel.send({ t: 'hosgeldin', id: m.id, ip: m.ip, jeton: m.token });
+    for (const x of this.members.values()) if (x.photo && x !== m) channel.send({ t: 'foto', no: x.photoKey, foto: x.photo });
     if (this.chat.length) channel.send({ t: 'sohbet', liste: this.chat.slice(-50) });
     if (this.server.memberId === m.id && this.server.status === 'koptu') this.server = { ...this.server, status: 'calisiyor', message: null };
     this.changed();
@@ -252,6 +320,18 @@ export class RoomHost extends EventEmitter {
         this.changed();
         return;
       }
+      case 'foto': {
+        const photo = cleanPhoto(msg.foto);
+        if (photo === (m.photo ?? null)) return;
+        m.photo = photo;
+        m.photoKey = photo && hash(photo).slice(0, 16);
+        // Fotoğraf bir kez gider; odanın her değişiminde yalnız anahtarı yinelenir.
+        if (photo) for (const x of this.members.values()) if (x.level >= 9) x.channel?.send({ t: 'foto', no: m.photoKey, foto: photo });
+        this.changed();
+        return;
+      }
+      case 'izin': return this.answerAsk(m, msg.id, msg.kabul === true);
+      case 'gecis': return this.addPass(m, msg.gecis);
       case 'hazir':
         m.ready = msg.deger === true && m.net === 'hazir';
         this.changed();
@@ -598,7 +678,7 @@ export class RoomHost extends EventEmitter {
   say(text) { this.note = { text, at: Date.now() }; }
   memberViews() {
     return [...this.members.values()].map((m) => ({
-        id: m.id, name: m.name, face: m.face ?? null, ip: m.ip, owner: m.owner, online: m.online, ready: m.ready,
+        id: m.id, name: m.name, face: m.face ?? null, photo: m.photoKey ?? null, may: m.owner ? null : cleanMay(m.may), ip: m.ip, owner: m.owner, online: m.online, ready: m.ready,
         net: m.net, mode: m.mode, netError: m.netError, netStep: m.netStep ?? null, path: m.owner ? null : m.path?.() ?? null,
         mods: this.mods ? m.modKey === this.mods.key : null,
         fit: m.fit ?? null,
@@ -610,7 +690,7 @@ export class RoomHost extends EventEmitter {
   snapshot() {
     return {
       members: this.memberViews(), mcs: this.mcs, heirs: heirs([...this.members.values()], this.ranking),
-      level: LEVEL, kind: this.kind, icon: this.icon, world: this.world, looks: this.looks,
+      level: LEVEL, askJoin: this.askJoin, asks: [], kind: this.kind, icon: this.icon, world: this.world, looks: this.looks,
       phase: this.phase, progress: this.progress, ranking: this.ranking, rankingStale: this.rankingStale,
       note: this.note, game: this.game, hostMemberId: this.hostMemberId, server: this.server, mods: this.mods, modLoaders: true, // Forge ve NeoForge listesi de paylaşılabilir
     };
@@ -621,8 +701,9 @@ export class RoomHost extends EventEmitter {
     queueMicrotask(() => {
       this.pendingChange = false;
       if (this.closed) return;
-      const oda = this.snapshot();
-      for (const m of this.members.values()) m.channel?.send({ t: 'durum', oda });
+      const oda = this.snapshot(), asks = [...this.asks.values()].map(({ id, name, face }) => ({ id, name, face }));
+      // Kimin girmek istediğini yalnızca yanıtlayabilecek olanlar görür.
+      for (const m of this.members.values()) m.channel?.send({ t: 'durum', oda: asks.length && (m.owner || m.may?.accept) ? { ...oda, asks } : oda });
       this.sendVault();
       this.emit('changed');
     });
@@ -638,9 +719,15 @@ export class RoomHost extends EventEmitter {
       if (!silent) m.channel?.send({ t: 'kapandi' });
       this.failWaiting(m);
     }
+    for (const a of this.asks.values()) { clearTimeout(a.timer); refuseChannel(a.channel, silent ? 'ISTEK_YARIM' : 'ODA_KAPANDI'); }
+    this.asks.clear();
     this.closed = true;
   }
 }
+
+function refuseChannel(channel, neden) { channel.send({ t: 'red', neden }); channel.close('red'); return null; }
+const cleanPeer = (p) => (typeof p === 'string' && /^[0-9a-f]{64}$/.test(p) ? p : null);
+const cleanMay = (x) => ({ accept: x?.accept === true, invite: x?.invite === true });
 
 /** Satır sonları kalır, diğer denetim karakterleri ve yazı yönünü bozanlar atılır. */
 export function cleanChat(s) {
