@@ -16,7 +16,7 @@ import { overridePath, readIndex } from '../src/core/modpack.js';
 import { LookManager, cleanLooks, looksKey } from '../src/core/looks.js';
 import { WorldManager } from '../src/core/worlds.js';
 import { TimeMachine, keepList } from '../src/core/time-machine.js';
-import { ICONS, THEMES } from '../src/ui/themes.js';
+import { ICONS, MC_THEMES, THEMES } from '../src/ui/themes.js';
 import { ROOT, fakeHub, level, makePlayer, makeZip, sleep, tmp, until } from './helpers.js';
 
 // ---- davet linki ----
@@ -446,6 +446,14 @@ test('temalar: her temada yazılar okunur, pencere çerçevesi aynı renkte', as
       assert.ok(ratio(v[a], v[b]) >= 4.5, `${name}: ${a} / ${b} = ${ratio(v[a], v[b]).toFixed(2)}`);
     }
     for (const b of ['zemin', 'yuzey']) assert.ok(ratio(v.vurgu, v[b]) >= 3, `${name}: vurgu / ${b} = ${ratio(v.vurgu, v[b]).toFixed(2)}`);
+  }
+  // Minecraft teması: her renkte yazılar okunur, pencere çerçevesi zeminle aynıdır.
+  const mc = (await fs.readFile(path.join(ROOT, 'src/ui/minecraft.css'), 'utf8')).replaceAll('\r\n', '\n');
+  for (const [name, [frame, symbol]] of Object.entries(MC_THEMES)) {
+    const b = mc.slice(mc.indexOf(`:root[data-tema=mc-${name}] {`)), v = Object.fromEntries([...b.slice(0, b.indexOf('}')).matchAll(/--([\w-]+): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
+    assert.deepEqual([v.z, v.soluk], [frame, symbol], name);
+    for (const [a, x] of [['ust', 'z'], ['ust', 'y1'], ['ust', 'y2'], ['ust', 'al'], ['ust', 'koyu'], ['soluk', 'z'], ['soluk', 'y1'], ['soluk', 'y2'], ['soluk', 'al'], ['soluk', 'koyu'], ['acc', 'z'], ['acc', 'y1'], ['nav', 'z']]) assert.ok(ratio(v[a], v[x]) >= 4.5, `mc-${name}: ${a} / ${x} = ${ratio(v[a], v[x]).toFixed(2)}`);
+    for (const x of ['cim', 'cim2']) assert.ok(ratio('#ffffff', v[x]) >= 4.5, `mc-${name}: düğme yazısı / ${x} = ${ratio('#ffffff', v[x]).toFixed(2)}`);
   }
   assert.equal(new Set(ICONS).size, ICONS.length);
 });

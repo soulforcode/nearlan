@@ -129,8 +129,8 @@ test('keşfet ve kategori sayıları: resimsiz öne çıkmaz, biri alınamazsa d
   } });
   s.clock.at = 0;
   const d = await s.b.discover();
-  assert.equal(d.look.length, 3);
-  assert.equal(new Set(d.look.map((h) => h.project)).size, 3);
+  assert.equal(d.look.length, 4);
+  assert.equal(new Set(d.look.map((h) => h.project)).size, 4);
   for (const h of d.look) { assert.ok(h.pic); assert.ok(topicOf(h.topic)); }
   assert.deepEqual([d.popular.map((h) => h.project), d.fresh.map((h) => h.project)], [['pop'], ['n1', 'n2', 'n3']]);
   const n = await s.b.topics();
