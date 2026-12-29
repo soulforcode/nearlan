@@ -1,6 +1,6 @@
 # Nearlan privacy policy
 
-Last updated: 28 December 2026. It covers the Microsoft Store version and the version on GitHub.
+Last updated: 29 December 2026. It covers the Microsoft Store version and the version on GitHub.
 
 Nearlan has no accounts, no ads and no analytics. The developer doesn't run a server for it and receives no data from the app.
 
@@ -9,6 +9,8 @@ Nearlan has no accounts, no ads and no analytics. The developer doesn't run a se
 Your settings, friends list, statistics, world backups and logs are stored in a folder in your user folder: `Nearlan-Store` (Microsoft Store version) or `Nearlan-Verileri` (GitHub version). Uninstalling the app doesn't delete this folder, so your world backups aren't lost. You can delete it yourself at any time.
 
 If you choose **Add from CurseForge** (GitHub version 0.9.1 and later, Microsoft Store version 1.1 and later), Nearlan looks for new `.jar` files in your Downloads folder for up to 30 minutes, or until you stop it. It reads only those files, on your PC.
+
+The mod scan (GitHub version 0.9.5 and later) runs on your PC. Files and results aren't sent anywhere. The results are kept in `tarama.json` in the data folder.
 
 ## What the people in your room see
 
