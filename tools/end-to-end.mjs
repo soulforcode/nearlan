@@ -18,8 +18,8 @@ const exe = path.resolve(ROOT, arg('exe', 'node_modules/electron/dist/electron.e
 const exe2 = path.resolve(ROOT, arg('exe2', exe)); // odaya girenler başka paketle açılabilir (GitHub ve Store sürümü bir arada)
 const modes = arg('kipler', 'basit,basit').split(',');
 const shots = arg('resim', null);
-/** --tema=minecraft: adımlar o görünüşle denenir. */
-const blocky = arg('tema') === 'minecraft';
+/** --tema=minecraft ya da ozel: adımlar o görünüşle denenir. */
+const dress = arg('tema'), blocky = dress === 'minecraft', railed = blocky || dress === 'ozel'; // railed: menü solda, dil Ayarlar'da
 const onlyMods = process.argv.some((x) => x.startsWith('--modlar')), modType = process.argv.find((x) => x.startsWith('--modlar='))?.slice(9) ?? 'fabric', together = process.argv.includes('--birlikte'), fresh = process.argv.includes('--yeni'), freeze = process.argv.includes('--donma'), chaos = Number(arg('rastgele', 0)), mapping = process.argv.includes('--harita'), realMap = mapping && process.argv.includes('--gercek'), mcServer = freeze || mapping || chaos > 0 || process.argv.includes('--sunucu'), play = process.argv.includes('--oyun'), hidden = onlyMods || together || fresh || mcServer || play || process.argv.includes('--gizli');
 // Paketlenmiş uygulama sahte Minecraft sunucusunu tanımaz: gerçeğini indirir ve betik koşulları kişinin yerine kabul etmiş olurdu.
 if (mcServer && !(exe.endsWith('electron.exe') && exe2.endsWith('electron.exe'))) { console.log('Sunucu denemeleri paketlenmiş uygulamayla çalışmaz (gerçek Minecraft sunucusu iner).'); process.exit(2); }
@@ -114,9 +114,8 @@ class App {
       await fs.mkdir(this.mc, { recursive: true });
       await fs.writeFile(path.join(this.mc, 'launcher_profiles.json'), '{"profiles":{"benim":{"name":"Benim"}},"settings":{},"version":6}');
     }
-    // --tema=minecraft: aynı adımlar o görünüşle denenir.
     const own = path.join(this.data, 'ayarlar.json');
-    if (blocky) await fs.access(own).catch(() => fs.writeFile(own, JSON.stringify({ skin: 'minecraft' })));
+    if (dress) await fs.access(own).catch(() => fs.writeFile(own, JSON.stringify({ skin: dress })));
     this.env = env;
     this.proc = spawn(this.exe, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     for (const s of [this.proc.stdout, this.proc.stderr]) s.on('data', (d) => { this.out += d; });
@@ -173,7 +172,8 @@ class App {
   }
   click(k) {
     if (blocky) k = { geri: 'evgit', modgeri: 'evgit', modlarimagit: 'sekme-modlarim' }[k] ?? k; // o görünüşte geri düğmesi yerine soldaki menü var
-    return this.until(`(()=>{const e=document.querySelector('[data-k="${k}"]');if(!e||e.disabled)return false;e.click();return true})()`, `"${k}" düğmesi`);
+    const menu = dress === 'ozel' && ['geri', 'modgeri'].includes(k) ? "??document.querySelector('[data-k=evgit]')" : ''; // kendi arayüzünde bazı sayfalarda geri yerine menü var
+    return this.until(`(()=>{const e=document.querySelector('[data-k="${k}"]')${menu};if(!e||e.disabled)return false;e.click();return true})()`, `"${k}" düğmesi`);
   }
   type(k, v) { return this.js(`(()=>{const e=document.querySelector('[data-k="${k}"]');e.focus();e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}))})()`); }
   /** Moda basar; gereken başka modlar sorulursa onları da onaylar. Dönüş: sorulanlar. */
@@ -279,6 +279,60 @@ async function sendModsScenario() {
   const m = (await b.state()).mods;
   check('alanın sürümü ve yükleyicisi ayarlandı', m.mc === mc && m.type === 'fabric' && Boolean(m.loader), `${m.mc} ${m.type} ${m.loader}`);
 }
+/** Kendi resmiyle yapılan arayüz sohbetten gider; arkadaş dener, geri döner, saklar. */
+async function designScenario() {
+  const shape = (x) => x.js('document.documentElement.dataset.gorunum'), first = await shape(b);
+  const pic = await a.js(`(async()=>{const c=document.createElement('canvas');c.width=1200;c.height=700;const g=c.getContext('2d');for(let i=0;i<400;i++){g.fillStyle='hsl('+i*9+' 70% '+(20+i%50)+'%)';g.fillRect((i*137)%1200,(i*89)%700,160,120)}const f=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));return (await window.nearlan.yap('arayuzResimEkle',new Uint8Array(await f.arrayBuffer()))).value})()`);
+  await a.js(`window.nearlan.yap('arayuzKaydet',{use:true,look:{name:'Bizim köy',z:'#101820',y:'#203040',v:'#ffb84d',t:'#f4f8ff',bg:'resim',pic:'${pic}',tone:['#101010','#808080'],dim:50,people:'yildiz',menu:'alt',css:'body{display:none}'}})`);
+  await a.until("document.querySelector('#arka img')?.src.startsWith('data:image/jpeg')", 'kendi arayüzü giyildi');
+  await a.click('ayarlar');
+  await a.click('arayuzler');
+  await a.click(await a.until("document.querySelector('[data-k^=ara-gonder-]')?.dataset.k", 'gönder düğmesi'));
+  await a.has('Arayüz sohbete gönderildi.', 'arayüz gönderildi');
+  await b.click(await b.until("document.querySelector('[data-k^=ara-dene-]')?.dataset.k", 'arayüz kartı sohbette'));
+  await b.until("document.documentElement.dataset.gorunum==='ozel'&&document.querySelector('#arka img')?.src.startsWith('data:image/jpeg')", 'arkadaşın arayüzü deneniyor', 30000);
+  await b.shot('arayuz-dene');
+  const d = (await b.state()).designs;
+  check('arayüz resmiyle geldi, yalnız bilinen alanlarla', d.trial.look.pic === pic && !('css' in d.trial.look) && d.list.length === 0, JSON.stringify(d.trial));
+  await b.click('deneme-birak');
+  await b.until(`document.documentElement.dataset.gorunum===${JSON.stringify(first)}`, 'eski görünüme dönüldü');
+  await b.click(await b.until("document.querySelector('[data-k^=ara-sakla-]')?.dataset.k", 'sakla düğmesi'));
+  await b.has('Saklandı', 'arayüz saklandı');
+  const s = (await b.state()).designs;
+  check('saklanan arayüzde yapanın adı var, görünüm değişmedi', s.list.length === 1 && s.list[0].by === a.name && await shape(b) === first, JSON.stringify(s.list[0]?.by));
+  await a.js(`window.nearlan.yap('ayar',{ad:'skin',deger:${JSON.stringify(first)}})`);
+  // Arayüzler sayfası her görünümde sadedir ve kendi geri düğmesi vardır; ardından Ayarlar'dan çıkılır.
+  await a.until("(()=>{const e=document.querySelector('.arayuzler [data-k=geri]');e?.click();return e})()", 'arayüzlerden geri');
+  await a.until("!document.querySelector('.arayuzler')", 'arayüzler kapandı');
+  await a.js("(document.querySelector('[data-k=geri]')??document.querySelector('[data-k=evgit]'))?.click()");
+}
+/** Çerçeve, hareketli fotoğraf ve videolu arka plan arkadaşta da görünür. */
+async function movingScenario() {
+  const saved = await a.js(`(async()=>{const c=Object.assign(document.createElement('canvas'),{width:768,height:768}),g=c.getContext('2d');for(let i=0;i<36;i++){g.fillStyle='hsl('+i*10+' 80% 50%)';g.fillRect(i%6*128,Math.floor(i/6)*128,128,128)}
+    const s=Object.assign(document.createElement('canvas'),{width:128,height:128});s.getContext('2d').drawImage(c,0,0);const f=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));
+    await window.nearlan.yap('ayar',{ad:'frame',deger:'alev'});return JSON.stringify(await window.nearlan.yap('fotoKaydet',{photo:s.toDataURL('image/jpeg',.8).split(',')[1],sheet:new Uint8Array(await f.arrayBuffer()),ms:1800}))})()`);
+  check('hareketli fotoğraf kaydedildi', !saved.includes('error'), saved);
+  await b.until("document.querySelector('.kisiler .canli[data-oynar].c-alev')", 'hareketli fotoğraf ve çerçeve arkadaşta', 20000);
+  const key = async (x) => (await x.state()).session.room.members.find((m) => m.name === a.name).move?.key, size = (x, k) => x.js(`window.nearlan.yap('hareketliFoto','${k}').then(r=>r.value?.length??0)`), k = await key(b);
+  check('fotoğraf kişinin kendisinden, aynı içerikle geldi', k === (await a.state()).settings.move.key && await size(b, k) === await size(a, k) && await size(b, k) > 1000, String(await size(b, k)));
+  await b.shot('hareketli-foto');
+  await b.js("window.nearlan.yap('ayar',{ad:'motion',deger:false})");
+  await b.until("!document.querySelector('.canli')&&document.querySelector('.kisiler img.kafa.c-alev')", 'kapatan düz fotoğrafı görür');
+  await b.js("window.nearlan.yap('ayar',{ad:'motion',deger:true})");
+  const first = await a.js('document.documentElement.dataset.gorunum');
+  const pic = await a.js(`(async()=>{const c=Object.assign(document.createElement('canvas'),{width:640,height:360}),g=c.getContext('2d'),r=new MediaRecorder(c.captureStream(24),{mimeType:'video/webm;codecs=vp9'}),p=[];r.ondataavailable=e=>p.push(e.data);let i=0;const t=setInterval(()=>{g.fillStyle='hsl('+(i++*9)+' 70% 40%)';g.fillRect(0,0,640,360)},40);r.start();await new Promise(o=>setTimeout(o,1500));const son=new Promise(o=>r.onstop=o);r.stop();await son;clearInterval(t);return (await window.nearlan.yap('arayuzResimEkle',new Uint8Array(await new Blob(p).arrayBuffer()))).value})()`);
+  const sent = await a.js(`window.nearlan.yap('arayuzGonder',{thumb:null,look:{name:'Videolu',z:'#101820',y:'#203040',v:'#ffb84d',t:'#f4f8ff',bg:'video',pic:'${pic}',dim:20}}).then(r=>JSON.stringify(r))`);
+  check('videolu arayüz gönderildi', !sent.includes('error'), sent);
+  await b.click(await b.until("[...document.querySelectorAll('.arakart')].find(x=>x.textContent.includes('Videolu'))?.querySelector('[data-k^=ara-dene-]')?.dataset.k", 'videolu kart sohbette'));
+  await b.until("document.querySelector('#arka video')?.videoWidth===640", 'arkadaşın videosu arka planda', 30000);
+  await b.shot('videolu-arayuz');
+  check('videolu arka plan arkadaşa geldi', (await b.state()).designs.trial.look.bg === 'video');
+  await b.click('deneme-birak');
+  await a.js("window.nearlan.yap('fotoKaydet',null)");
+  await a.js("window.nearlan.yap('ayar',{ad:'frame',deger:null})");
+  await b.until("!document.querySelector('.canli, .cerceveli')", 'kaldırılınca arkadaşta da kalktı');
+  check('görünüm değişmedi', await a.js('document.documentElement.dataset.gorunum') === first);
+}
 async function togetherScenario() {
   const str = (s) => { const x = Buffer.from(s), l = Buffer.alloc(2); l.writeUInt16BE(x.length); return Buffer.concat([l, x]); };
   const tag = (type, name, ...body) => Buffer.concat([Buffer.from([type]), str(name), ...body]), end = Buffer.from([0]);
@@ -311,6 +365,8 @@ async function togetherScenario() {
   check('dosya eksiksiz indi', got.length === 1 && (await fs.readFile(path.join(b.data, 'inen', got[0]))).equals(Buffer.alloc(5e6, a.name)), got.join());
 
   if (!packed(a)) await sendModsScenario();
+  await designScenario();
+  await movingScenario();
 
   await b.click('hazir'); // canlı ölçüm iki taraf da sanal ağa girince başlar
   await a.until("document.querySelector('.canli')&&document.querySelector('[data-k=canli]')", 'canlı bağlantı');
@@ -364,11 +420,16 @@ async function freshScenario(code) {
   check('link sormadan odaya sokmadı', !(await b.state()).session);
   check('kod günlüğe yazılmadı', !(await fs.readFile(path.join(b.data, 'uygulama.log'), 'utf8').catch(() => '')).includes(code));
   await b.click('ayarlar');
-  await b.click(blocky ? 'mctema-kar' : 'tema-kar');
-  await b.until(`document.documentElement.dataset.tema==='${blocky ? 'mc-kar' : 'kar'}'&&getComputedStyle(document.body).backgroundColor==='${blocky ? 'rgb(230, 238, 242)' : 'rgb(243, 246, 248)'}'`, 'açık tema');
+  if (dress === 'ozel') {
+    await b.click('arayuzler');
+    await b.click('ara-kullan-hazir:cilek');
+    await b.click('geri');
+    await b.until("document.documentElement.dataset.tema==='ozel'&&document.documentElement.style.getPropertyValue('--zemin')==='#ffe9ee'", 'hazır arayüz');
+  } else await b.click(blocky ? 'mctema-kar' : 'tema-kar');
+  if (dress !== 'ozel') await b.until(`document.documentElement.dataset.tema==='${blocky ? 'mc-kar' : 'kar'}'&&getComputedStyle(document.body).backgroundColor==='${blocky ? 'rgb(230, 238, 242)' : 'rgb(243, 246, 248)'}'`, 'açık tema');
   await b.click('link-katil');
   await b.has('Hazır mısın?', 'linkle odaya giriş');
-  check('davet linkiyle girdi, ayarlardayken oda ekranı geldi', !(await b.state()).link && (await settings(b))[blocky ? 'mcTheme' : 'theme'] === 'kar');
+  check('davet linkiyle girdi, ayarlardayken oda ekranı geldi', !(await b.state()).link && (dress === 'ozel' || (await settings(b))[blocky ? 'mcTheme' : 'theme'] === 'kar'));
   check('oda linki doğru', (await a.state()).session.link.endsWith('#' + code));
 
   await a.js("(()=>{const e=document.querySelector('[data-k=odasimge]');e.value='🐉';e.dispatchEvent(new Event('change'))})()");
@@ -631,7 +692,7 @@ async function toolTour(tab) {
   await b.click('dhkirmizik');
   });
   await part('haritayı hazırlama', async () => {
-  if (blocky) await b.click('spac'); // harita orada ayrı sayfa
+  if (railed) await b.click('spac'); // harita orada ayrı sayfa
   await tab(b, 'ayarlar');
   await b.click('sphazirac');
   await b.until("document.querySelector('[data-k=sphazirdur]')", 'hazırlama seçildi');
@@ -1471,13 +1532,13 @@ try {
   check('kodla katıldı', (await a.state()).session.room.members.length === apps.length);
   // Dil: odadayken değişir, saklanır, diğerini etkilemez; odadan gelen yazı da çevrilir.
   const pick = async (c) => {
-    if (blocky) await b.click('ayarlar');
+    if (railed) await b.click('ayarlar');
     await b.until(`(()=>{const e=document.querySelector('[data-k=dil]');if(!e)return false;e.value='${c}';e.dispatchEvent(new Event('change'));return true})()`, 'dil seçimi');
-    if (blocky) await b.click('evgit');
+    if (railed) await b.click('evgit');
   };
   await pick('ja');
-  await b.until("document.documentElement.lang==='ja-JP'&&document.querySelector('[data-k=ayril]').innerText==='部屋を出る'", 'Japonca ekran');
-  check('dil saklandı, diğer üyeninki değişmedi', JSON.parse(await fs.readFile(path.join(b.data, 'ayarlar.json'), 'utf8')).lang === 'ja' && await a.js("document.querySelector('[data-k=ayril]').innerText") === 'Odadan ayrıl');
+  await b.until("document.documentElement.lang==='ja-JP'&&document.querySelector('[data-k=ayril]').textContent.includes('部屋を出る')", 'Japonca ekran');
+  check('dil saklandı, diğer üyeninki değişmedi', JSON.parse(await fs.readFile(path.join(b.data, 'ayarlar.json'), 'utf8')).lang === 'ja' && (await a.js("document.querySelector('[data-k=ayril]').textContent")).includes('Odadan ayrıl'));
   check('odadan gelen yazı çevrildi', await b.js("document.body.innerText.includes('さんが参加しました')"));
   await pick('tr');
   await b.until("document.documentElement.lang==='tr-TR'", 'Türkçe ekran');
