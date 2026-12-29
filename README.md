@@ -1,46 +1,107 @@
-<p align="center"><img src="docs/images/banner.png" alt="Nearlan. LAN games with friends, even when they're far away."></p>
+<p align="center"><img src="docs/images/banner.png" alt="Nearlan. Host Minecraft for your friends. No port forwarding, no account, free."></p>
+
+<p align="center">
+<a href="https://github.com/soulforcode/nearlan/releases/latest"><img src="docs/images/button-download.png" height="48" alt="Download for Windows"></a>&nbsp;
+<a href="https://apps.microsoft.com/detail/9PKD8TLXG64R"><img src="docs/images/button-store.png" height="48" alt="Microsoft Store"></a>&nbsp;
+<a href="docs/guide/en.md"><img src="docs/images/button-guide.png" height="48" alt="User guide"></a>
+</p>
 
 # Nearlan
 
-Play LAN games with friends over the internet as if you were in the same house. One person opens a room and the others join with a link or a code. Nearlan measures the connections, suggests who should host, and puts everyone on the same encrypted virtual network. No port forwarding, no account.
+Open a room, send your friends the code and play together as if you were in the same house. Nearlan runs a Minecraft Java server on one of your PCs and puts everyone on the same encrypted virtual network. It also works as a Hamachi alternative for other LAN games.
 
-Looking for a Hamachi alternative? Nearlan gives you the same kind of virtual LAN, only for the people in your room and only while the room is open.
+https://github.com/user-attachments/assets/0e7af842-46af-4570-97e4-90825c3daee8
 
-**[Download for Windows](https://github.com/soulforcode/nearlan/releases)** · **[Microsoft Store](https://apps.microsoft.com/detail/9PKD8TLXG64R)** · [User guide](docs/guide/en.md)
+## How to play
 
-The Microsoft Store version never asks for administrator rights and has only the Simple connection: you join with an address Nearlan shows you. It is updated separately, so new features arrive there later. People with either version can share a room.
+1. [Download Nearlan](https://github.com/soulforcode/nearlan/releases/latest), extract the zip and open **Nearlan.exe**. Your friends do the same.
+2. Open a room and send the link or the code.
+3. Nearlan measures everyone's connection and suggests who should host. You decide.
+4. Start the server, and everyone joins from Minecraft.
+
+## What you get
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/images/room.png" alt="Nioori's room. A box at the bottom says that Kueii wants to join, with Accept and Decline buttons.">
+<h3>Only the people you let in</h3>
+Friends join with a link or a code, and you can ask to approve each one. Only the ports of your game are opened. Your files and everything else on your PC stay closed.
+</td>
+<td width="50%" valign="top">
+<img src="docs/images/handover.png" alt="Tera's screen. Nioori has left, and the same world keeps running on Kueii's PC.">
+<h3>The server outlives the host</h3>
+If the host leaves or loses their connection, the server continues on the PC of a friend who agreed to it beforehand. So does the room.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/images/map.png" alt="A map of the Minecraft world with four friends and a marked place called our house.">
+<h3>A live map of your world</h3>
+See where your friends are, mark places and get directions, even through the Nether. Nobody needs a mod, and anyone can hide their location.
+</td>
+<td width="50%" valign="top">
+<img src="docs/images/mods.png" alt="The Mods page with categories such as World, Creatures and combat, Gameplay and Building.">
+<h3>The same mods for everyone</h3>
+Find mods, modpacks, shaders and resource packs, then share your list. Friends install what's missing with one click. Works with Fabric, NeoForge and Forge.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/images/panel.png" alt="The Server Panel with each player's health and items, the server's speed and recent events.">
+<h3>A server panel without commands</h3>
+Players and their items, server speed, world rules, backups and restarts, all with buttons. Take the world back to an earlier moment when something goes wrong.
+</td>
+<td width="50%" valign="top">
+<img src="docs/images/looks.png" alt="The same room in four looks: pink with strawberries, black and yellow, an island, and a purple night sky.">
+<h3>Your own look</h3>
+Pick a ready-made look or make one with a live preview. Use a picture or a short video as the background, add a frame to your photo, and send your look to friends.
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>Everything else it does</b></summary>
+<br>
+
+**In the room**
+- Friends list with invitations, room chat, and file sharing up to 4 GB.
+- Live connection between everyone, and whose internet is likely causing lag. A warning when the host's PC is struggling.
+- Finds out why you can't connect and tells you what to do.
+- Your photo, a GIF or a short video as your profile picture, or your Minecraft face.
+
+**Mods**
+- 24 categories, sorting and filters, with pictures and a description for each mod.
+- If a mod is only on CurseForge, you download it in your browser and Nearlan finds the file, checks it and asks before adding it. You can send those mods to the room from the chat.
+- Updates with a way back: if the server doesn't open with the new versions, the old ones return.
+- Reads crash reports and turns off the mod that most likely caused the crash. Finds missing mods on Modrinth.
+- Checks lesser-known mods for signs of malware, and warns about mods that are known to clash.
+- Mod settings with switches, recipes, unused mods, and what changed when.
+
+**Server and world**
+- A shared world that anyone in the room can host next.
+- A welcome kit for newcomers, crowded places, who played how much, and the bosses your mods add.
+- Prepares the map while nobody plays, and removes far places nobody uses.
+- Helps a player who is stuck in a portal or a wall.
+
+**The app**
+- Works in 11 languages, updates itself and keeps running next to the clock so you don't miss invites.
+
+</details>
+
+## Good to know
+
+- Nearlan is a beta for 64-bit Windows, tested on Windows 11. It has been used to play Minecraft Java between two homes. Other games haven't been tried yet.
+- Windows asks for administrator permission once, for the virtual network adapter. The adapter is removed when the room closes. **Simple** connection works without it.
+- The [Microsoft Store version](https://apps.microsoft.com/detail/9PKD8TLXG64R) has only the Simple connection and never asks for administrator rights. New features arrive there later. People with either version can share a room.
+- The people in your room can see your IP address, and so can the free servers that rooms meet through. What you send is encrypted. See [Privacy](docs/privacy.md).
+- Something wrong? Choose **Settings → Report a problem** or [open an issue](https://github.com/soulforcode/nearlan/issues).
 
 **Guide in your language:** [English](docs/guide/en.md) · [Türkçe](docs/guide/tr.md) · [Español](docs/guide/es.md) · [Português (Brasil)](docs/guide/pt.md) · [Deutsch](docs/guide/de.md) · [Français](docs/guide/fr.md) · [Italiano](docs/guide/it.md) · [Русский](docs/guide/ru.md) · [日本語](docs/guide/ja.md) · [한국어](docs/guide/ko.md) · [简体中文](docs/guide/zh.md)
 
-**Beta.** The chosen person starts the server inside the game, and Nearlan finds it and opens it only to the room. For Minecraft Java, Nearlan can also run the server itself. It has been used to play Minecraft Java between two homes. Other games haven't been tried yet.
-
-https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
-
-![A room with three people. The map shows how close everyone's connection is, Minecraft is open to the room, and the chat is open on the right.](docs/images/screenshot.png)
-
-## What it does
-
-- Ranks who should host by latency, packet loss and upload speed. The room owner decides.
-- Opens only the ports of the chosen game. File sharing, remote desktop and everything else stay closed.
-- Shows the live connection between everyone in the room, and whose internet is likely causing lag. Warns the room when the PC running the server is struggling.
-- Has a friends list with invitations, room chat, and file sharing up to 4 GB.
-- Finds out why you can't connect and tells you what to do.
-- Runs a Minecraft Java server with one click. If the host leaves or loses their connection, the server continues on a friend's PC, and so does the room.
-- Draws a live map of the Minecraft world with your friends and the places you mark, for everyone or only for you. Nobody needs a mod, and anyone can hide their location. It shows the way to a place, with the shortcut through the Nether, and can display the direction inside the game.
-- Lists the bosses added by the server's mods and who defeated them.
-- Shows whose mods match the room's list, and raises the game's memory with one button when there are too many mods for it.
-- Gives the person running the one-click server a panel without typing commands: players and their items, server speed, crowded places, world rules, backups, a welcome kit for newcomers and who played how much. It can prepare the map while nobody plays and remove far places nobody uses.
-- Updates mods with a way back: if the server doesn't open with the new versions, the old ones return. You can also change mod settings with switches, look up recipes, find unused mods and see what changed when.
-- Checks lesser-known mods for signs of malware before installing them, and warns about mods that are known to clash.
-- Helps a player who is stuck in a portal or a wall and drops out right after joining.
-- Reads Minecraft crash reports and turns off the mod that most likely caused the crash. If a mod is missing, it finds that mod on Modrinth and installs it with one click, or tells you plainly that it can't.
-- For Minecraft Java rooms: finds, installs and syncs mods (Fabric, NeoForge, Forge), modpacks, shaders and resource packs. Browse 24 categories, sort and filter, or switch back to the earlier look. If a mod is only on CurseForge, you download it in your browser and Nearlan finds the file, checks it and asks before adding it. You can then send those mods to the room from the chat, and friends add them with one click. Each has a page with pictures and a description, and mods that need other mods show them first. It also hands the shared world over so anyone can host it next, and takes a world back to an earlier moment.
-- Opens your Minecraft launcher, lets you make your own modpacks, and shows everyone's Minecraft face in the room.
-- Keeps running next to the clock so you don't miss invites, and has a Minecraft theme besides its own. You can also make your own look with a live preview, use a picture or a short video as the background, and send it to friends in the chat.
-- Lets you use a photo, a GIF or a short video as your profile picture, with a frame around it.
-- Works in 11 languages and updates itself.
-
-## How it works
+<details>
+<summary><b>How it works</b></summary>
+<br>
 
 - **Meeting and relaying:** [iroh](https://github.com/n0-computer/iroh). If no direct connection is possible, encrypted traffic passes through n0's free, rate-limited relays.
 - **Virtual network:** [EasyTier](https://github.com/EasyTier/EasyTier). It isn't in the package. The official release is downloaded on first use and checked with SHA-256.
@@ -61,7 +122,11 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 - **Updates:** a new version comes from this repository's releases and is checked against the SHA-256 digest GitHub publishes for the file.
 - **Server recipes:** optional JSON files that describe how to run a dedicated server. See [Writing a server recipe](docs/recipes.md).
 
-## Development
+</details>
+
+<details>
+<summary><b>Development</b></summary>
+<br>
 
 You need Node.js 22 or later.
 
@@ -76,4 +141,8 @@ node tools/build-package.mjs
 
 The source text of the interface is Turkish and acts as the key. Translations are in `src/ui/languages`. To add a language, add a file there and list it in `src/ui/i18n.js`. `test/i18n.test.js` catches missing translations. Corrections from native speakers are welcome.
 
-[Third-party software and licenses](THIRD-PARTY.md)
+</details>
+
+---
+
+[Third-party software and licenses](THIRD-PARTY.md). Nearlan isn't affiliated with Mojang, Microsoft, Modrinth or CurseForge. The people and worlds in the pictures are examples.

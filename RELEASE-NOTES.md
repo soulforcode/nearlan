@@ -1,10 +1,10 @@
-https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
+https://github.com/user-attachments/assets/0e7af842-46af-4570-97e4-90825c3daee8
 
-To update from v0.5 or later, click **Update** on the home screen. If something breaks, choose **Settings → Report a problem** or [open an issue](https://github.com/soulforcode/nearlan/issues).
-
-Everyone in the room should update to the same version.
+This version is about making Nearlan yours: your own look, moving backgrounds and profile frames.
 
 **This is a stable version, and the full release is close.** Only a little is left before v1.0. If something bothers you, tell us now.
+
+**Already have Nearlan?** Click **Update** on the home screen. Everyone in the room should have the same version. If something breaks, choose **Settings → Report a problem** or [open an issue](https://github.com/soulforcode/nearlan/issues).
 
 ## New: make your own look
 
