@@ -63,7 +63,11 @@ import { REPO, Updater, runSwap } from '../core/updater.js';
 import { buildReport, withStory } from '../core/report.js';
 import { isLang, lang, pickLang, setLang, t, tr } from '../ui/i18n.js';
 import { ICONS, frame, isMcTheme, isSkin, isTheme } from '../ui/themes.js';
-import { cleanPhoto } from '../core/photo.js';
+import { cleanFrame, cleanMove, cleanPhoto } from '../core/photo.js';
+import { Moving } from '../core/moving.js';
+import { PARTIES } from '../core/party.js';
+import { Designs } from '../core/designs.js';
+import { cleanLook, cleanLookCard, maxOwn } from '../core/look.js';
 import { FullNetwork } from './full-network.js';
 import { runHelper } from './helper.js';
 import { writesArePrivate } from '../core/store-check.js';
@@ -112,6 +116,7 @@ function start() {
   const worlds = new WorldManager({ dataDir, savesDir: () => path.join(mods.dir, 'saves') });
   const looks = new LookManager({ dataDir, mods });
   const time = new TimeMachine({ dataDir, worlds });
+  const designs = new Designs({ dataDir });
   const finder = new ModFinder({ mods });
   const mc = new McServer({ dataDir, mods, finder, worlds, servers, guard: path.join(APP_DIR, 'src', 'core', 'server-guard.cjs'), javaRoots: mods.installer.javaRoots, note: (l) => note(l), prefs: () => settings.mc ?? {},
     onWorld: (w) => { const a = session?.agent; if (a?.room?.level >= 5 && a.room.kind === 'minecraft') a.shareWorld(w); } });
@@ -136,7 +141,7 @@ function start() {
 
   let leavingRoom = null, tray = null, leaving = false, link = firstCode, started = 0;
   let win = null, session = null, recipes = [], recipeErrors = [], quitting = false, joining = false, arriving = null;
-  let settings = { name: '', mode: 'tam', lang: null, kind: 'minecraft', approved: [], relayUrls: [], theme: 'grafit', modView: 'modern', icon: ICONS[0], tray: true, trayTold: false, autostart: false, links: true, presence: true, standby: false, mc: null, launcher: null, launcherFile: null, skin: 'nearlan', mcTheme: 'harita', pixelText: true, sounds: true, photo: null, askJoin: true, face: null, faceName: null, mapName: null, mapHide: false, guide: false };
+  let settings = { name: '', mode: 'tam', lang: null, kind: 'minecraft', approved: [], relayUrls: [], theme: 'grafit', modView: 'modern', icon: ICONS[0], tray: true, trayTold: false, autostart: false, links: true, presence: true, standby: false, mc: null, launcher: null, launcherFile: null, skin: 'nearlan', mcTheme: 'harita', pixelText: true, sounds: true, photo: null, frame: null, move: null, motion: true, party: 'konfeti', askJoin: true, face: null, faceName: null, mapName: null, mapHide: false, guide: false };
   // Seçilmediyse Windows'un dili kullanılır.
   const langNow = () => [settings.lang, process.env.NEARLAN_DIL].find(isLang) ?? pickLang(app.getPreferredSystemLanguages());
   let engine = { ready: false, progress: null, error: null };
@@ -151,6 +156,7 @@ function start() {
     if (!roomPeers().includes(peer)) throw new Error('YOK');
     if (req.t === 'dosya') return files.serve(String(req.id));
     if (req.t === 'resim') return pics.serve(String(req.id));
+    if (req.t === 'hareket') return moving.serve(String(req.ozet));
     if (req.t === 'dunya' && (session.agent.room.world?.id === req.id || session.agent.room.mcs?.id === req.id)) return worlds.offer(req.id, req.rev);
     if (req.t === 'mcsYama' || req.t === 'mcsTam') {
       const R = session.agent.room;
@@ -170,6 +176,10 @@ function start() {
   /** Yalnız bu bilgisayardaki dosya burada açılır; arkadaştan gelen resmi pencere (korumalı süreç) çözer. */
   const shrink = (file, w = 760) => { const i = nativeImage.createFromPath(file); if (i.isEmpty()) return null; const { width } = i.getSize(); return (width > w ? i.resize({ width: w, quality: 'good' }) : i).toJPEG(82); };
   const pics = new ChatPics({ dataDir, files, shrink, fetch: (...a) => friends.node.fetch(...a) });
+  const myMove = () => { const m = cleanPhoto(settings.photo) && cleanMove(settings.move); return m && moving.has(m.key) ? m : null; };
+  const moving = new Moving({ dataDir, fetch: (...a) => friends.node.fetch(...a), mine: () => cleanMove(settings.move)?.key ?? null, changed: () => push() });
+  /** Odadakilerin hareketli fotoğrafları arkada iner; kapatan hiç indirmez. */
+  const wantMoves = () => { const a = session?.agent; if (a?.room && settings.motion !== false) moving.want(a.room.members.filter((m) => m.move && m.online && m.id !== a.self?.id).map((m) => ({ key: m.move.key, peer: m.peer }))).catch((e) => note(`hareketli: ${e.message}`)); };
   const shots = new Shots({ dir: () => path.join(mods.dir, 'screenshots'), on: () => session?.agent?.room?.kind === 'minecraft' && session.agent.room.level >= 5 });
   /** Oyunun kendi dil dosyalarının adları. */
 const GAME_LANG = { tr: 'tr_tr', de: 'de_de', en: 'en_us', es: 'es_es', fr: 'fr_fr', it: 'it_it', ja: 'ja_jp', ko: 'ko_kr', pt: 'pt_br', ru: 'ru_ru', zh: 'zh_cn' };
@@ -233,7 +243,7 @@ const panel = new McPanel({ ...(quick ? { speedMs: quick, bagMs: 2 * quick, warm
   function setSession(s) {
     session = s;
     started = Math.floor(Date.now() / 1000);
-    if (!s) { files.clear(); pics.clear(); modShare.clear(); stats.end().catch(() => {}); }
+    if (!s) { files.clear(); pics.clear(); modShare.clear(); moving.clear().catch(() => {}); stats.end().catch(() => {}); }
     follow();
     friends.setInRoom(Boolean(s));
   }
@@ -265,8 +275,8 @@ function view() {
     const a = session?.agent;
     return {
       app: { version: app.getVersion(), dataDir, store: inStore },
-      settings: { first: settings.guide !== true && !settings.name, name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, modView: settings.modView, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, sounds: settings.sounds, skin: settings.skin, mcTheme: settings.mcTheme, pixelText: settings.pixelText, photo: cleanPhoto(settings.photo), face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
-      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), modCheck: check.view(), clashes: check.clashView(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView(), sp: panel.view(), last: settings.lastWorld ?? null }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
+      settings: { round: settings.round === true, frame: cleanFrame(settings.frame), move: myMove(), motion: settings.motion !== false, party: PARTIES.includes(settings.party) ? settings.party : 'konfeti', first: settings.guide !== true && !settings.name, name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, modView: settings.modView, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, sounds: settings.sounds, skin: skinNow(), mcTheme: settings.mcTheme, pixelText: settings.pixelText, photo: cleanPhoto(settings.photo), face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
+      link: link !== null, designs: designs.view(), looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), modCheck: check.view(), clashes: check.clashView(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView(), sp: panel.view(), last: settings.lastWorld ?? null }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
       safe: safe.view(), config: config.view(), usage, hook: webhook.view(),
       update, friends: friends.node ? friends.view() : null, worlds: worlds.view(),
       engine, notice, joining, asking: arriving?.stage === 'izin' ? arriving.waiting : null, power: power.view(), shot: shots.view(), storage: storage.view(),
@@ -274,7 +284,7 @@ function view() {
       session: session && {
         stage: leavingRoom ? 'kapaniyor' : session.stage, code: session.code, link: inviteLink(session.code), owner: session.owner, fallback: session.fallback ?? null, netStep: a?.netStep ?? null,
         self: a?.self?.id ?? null, net: a?.netState ?? 'kapali', netError: a?.netError ?? null, mode: a?.network.tun ? 'tam' : 'basit',
-        room: a?.room ? { ...a.room, members: a.room.members.map((m) => (m.photo ? { ...m, photo: a.photos.get(m.photo) ?? null } : m)) } : null, connect: a?.connect ?? null, isHost: Boolean(a?.isHost),
+        room: a?.room ? { ...a.room, members: a.room.members.map((m) => (m.photo ? { ...m, photo: a.photos.get(m.photo) ?? null, move: m.move && settings.motion !== false && moving.has(m.move.key) ? m.move : null } : m)) } : null, connect: a?.connect ?? null, isHost: Boolean(a?.isHost),
         found: a?.found ?? [], watching: a?.watching ?? null,
         chat: a?.chat ?? [], live: a?.live ?? null, strain: a?.strain ?? null, files: files.view(), modCards: modShare.view(), mine: [...files.mine.keys()], world: worldSync.status,
       },
@@ -392,7 +402,7 @@ function view() {
       if (!(await engineReady(engineDir, { noDriver: inStore }))) await prepareEngine();
       const s = new Session({
         name: settings.name, mode: settings.mode, servers, createNetwork, describePath, relayUrls: settings.relayUrls,
-        getRecipes: () => recipes, modKey: () => mods.key(), modFit: () => ready.view(), getFace: () => cleanFace(settings.face), getPhoto: () => cleanPhoto(settings.photo), hasLooks: (items) => looks.covers(items), peerId: friends.node?.id, hostOptions: { kind: settings.kind, icon: settings.icon, ask: settings.askJoin !== false },
+        getRecipes: () => recipes, modKey: () => mods.key(), modFit: () => ready.view(), getFace: () => cleanFace(settings.face), getPhoto: () => cleanPhoto(settings.photo), getRound: () => settings.round === true, getFrame: () => cleanFrame(settings.frame), getMove: myMove, hasLooks: (items) => looks.covers(items), peerId: friends.node?.id, hostOptions: { kind: settings.kind, icon: settings.icon, ask: settings.askJoin !== false },
         createBridge: (kind, o) => (kind === 'host' ? new HostBridge(o) : new ClientBridge(o)),
         tell: (peer, m) => friends.node.connect(peer).then(() => friends.node.send(peer, m)),
       });
@@ -403,6 +413,7 @@ function view() {
         push();
         if (session !== s) return;
         follow();
+        wantMoves();
         for (const x of s.agent?.room?.asks ?? []) if (!asked.has(x.id)) { asked.add(x.id); attention(t`${x.name} odaya girmek istiyor`, t`Yanıtlamak için Nearlan'ı aç.`); }
       });
       s.on('log', note);
@@ -449,6 +460,7 @@ function view() {
     SEN_SECILMEDIN: 'Sunucuyu açması için sen seçilmedin.', TARIF_YOK: 'Bu oyunun tarifi sende yok ya da farklı. Oda sahibinden aynı tarif dosyasını iste.',
     TARIF_ONAYSIZ: 'Bu tarifi önce onaylaman gerekiyor.', ONAY_GEREKLI: 'Önce oyunun koşullarını kabul etmelisin.',
     GECERSIZ_PORT: 'Port 1024 ile 65535 arasında bir sayı olmalı.', YASAK_PORT: 'Bu port bilgisayarının kendi servislerine ait, güvenlik için açılamaz.',
+    ARAYUZ_BOZUK: 'Bu arayüz okunamadı.', ARAYUZ_YOK: 'Bu arayüz artık yok.', ARAYUZ_GITTI: 'Bu arayüzün resmi alınamadı. Gönderen kişinin odada olması gerekiyor.', ARAYUZ_COK: 'En fazla 40 arayüz saklanabilir. Önce kullanmadığın birini sil.',
     MOD_BAGLANTI: 'Mod sitesine ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', MOD_YOGUN: 'Mod sitesi şu an çok yoğun. Bir dakika sonra yeniden dene.',
     MOD_SURUM_YOK: 'Bu modun seçili Minecraft sürümü ve yükleyici için dosyası yok.', MOD_BOZUK: 'Bu modun dosya bilgisi güvenli görünmüyor, kurulmadı.', MOD_COK: 'Mod sayısı sınırı aşıldı.', MOD_ZARARLI: 'İnen modda zararlı yazılım izi bulundu. Kurulmadı ve silindi.', MOD_ISTENMEDI: 'Mod kurulmadı.',
     ELLE_MOD_DEGIL: 'Bu dosya bir Minecraft modu değil ya da yarım inmiş.', ELLE_YOK: 'Dosya İndirilenler klasöründe bulunamadı. Yeniden indir.', ELLE_VAR: 'Bu mod zaten kurulu.', ELLE_UYMAZ: 'Bu dosya seçili sürüme uymuyor. Siteden uygun olanı indir.',
@@ -550,13 +562,16 @@ function view() {
       await saveSettings();
     },
     ayar: async ({ ad, deger }) => {
-      if (ad === 'theme' ? !isTheme(deger) : ad === 'modView' ? !MOD_VIEWS.includes(deger) : ad === 'skin' ? !isSkin(deger) : ad === 'mcTheme' ? !isMcTheme(deger) : !['pixelText', 'sounds', 'tray', 'autostart', 'links', 'presence'].includes(ad) || typeof deger !== 'boolean') throw new Error('Geçersiz istek.');
+      if (ad === 'theme' ? !isTheme(deger) : ad === 'modView' ? !MOD_VIEWS.includes(deger) : ad === 'skin' ? !isSkin(deger) : ad === 'mcTheme' ? !isMcTheme(deger) : ad === 'party' ? !PARTIES.includes(deger) : ad === 'frame' ? deger !== null && !cleanFrame(deger) : !['round', 'motion', 'pixelText', 'sounds', 'tray', 'autostart', 'links', 'presence'].includes(ad) || typeof deger !== 'boolean') throw new Error('Geçersiz istek.');
       settings[ad] = deger;
+      if (ad === 'skin') designs.trial = null;
       if (['theme', 'skin', 'mcTheme'].includes(ad)) paint();
       if (ad === 'tray') makeTray();
       if (ad === 'autostart') autostart();
       if (ad === 'links') links();
       if (ad === 'presence') follow();
+      if (['round', 'frame'].includes(ad)) session?.agent?.reportPhoto();
+      if (ad === 'motion') wantMoves();
       push();
       await saveSettings();
     },
@@ -576,12 +591,59 @@ function view() {
       await saveSettings();
     },
     /** Fotoğrafı ekran kırpıp küçültür; burada yalnız denetlenir ve bu bilgisayarda saklanır. */
-    fotoKaydet: async (photo) => {
+    fotoKaydet: async (o) => {
+      const photo = o?.photo ?? null, ms = o?.ms ?? null;
       if (photo !== null && !cleanPhoto(photo)) throw new Error('RESIM_BOZUK');
-      settings.photo = photo;
+      const move = photo && o.sheet ? cleanMove({ key: await moving.add(o.sheet instanceof Uint8Array ? Buffer.from(o.sheet) : null), ms }) : null;
+      if (photo && o.sheet && !move) throw new Error('RESIM_BOZUK');
+      Object.assign(settings, { photo, move });
       push();
       session?.agent?.reportPhoto();
       await saveSettings();
+    },
+    hareketliFoto: (key) => moving.get(key),
+    // ---- kişinin kendi arayüzü ----
+    arayuzSayfa: (on) => { plain = on === true; paint(); },
+    arayuzResim: (key) => designs.pic(key),
+    arayuzResimEkle: (bytes) => designs.addPic(bytes instanceof Uint8Array ? Buffer.from(bytes) : null),
+    arayuzKullan: async (id) => { await designs.use(id); await wearDesign(); },
+    /** look kaydedilir; use verilirse hemen kullanılır. Dönüş: kimliği */
+    arayuzKaydet: async (o) => {
+      const id = await designs.put({ id: typeof o?.id === 'string' ? o.id : null, look: o?.look });
+      if (o.use === true) { await designs.use(id); await wearDesign(); } else { paint(); push(); }
+      return id;
+    },
+    arayuzSil: async (id) => { await designs.remove(String(id)); paint(); push(); },
+    /** Sohbetteki kart: denenir ya da saklanır. Kendi resmi varsa resim gönderenden iner ve özetiyle denetlenir. */
+    arayuzAl: async (o) => {
+      const a = need().agent, e = a.chat.find((x) => x.no === o?.no && x.look);
+      if (!e) throw new Error('YOK');
+      const { look, file, size } = e.look, by = e.by === a.self?.id ? null : e.name;
+      if (look.pic && !(await designs.hasPic(look.pic))) {
+        const from = a.room.members.find((m) => m.id === e.by), dest = path.join(dataDir, `arayuz-${file}.parca`);
+        if (!from?.online || !from.peer) throw new Error('ARAYUZ_GITTI');
+        try {
+          await friends.node.fetch(from.peer, { t: 'dosya', id: file }, { dest, maxSize: Math.min(size, maxOwn(look.bg)) }).catch(() => { throw new Error('ARAYUZ_GITTI'); });
+          if (await designs.addPic(await fs.readFile(dest)) !== look.pic) throw new Error('HASH_UYUSMADI');
+        } finally { await fs.rm(dest, { force: true }).catch(() => {}); }
+      }
+      if (o.keep === true) await designs.put({ look, by }); else { designs.trial = { look, by }; paint(); }
+      push();
+    },
+    arayuzBirak: () => { designs.trial = null; paint(); push(); },
+    arayuzSakla: async () => {
+      const x = designs.trial;
+      if (!x) return;
+      await designs.use(await designs.put(x));
+      await wearDesign();
+    },
+    arayuzGonder: async (o) => {
+      const a = need().agent, look = cleanLook(o?.look);
+      if (!(a.room?.level >= (look?.bg === 'video' ? 11 : 10))) throw new Error('Oda sahibinin Nearlan sürümü eski. Bunun için onun da son sürüme geçmesi gerekiyor.');
+      if (!look) throw new Error('ARAYUZ_BOZUK');
+      const f = look.pic ? await files.offer(await designs.picFile(look.pic) ?? (() => { throw new Error('ARAYUZ_BOZUK'); })()) : null, card = cleanLookCard({ look, thumb: o.thumb, file: f?.id, size: f?.size });
+      if (!card) throw new Error('ARAYUZ_BOZUK');
+      a.offerLook(card);
     },
     odaSimge: async (icon) => {
       if (!ICONS.includes(icon)) throw new Error('Geçersiz istek.');
@@ -1014,8 +1076,13 @@ function view() {
     win.show();
     win.focus();
   }
+  /** Denenen arayüz kaydedilmez; yalnız görünen değişir. */
+  const skinNow = () => (designs.trial ? 'ozel' : settings.skin);
+  let plain = false; // arayüz yapılırken pencere sade durur
+  const frameNow = () => frame(plain ? { skin: 'nearlan', theme: 'grafit' } : { ...settings, skin: skinNow() }, designs.active());
+  async function wearDesign() { settings.skin = 'ozel'; paint(); push(); await saveSettings(); }
   function paint() {
-    const { back, bar } = frame(settings);
+    const { back, bar } = frameNow();
     win?.setBackgroundColor(back);
     win?.setTitleBarOverlay(bar);
   }
@@ -1041,7 +1108,7 @@ function view() {
 
   async function createWindow() {
     win = new BrowserWindow({
-      width: 1180, height: 800, minWidth: 820, minHeight: 600, show: false, backgroundColor: frame(settings).back, titleBarStyle: 'hidden', titleBarOverlay: frame(settings).bar, title: 'Nearlan', autoHideMenuBar: true,
+      width: 1180, height: 800, minWidth: 820, minHeight: 600, show: false, backgroundColor: frameNow().back, titleBarStyle: 'hidden', titleBarOverlay: frameNow().bar, title: 'Nearlan', autoHideMenuBar: true,
       icon: iconFile,
       webPreferences: { preload: path.join(APP_DIR, 'src', 'main', 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, offscreen: Boolean(process.env.NEARLAN_GIZLI) },
     });
@@ -1098,7 +1165,7 @@ function view() {
       if (!process.env.NEARLAN_GIZLI) { win.show(); win.setTitle(t`Dünya kaydediliyor, bilgisayarı kapatma`); }
     });
     win.on('session-end', () => { servers.stop().catch(() => {}); });
-    await win.loadFile(path.join(APP_DIR, 'src', 'ui', 'index.html'), { hash: frame(settings).name });
+    await win.loadFile(path.join(APP_DIR, 'src', 'ui', 'index.html'), { hash: frameNow().name });
   }
 
   app.on('second-instance', (_, __, ___, data) => {
@@ -1117,6 +1184,8 @@ function view() {
     if (!isTheme(settings.theme)) settings.theme = 'grafit';
     if (!isMcTheme(settings.mcTheme)) settings.mcTheme = 'harita';
     if (!isSkin(settings.skin)) settings.skin = 'nearlan';
+    await designs.load();
+    await moving.load();
     if (!MOD_VIEWS.includes(settings.modView)) settings.modView = 'modern';
     if (!ICONS.includes(settings.icon)) settings.icon = ICONS[0];
     if (inStore) settings.mode = 'basit';
