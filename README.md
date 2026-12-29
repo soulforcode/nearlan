@@ -36,7 +36,8 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 - Reads Minecraft crash reports and turns off the mod that most likely caused the crash. If a mod is missing, it finds that mod on Modrinth and installs it with one click, or tells you plainly that it can't.
 - For Minecraft Java rooms: finds, installs and syncs mods (Fabric, NeoForge, Forge), modpacks, shaders and resource packs. Browse 24 categories, sort and filter, or switch back to the earlier look. If a mod is only on CurseForge, you download it in your browser and Nearlan finds the file, checks it and asks before adding it. You can then send those mods to the room from the chat, and friends add them with one click. Each has a page with pictures and a description, and mods that need other mods show them first. It also hands the shared world over so anyone can host it next, and takes a world back to an earlier moment.
 - Opens your Minecraft launcher, lets you make your own modpacks, and shows everyone's Minecraft face in the room.
-- Keeps running next to the clock so you don't miss invites, and has six themes.
+- Keeps running next to the clock so you don't miss invites, and has a Minecraft theme besides its own. You can also make your own look with a live preview, use a picture or a short video as the background, and send it to friends in the chat.
+- Lets you use a photo, a GIF or a short video as your profile picture, with a frame around it.
 - Works in 11 languages and updates itself.
 
 ## How it works

@@ -4,30 +4,43 @@ To update from v0.5 or later, click **Update** on the home screen. If something 
 
 Everyone in the room should update to the same version.
 
-## New: the Minecraft theme
+**This is a stable version, and the full release is close.** Only a little is left before v1.0. If something bothers you, tell us now.
 
-- A second look for the whole app: a map behind your room, a menu on the left, blocky buttons and pixel text.
-- Six colors, two of them light. You can switch to plain text if you prefer.
-- Pick it under **Settings**. The Nearlan look is still there, and you can switch back at any time.
+## New: make your own look
 
-## New: ask before joining
+- Choose the colors, background, shapes, text and layout, and see every change right away in a live preview.
+- Start from a ready-made look or from scratch. Settings stay easy to read in every look.
+- Send your look to the room chat. Friends try it with one click and keep it if they like it.
 
-- People who open your invite link or type your code now ask first, and you accept or decline. You can turn this off for a room.
-- You choose which members can accept requests or invite others.
+## New: moving backgrounds
 
-## New: profile photo, short tour and sounds
+- Use your own picture, a GIF or up to 10 seconds of a video. The sound isn't used.
+- Drag the picture in the preview to choose which part you see.
+- It stops when you switch to your game or another window.
 
-- Use your own photo instead of a Minecraft face.
-- The first time you open Nearlan, a short tour helps you pick a look and get started.
-- Buttons make a small click sound. You can turn it off in Settings.
+## New: profile frames and moving photos
+
+- Seven frames: gold, neon, pixel, flame, stars, ice and flower. Everyone in the room sees yours.
+- Your profile photo can be a GIF or a short video of up to 5 MB. The first 3 seconds play.
+- Choose between a round and a square picture.
+
+## New: a small celebration when the server opens
+
+- Confetti, fireworks or light. You can turn it off in **Settings**.
+- **Play moving pictures** in Settings turns off all moving photos and backgrounds.
+
+## Fixed
+
+- In the Minecraft theme, some buttons near the top of the window, such as Home, didn't react to clicks.
+- Smaller layout fixes in the Minecraft theme.
 
 ## Install
 
-Download `Nearlan-beta-v0.9.7-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
+Download `Nearlan-beta-v0.9.8-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
 
 ## Good to know
 
-- The new theme and join requests were tested with several copies of Nearlan on one PC, not between two homes yet.
+- The new looks, frames and moving pictures were tested with several copies of Nearlan on one PC, not between two homes yet. Friends with an older version see the still photo.
 - The directions inside the game and the Xaero waypoint were tested with a stand-in server, not in a real game yet.
 - Windows SmartScreen or your antivirus may warn you, because the app isn't signed. Don't turn off your antivirus.
 - 64-bit Windows only. Tested on Windows 11.
