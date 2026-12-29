@@ -39,6 +39,7 @@ import { WorldManager } from '../core/worlds.js';
 import { EULA, McServer, cleanPrefs, freePort } from '../core/mc-server.js';
 import { SafeShutdown } from '../core/shutdown.js';
 import { McPanel } from '../core/mc-panel.js';
+import { ModGuard } from '../core/mod-scan.js';
 import { McLag } from '../core/mc-lag.js';
 import { ChatPics, Shots, isPic, picType } from '../core/chat-pics.js';
 import { ItemIcons, iconJars } from '../core/item-icons.js';
@@ -95,7 +96,8 @@ function start() {
   const settingsFile = path.join(dataDir, 'ayarlar.json');
   const servers = new ServerManager({ dataDir, builtinServer: path.join(APP_DIR, 'src', 'core', 'test-server.cjs') });
 
-  const mods = new ModManager({ dataDir, defaultDir: process.env.NEARLAN_MC || path.join(app.getPath('appData'), '.minecraft'),
+  const guard = new ModGuard({ dataDir });
+  const mods = new ModManager({ dataDir, guard, defaultDir: process.env.NEARLAN_MC || path.join(app.getPath('appData'), '.minecraft'),
     // Minecraft Launcher'ın kendi Java'sı; bulunmazsa Forge ve NeoForge kurulumu için resmî Java iner.
     javaRoots: [path.join(process.env.LOCALAPPDATA ?? '', 'Packages', STORE, 'LocalCache', 'Local', 'runtime'), path.join(app.getPath('appData'), '.minecraft', 'runtime'), path.join(process.env['ProgramFiles(x86)'] ?? '', 'Minecraft Launcher', 'runtime')],
   });
@@ -112,7 +114,7 @@ function start() {
   if (!app.isPackaged && process.env.NEARLAN_SAHTE_MC) import('../../test/fake-mojang.mjs').then((m) => Object.assign(mc, m.fake)); // uçtan uca deneme
   const con = new McConsole({ mc, servers });
   const crash = new CrashDoctor({ dataDir, mods, finder });
-  const check = new ModCheck({ mods, finder });
+  const check = new ModCheck({ mods, finder, dataDir });
   const stats = new Stats({ dataDir });
   // Gizli denemeler kullanıcının gerçek Discord profiline yazmasın.
   const discord = new Discord(process.env.NEARLAN_DISCORD ? { appId: process.env.NEARLAN_DISCORD } : process.env.NEARLAN_GIZLI ? { appId: '' } : {});
@@ -179,7 +181,8 @@ const icons = new ItemIcons({ assets: () => path.join(mods.dir, 'assets'), jars:
   const lag = new McLag({ dataDir, mc, servers, note: (l) => note(l) });
   const quick = Number(process.env.NEARLAN_PANEL_MS) || 0; // yalnız denemede: ölçümler sık yapılır, uyarı beklemez
 const panel = new McPanel({ ...(quick ? { speedMs: quick, bagMs: 2 * quick, warmMs: 5000 } : {}), dataDir, lag, mc, con, servers, map, time, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o),
-    setPref: (o) => actions.mcAyar(o), notify: (kind) => (kind === 'dondu' ? attention(t`Sunucu donmuş olabilir`, t`Bir süredir yanıt vermiyor. Yeniden başlatmak için Nearlan'ı aç.`) : attention(t`Sunucu yavaşladı`, t`Nedenini Sunucu Paneli'nden görebilirsin.`)) });
+    setPref: (o) => actions.mcAyar(o), words: { temizlik: () => t`Yerdeki eşyalar 1 dakika sonra silinecek. Lazım olanları topla.`, birazdan: () => t`Yerdeki eşyalar 10 saniye sonra silinecek.` },
+    notify: (kind, name) => (kind === 'takildi' ? attention(t`${name} oyuna giremiyor`, t`Girer girmez düşüyor. Güvenli yere almak için Nearlan'ı aç.`) : kind === 'dondu' ? attention(t`Sunucu donmuş olabilir`, t`Bir süredir yanıt vermiyor. Yeniden başlatmak için Nearlan'ı aç.`) : attention(t`Sunucu yavaşladı`, t`Nedenini Sunucu Paneli'nden görebilirsin.`)) });
   // ---- mod araçları ----
   const serverWorld = () => { const e = settings.lastWorld ? worlds.entry(settings.lastWorld.id) : null; return e?.dir ? e : null; };
   const safe = new SafeUpdate({ dataDir, mods, mc, note: (l) => note(l), backup: async () => {
@@ -258,7 +261,7 @@ function view() {
     return {
       app: { version: app.getVersion(), dataDir, store: inStore },
       settings: { first: settings.guide !== true && !settings.name, name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, modView: settings.modView, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
-      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), modCheck: check.view(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView(), sp: panel.view(), last: settings.lastWorld ?? null }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
+      link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), modCheck: check.view(), clashes: check.clashView(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView(), sp: panel.view(), last: settings.lastWorld ?? null }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
       safe: safe.view(), config: config.view(), usage, hook: webhook.view(),
       update, friends: friends.node ? friends.view() : null, worlds: worlds.view(),
       engine, notice, joining, power: power.view(), shot: shots.view(), storage: storage.view(),
@@ -295,7 +298,7 @@ function view() {
   servers.on('log', () => later(250)); // modlu sunucu açılırken saniyede yüzlerce satır yazar
   servers.on('status', push);
   hand.on('found', (it) => attention(t`${it.title} indi`, t`Eklemek için Nearlan'ı aç.`));
-  for (const x of [hand, packs, friends, files, modShare, worlds, worldSync, looks, time, stats, crash, check, mc, handover, con, power, panel, lag, shots, storage, safe, config, webhook]) x.on('change', push);
+  for (const x of [guard, hand, packs, friends, files, modShare, worlds, worldSync, looks, time, stats, crash, check, mc, handover, con, power, panel, lag, shots, storage, safe, config, webhook]) x.on('change', push);
   time.on('bad', ({ name }) => attention(t`Bir yedek bozuk çıktı`, t`${name} dünyasının bir yedeği okunamıyor. Yeni bir yedek al.`));
   crash.on('crash', (c) => { note(`çökme: ${c.kind} ${c.suspects.map((x) => x.file).join(', ')}`); attention(t`Minecraft çöktü`, c.lost ? t`Bir mod eksik. Tamamlamak için Nearlan'ı aç.` : c.suspects.length ? t`Nedeni büyük olasılıkla ${c.suspects[0].title}. Kapatmak için Nearlan'ı aç.` : t`Nedenini görmek için Nearlan'ı aç.`); });
   looks.on('change', () => session?.agent?.reportLooks());
@@ -425,7 +428,7 @@ function view() {
     TARIF_ONAYSIZ: 'Bu tarifi önce onaylaman gerekiyor.', ONAY_GEREKLI: 'Önce oyunun koşullarını kabul etmelisin.',
     GECERSIZ_PORT: 'Port 1024 ile 65535 arasında bir sayı olmalı.', YASAK_PORT: 'Bu port bilgisayarının kendi servislerine ait, güvenlik için açılamaz.',
     MOD_BAGLANTI: 'Mod sitesine ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', MOD_YOGUN: 'Mod sitesi şu an çok yoğun. Bir dakika sonra yeniden dene.',
-    MOD_SURUM_YOK: 'Bu modun seçili Minecraft sürümü ve yükleyici için dosyası yok.', MOD_BOZUK: 'Bu modun dosya bilgisi güvenli görünmüyor, kurulmadı.', MOD_COK: 'Mod sayısı sınırı aşıldı.',
+    MOD_SURUM_YOK: 'Bu modun seçili Minecraft sürümü ve yükleyici için dosyası yok.', MOD_BOZUK: 'Bu modun dosya bilgisi güvenli görünmüyor, kurulmadı.', MOD_COK: 'Mod sayısı sınırı aşıldı.', MOD_ZARARLI: 'İnen modda zararlı yazılım izi bulundu. Kurulmadı ve silindi.', MOD_ISTENMEDI: 'Mod kurulmadı.',
     ELLE_MOD_DEGIL: 'Bu dosya bir Minecraft modu değil ya da yarım inmiş.', ELLE_YOK: 'Dosya İndirilenler klasöründe bulunamadı. Yeniden indir.', ELLE_VAR: 'Bu mod zaten kurulu.', ELLE_UYMAZ: 'Bu dosya seçili sürüme uymuyor. Siteden uygun olanı indir.',
     PANEL_YOK: 'Bu panele girmek için sunucuyu açan kişinin sana izin vermesi gerekiyor.', PANEL_SAHIP: 'Bunu yalnız sunucuyu açan kişi yapabilir.', PANEL_KAPALI: 'Sunucu şu an açık değil.', ISTEK_GECERSIZ: 'Bu istek yapılamadı. Yeniden dene.',
     OYUNCU_CIKMADI: 'Oyuncu oyundan çıkmadığı için kaydına dokunulmadı. Çıktıktan sonra yeniden dene.', OYUNDA_DEGILSIN: 'Bunun için senin de oyunda olman gerekiyor.', ESYA_DEGISTI: 'Eşyanın yeri değişmiş, dokunulmadı. Listeye yeniden bak.', ESYA_YERI: 'Bu yerdeki eşyaya uzaktan dokunulamıyor.',
@@ -692,6 +695,7 @@ function view() {
     mcYeniden: async () => {
       if (!mc.now?.m || servers.status !== 'calisiyor') throw new Error('PANEL_KAPALI');
       const { online } = mc.now.m;
+      if (con.people.size && panel.canSweep && !panel.hung) { panel.tell(t`Sunucu yeniden başlatılıyor. Birazdan yeniden girebilirsin.`); await new Promise((r) => setTimeout(r, 4000)); }
       await need().agent.stopServer();
       while (mc.active) await new Promise((r) => setTimeout(r, 100));
       await actions.mcAc({ kind: 'oda', online, eula: settings.eula === true });
@@ -839,7 +843,12 @@ function view() {
       const kind = ['mod', 'paket', 'shader', 'doku'].includes(o?.kind) ? o.kind : 'mod', project = String(o?.project);
       return mods.details(project, { kind, list: o?.pack ? packs.get(o.pack) : undefined, find: isLook(kind) ? () => looks.newest(kind, project) : null });
     },
-    modResim: () => mods.loadIcons([...mods.state.mods, ...packs.list.flatMap((p) => p.mods)].map((m) => m.project)).catch(() => {}), // resim yoksa baş harf görünür
+    modKusku: (yes) => mods.decide(yes === true),
+    /** Kurulu olup taramada iz bulunan dosya: güven ya da kapat. */
+    modGuven: (sha) => { if (mods.danger().some((x) => x.sha512 === sha && x.k === 'supheli')) guard.trust([sha]); },
+    modTehlikeKapat: async (file) => { const x = mods.danger().find((y) => y.file === file); if (!x) throw new Error('COKME_ESKI'); await crash.pause({ file, title: x.title, project: mods.state.mods.find((m) => m.sha512 === x.sha512)?.project }); },
+    cakismaSus: (key) => check.hush(String(key)),
+    modResim: () => { mods.sweep().catch((e) => note(`tarama: ${e.message}`)); return mods.loadIcons([...mods.state.mods, ...packs.list.flatMap((p) => p.mods)].map((m) => m.project)).catch(() => {}); }, // resim yoksa baş harf görünür
     paketimAc: async (id) => mods.supported(packs.get(id).type),
     paketimYap: (o) => packs.create({ name: o?.name, fill: o?.fill === true }),
     paketimSil: (id) => packs.remove(id),
@@ -1053,7 +1062,7 @@ function view() {
     showWindow();
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => { mods.installer.stop(); hand.stop(); discord.stop(); time.stop(); crash.stop(); check.stop(); handover.stop(); map.stop(); config.stop(); webhook.stop(); con.stop(); panel.stop(); shots.stop(); mc.stopTimers(); }); // yarım kalan kurulum arkada çalışmasın
+  app.on('will-quit', () => { mods.installer.stop(); guard.stop(); hand.stop(); discord.stop(); time.stop(); crash.stop(); check.stop(); handover.stop(); map.stop(); config.stop(); webhook.stop(); con.stop(); panel.stop(); shots.stop(); mc.stopTimers(); }); // yarım kalan kurulum arkada çalışmasın
 
   if (!inStore) app.setAppUserModelId('Nearlan'); // Store'da kimliği paket verir
   app.whenReady().then(async () => {
