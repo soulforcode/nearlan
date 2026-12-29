@@ -1,4 +1,5 @@
 import { createMods } from './mods.js';
+import { createModGuard } from './mod-guard.js';
 import { createModTools } from './mod-tools.js';
 import { createTogether } from './together.js';
 import { createSettings } from './settings.js';
@@ -125,10 +126,10 @@ const DEMO_MS = [8, 60, 130, 45, 110].map((ms, i) => ({ id: String(i), ms }));
 let paneDraw = null;
 const openPane = (draw) => { paneDraw = draw; render(); };
 const closePane = () => { paneDraw = null; render(); };
-pane.addEventListener('cancel', (e) => { if (V?.power) e.preventDefault(); else paneDraw = null; }); // Esc
-pane.addEventListener('click', (e) => { if (e.target === pane) closePane(); });
+pane.addEventListener('cancel', (e) => { if (V?.power || V?.mods.doubt) e.preventDefault(); else paneDraw = null; }); // Esc
+pane.addEventListener('click', (e) => { if (e.target === pane && !V.mods.doubt) closePane(); });
 function drawPane() {
-  const saving = V.power && mcServer.shuttingDown(); // dünya kaydediliyorsa her şeyin önünde o durur
+  const saving = (V.power && mcServer.shuttingDown()) || guard.pane(); // dünya kaydediliyorsa her şeyin önünde o durur
   if (!paneDraw && !saving) { if (pane.open) pane.close(); return; } // içeriği durur, solarken boş görünmez
   const next = pane.cloneNode(false);
   next.append(h('div.ic', {}, saving || paneDraw()));
@@ -142,7 +143,7 @@ const openPage = (p) => { ui.pageFrom = ui.page; ui.page = p; render(); scrollTo
 const shared = { h, btn, act, say, nf, initial, select, brand, bold, langPicker, getV: () => V, render: () => render(), goBack, openPage, openPane, closePane, confirmRow, ask, confirmed: (k) => ui.confirm === k };
 const faces = shared.faces = createFaces(shared);
 const sizeOf = (b) => (b >= 1e9 ? `${nf(b / 1e9, 1)} GB` : b >= 1e6 ? `${nf(b / 1e6)} MB` : `${nf(Math.max(1, b / 1e3))} KB`);
-const modTools = createModTools(shared);
+const modTools = createModTools(shared), guard = shared.guard = createModGuard(shared);
 const worldMap = createMap({ ...shared, morph }), panel = createServerPanel({ ...shared, pickItem: modTools.openRecipes, map: worldMap, sizeOf, twoSizes: (a, b) => twoSizes(a, b), openPanel });
 const pictures = createPictures({ ...shared, dialog: document.getElementById('buyuk'), size: sizeOf }), storage = createStorage(shared);
 const crash = createCrash({ ...shared, searchMod: (q) => { openPage('modlar'); mods.search(q); }, byHand: (q) => { if (ui.page !== 'modlar') openPage('modlar'); act('elleBekle', q); } });

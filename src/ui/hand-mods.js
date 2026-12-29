@@ -4,7 +4,7 @@ import { searchName } from '../core/mod-text.js';
 
 const NAMES = { fabric: 'Fabric', neoforge: 'NeoForge', forge: 'Forge', quilt: 'Quilt' };
 
-export function createHandMods({ h, btn, act, say, bold, getV, icon, nameOf, findMod }) {
+export function createHandMods({ guard, h, btn, act, say, bold, getV, icon, nameOf, findMod }) {
   const open = (q = '') => act('elleBekle', String(q).trim());
   /** Sayfanın altındaki düğme ve kısa açıklaması. */
   const button = (q, cls = 'yazi') => btn([icon('indir', 16), t`CurseForge'da ara`], () => open(q), { cls, busy: 'elleBekle', title: t`CurseForge tarayıcında açılır, indirdiğin modu Nearlan bulur.`, 'data-k': 'modcf' });
@@ -13,14 +13,14 @@ export function createHandMods({ h, btn, act, say, bold, getV, icon, nameOf, fin
   function row(f, M) {
     const off = Boolean(M.busy), want = `${nameOf(M.type)} ${M.mc}`, close = btn(t`Kapat`, () => act('elleGec', f.key), { cls: 'yazi', 'data-k': 'ellegec-' + f.key });
     const add = (text, force) => btn(text, async () => { const r = await act('elleEkle', { key: f.key, force }, 'mod'); if (r) say(t`${r.title} kuruldu.`); }, { cls: force ? '' : 'ana', busy: 'mod', disabled: off || !M.found, 'data-k': 'elleekle-' + f.key });
-    return h('div.eldeki', { 'data-k': 'eldeki-' + f.key }, h('p', {}, h('b', {}, f.title), ' ', h('span.kucuk.soluk', {}, f.number)),
-      f.why === 'twin' ? h('p.kucuk', {}, t`Bu mod zaten kurulu.`)
+    return h('div.eldeki', { 'data-k': 'eldeki-' + f.key }, h('p', {}, h('b', {}, f.title), ' ', h('span.kucuk.soluk', {}, f.number), ' ', guard.badge(f.safe)),
+      f.safe?.k === 'zararli' ? h('p.kucuk.kotu', {}, t`Dosyada zararlı yazılım izi var. Eklenemez, dosyayı İndirilenler'den sil.`) : f.why === 'twin' ? h('p.kucuk', {}, t`Bu mod zaten kurulu.`)
         : f.why === 'loader' ? h('p.kucuk', {}, bold(t`Bu dosya ${f.types.map((x) => NAMES[x]).join(', ')} için, sende ${nameOf(M.type)} seçili. Çalışmaz. Sitede **${want}** yazan dosyayı indir.`))
           : f.why === 'mc' ? h('p.kucuk', {}, bold(t`Bu dosya Minecraft ${M.mc} için yapılmamış, oyun açılmayabilir. Sitede **${want}** yazan dosya varsa onu indir.`))
             : h('p.kucuk.iyi', {}, t`${want} ile uyumlu görünüyor.`),
       !f.curse && h('p.kucuk', {}, f.from ? t`Bu dosya CurseForge'dan değil, ${f.from} adresinden indi. Oraya güvenmiyorsan ekleme.` : t`Dosyanın nereden indiği anlaşılamadı. Güvendiğin yerden indirmediysen ekleme.`),
       !['twin', 'loader'].includes(f.why) && f.needs.length > 0 && h('div.satir.sar', {}, h('span.kucuk', {}, t`Bunlar da gerekli, yoksa oyun açılmaz:`), f.needs.map((x) => btn([icon('ara', 14), x], () => findMod(x.replace(/[-_]+/g, ' ')), { cls: 'kucuk', 'data-k': `ellegerek-${x}` }))),
-      h('div.satir.sar', {}, !f.why && [add(t`Ekle`, false), btn(t`Vazgeç`, () => act('elleGec', f.key), { cls: 'yazi', 'data-k': 'ellegec-' + f.key })],
+      f.safe?.k === 'zararli' ? h('div.satir', {}, close) : h('div.satir.sar', {}, !f.why && [add(t`Ekle`, false), btn(t`Vazgeç`, () => act('elleGec', f.key), { cls: 'yazi', 'data-k': 'ellegec-' + f.key })],
         f.why === 'loader' && btn(t`Siteyi yeniden aç`, () => open(f.title), { cls: 'ana', 'data-k': 'elleyeniden' }), f.why === 'mc' && [btn(t`Siteyi yeniden aç`, () => open(f.title), { cls: 'ana', 'data-k': 'elleyeniden' }), add(t`Yine de ekle`, true)], f.why && close));
   }
   /** Beklerken ve dosya inince sayfanın en üstünde durur. */
@@ -37,7 +37,7 @@ export function createHandMods({ h, btn, act, say, bold, getV, icon, nameOf, fin
   function list(M) {
     return M.hand.length > 0 && h('section.adim', { 'data-k': 'elleliste' }, h('h3', {}, t`CurseForge'dan eklediklerin (${M.hand.length})`),
       h('ul.modkartlar', {}, M.hand.map((x) => h('li', { 'data-k': 'elle-' + x.file }, h('span.simgesiz', { 'aria-hidden': 'true' }, [...x.title][0] ?? ''),
-        h('div', {}, h('b', {}, x.title), h('p.kucuk.soluk', { title: x.file }, x.on ? x.number || x.file : x.paused ? t`Kapalı` : t`Kapalı, ${nameOf(M.type)} ${M.mc} sürümüne uymuyor`)),
+        h('div', {}, h('b', {}, x.title), h('p.kucuk.soluk', { title: x.file }, x.on ? x.number || x.file : x.paused ? t`Kapalı` : t`Kapalı, ${nameOf(M.type)} ${M.mc} sürümüne uymuyor`), guard.badge(x.safe)),
         btn(t`Kaldır`, () => act('elleSil', x.file, 'mod'), { cls: 'yazi kucuk', disabled: Boolean(M.busy), 'data-k': 'ellesil-' + x.file, title: t`${x.title} modunu kaldır` })))),
       h('p.kucuk.soluk', {}, t`Bunlar kendiliğinden güncellenmez. Odadaki arkadaşlarına Sohbet'ten gönderebilirsin.`));
   }
