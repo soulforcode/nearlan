@@ -60,22 +60,26 @@ export function misfit(m, mc, type) {
 }
 
 // ---- dosyanın içi ----
+/** Modun "bununla çalışmam" dedikleri. */
+function brokenBy(o) {
+  return o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).filter(([id]) => isId(id) && !CORE.test(id)).slice(0, 100).map(([id, v]) => { const any = [v].flat().filter((x) => typeof x === 'string' && x.length < 200).slice(0, 20); return { id: id.toLowerCase(), range: any.length && !any.includes('*') ? { kind: 'fabric', any } : null }; }) : [];
+}
 function fromFabric(text, key) {
   // Bazı modlar metnin içine satır sonu koyuyor; JSON bunu kabul etmez.
   const j = JSON.parse(text.replace(/[\x00-\x1f]+/g, ' ')), dep = j.depends && typeof j.depends === 'object' && !Array.isArray(j.depends) ? j.depends : {};
-  if (key === 'quilt') { const q = j.quilt_loader ?? {}; return { id: q.id, name: q.metadata?.name, number: q.version, needs: [], range: null }; }
+  if (key === 'quilt') { const q = j.quilt_loader ?? {}; return { id: q.id, name: q.metadata?.name, number: q.version, needs: [], breaks: [], range: null }; }
   const any = [dep.minecraft].flat().filter((x) => typeof x === 'string' && x.length < 200).slice(0, 20);
-  return { id: j.id, name: j.name, number: j.version, needs: Object.keys(dep), range: any.length ? { kind: 'fabric', any } : null };
+  return { id: j.id, name: j.name, number: j.version, needs: Object.keys(dep), breaks: brokenBy(j.breaks), range: any.length ? { kind: 'fabric', any } : null };
 }
 function fromToml(text) {
   const blocks = text.replace(/\r/g, '').replace(/("""|''')[\s\S]*?\1/g, '""').split(/^(?=\s*\[\[)/m);
   const get = (b, k) => new RegExp(`^\\s*${k}\\s*=\\s*(?:"([^"\\n]*)"|'([^'\\n]*)'|(\\w+))`, 'mi').exec(b)?.slice(1).find((x) => x !== undefined);
   const own = blocks.find((b) => /^\s*\[\[\s*mods\s*\]\]/.test(b)) ?? '', id = get(own, 'modId');
-  const deps = blocks.filter((b) => /^\s*\[\[\s*dependencies\b/.test(b)).map((b) => ({ id: get(b, 'modId'), must: (get(b, 'type') ?? (get(b, 'mandatory') === 'false' ? 'optional' : 'required')).toLowerCase() === 'required', client: /^client$/i.test(get(b, 'side') ?? ''), onServer: /^server$/i.test(get(b, 'side') ?? ''), range: get(b, 'versionRange') }));
+  const deps = blocks.filter((b) => /^\s*\[\[\s*dependencies\b/.test(b)).map((b) => ({ id: get(b, 'modId'), bad: get(b, 'type')?.toLowerCase() === 'incompatible', must: (get(b, 'type') ?? (get(b, 'mandatory') === 'false' ? 'optional' : 'required')).toLowerCase() === 'required', client: /^client$/i.test(get(b, 'side') ?? ''), onServer: /^server$/i.test(get(b, 'side') ?? ''), range: get(b, 'versionRange') }));
   const mc = deps.find((d) => d.id === 'minecraft')?.range;
   // Kotlin ile yazılan modlar kitaplığını çoğu zaman yalnız burada söyler.
   if (get(blocks[0], 'modLoader')?.toLowerCase() === 'kotlinforforge') deps.push({ id: 'kotlinforforge', must: true });
-  return { id, name: get(own, 'displayName'), number: get(own, 'version'), needs: deps.filter((d) => d.must && !d.onServer).map((d) => d.id), server: deps.filter((d) => d.must && !d.client).map((d) => d.id), range: mc && mc.length < 200 ? { kind: 'maven', any: [mc] } : null, uses: new Set(deps.map((d) => d.id)) };
+  return { id, name: get(own, 'displayName'), number: get(own, 'version'), needs: deps.filter((d) => d.must && !d.onServer).map((d) => d.id), server: deps.filter((d) => d.must && !d.client).map((d) => d.id), breaks: deps.filter((d) => d.bad && isId(d.id) && !CORE.test(d.id)).slice(0, 100).map((d) => ({ id: d.id.toLowerCase(), range: d.range && d.range !== '*' && d.range.length < 200 ? { kind: 'maven', any: [d.range] } : null })), range: mc && mc.length < 200 ? { kind: 'maven', any: [mc] } : null, uses: new Set(deps.map((d) => d.id)) };
 }
 const SOURCES = [['fabric', 'fabric.mod.json'], ['neoforge', 'META-INF/neoforge.mods.toml'], ['forge', 'META-INF/mods.toml'], ['quilt', 'quilt.mod.json']];
 
@@ -83,7 +87,7 @@ const SOURCES = [['fabric', 'fabric.mod.json'], ['neoforge', 'META-INF/neoforge.
 export async function readModFile(file) {
   const fh = await fs.open(file, 'r');
   try {
-    const entries = await readZipEntries(fh), out = { id: null, title: '', number: '', types: [], ranges: {}, needs: {}, server: {} };
+    const entries = await readZipEntries(fh), out = { id: null, title: '', number: '', types: [], ranges: {}, needs: {}, server: {}, breaks: {} };
     const text = async (n) => { const en = entries.find((x) => x.name === n); return en ? (await readZipFile(fh, en)).toString('utf8').replace(/^\uFEFF/, '') : null; };
     // Birçok mod, gereken küçük kitaplıkları kendi içinde getirir.
     const inside = entries.filter((e) => /^META-INF\/(jars|jarjar)\/.+\.jar$/i.test(e.name)).map((e) => bare(e.name.split('/').pop()));
@@ -98,6 +102,7 @@ export async function readModFile(file) {
       if (out.types.includes(type)) continue;
       out.types.push(type);
       out.ranges[type] = got.range;
+      out.breaks[type] = got.breaks;
       const list = (ids, max = 100) => [...new Set(ids.filter(isId).map((x) => whole(x.toLowerCase())))].filter((x) => !CORE.test(x) && x !== got.id.toLowerCase() && !inside.some((f) => f.includes(bare(x)))).slice(0, max);
       out.needs[type] = list(got.needs);
       out.server[type] = list(got.server ?? got.needs); // büyük paketler onlarca kitaplık ister

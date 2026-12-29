@@ -20,6 +20,8 @@ const brief = (h) => ({
 });
 
 export class ModBrowse {
+  /** Karttaki etiket için: çok bilinen mi, kuruluysa taramada ne çıktı? */
+  brief(h) { return { ...brief(h), safe: this.mods.safeOf?.(h.project_id, Number(h.downloads) || 0) ?? null }; }
   /** mods: ModManager. now testte değiştirilir. */
   constructor({ mods, now = Date.now }) { Object.assign(this, { mods, now, cache: new Map() }); }
 
@@ -67,14 +69,14 @@ export class ModBrowse {
       // Arama sözü bu kategorinin içinde süzülür; o yüzden bütün liste gerekir.
       const need = q ? Infinity : from + PAGE + 1, { list, more } = await this.gather(topic, at, { who, index: index === 'relevance' ? 'downloads' : index, need });
       const parts = q.toLowerCase().split(/\s+/).filter(Boolean), found = q ? list.filter((h) => parts.every((p) => text(h).toLowerCase().includes(p))) : list;
-      return { total: found.length, open: more, more: found.length > from + PAGE, hits: found.slice(from, from + PAGE).map(brief), other: null };
+      return { total: found.length, open: more, more: found.length > from + PAGE, hits: found.slice(from, from + PAGE).map((h) => this.brief(h)), other: null };
     }
     const cat = kind === 'mod' ? { facets: t ? [[`categories:${t.tag}`], ['categories!=library']] : [], words: '' } : categoryFilter(kind, topic);
     const facets = kind === 'mod' ? this.base(at, who) : {
       paket: [['project_type:modpack'], Object.keys(LOADERS).map((l) => `categories:${l}`), ...ANY], shader: [['project_type:shader'], ['categories:iris']], doku: [['project_type:resourcepack'], [`versions:${at.mc}`]],
     }[Object.hasOwn(CATEGORIES, kind) ? kind : 'doku'];
     const [r, other] = await Promise.all([this.ask([...facets, ...cat.facets], { query: [cat.words, q].filter(Boolean).join(' '), index, offset: from }), kind === 'mod' && !t && !who && !from && q.length > 2 ? this.wanted(q).catch(() => null) : null]);
-    return { total: r.total, more: from + r.hits.length < r.total && r.hits.length > 0, hits: r.hits.map(brief), other: other && await this.elsewhere(other, q, r.hits, at).catch(() => null) };
+    return { total: r.total, more: from + r.hits.length < r.total && r.hits.length > 0, hits: r.hits.map((h) => (kind === 'mod' ? this.brief(h) : brief(h))), other: other && await this.elsewhere(other, q, r.hits, at).catch(() => null) };
   }
 
   // ---- aranan mod bu sürümde yoksa ----
@@ -107,7 +109,7 @@ export class ModBrowse {
     const base = [...this.base(at), ['categories!=library']], day = Math.floor(this.now() / DAY);
     const [popular, fresh, look] = await Promise.all([this.ask(base, { limit: 6 }), this.ask([...base, ['downloads>=50000']], { index: 'updated', limit: 12 }), this.showcase(at, day)]);
     const shown = new Set([...popular.hits.map((h) => h.project_id), ...look.map((h) => h.project)]);
-    return { look, popular: popular.hits.map(brief), fresh: fresh.hits.filter((h) => !shown.has(h.project_id)).slice(0, 3).map(brief) };
+    return { look, popular: popular.hits.map((h) => this.brief(h)), fresh: fresh.hits.filter((h) => !shown.has(h.project_id)).slice(0, 3).map((h) => this.brief(h)) };
   }
   async showcase(at, day) {
     const out = [], order = SHOWCASE.map((_, i) => SHOWCASE[(day * 3 + i) % SHOWCASE.length]);
@@ -115,7 +117,7 @@ export class ModBrowse {
       const lists = await Promise.all(order.slice(i, i + 3).map((k) => this.top(k, at)));
       lists.forEach((list, n) => {
         const good = list.filter((h) => brief(h).pic && !out.some((x) => x.project === h.project_id)).slice(0, 5), h = good[day % (good.length || 1)];
-        if (h && out.length < 3) out.push({ ...brief(h), topic: order[i + n] });
+        if (h && out.length < 3) out.push({ ...this.brief(h), topic: order[i + n] });
       });
     }
     return out;

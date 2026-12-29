@@ -7,7 +7,8 @@ import path from 'node:path';
 import { readZipEntries, readZipFile } from './download.js';
 import { readModFrom } from './crash.js';
 import { readModFile, whole } from './mod-file.js';
-import { CDN, MODRINTH, safeJar } from './mods.js';
+import { findClashes } from './mod-clash.js';
+import { CDN, MODRINTH, safeJar, writeAtomic } from './mods.js';
 
 const BLOCK = 32 * 1024, MAX_PART = 24 * 1024 * 1024, MAX_INSIDE = 64 * 1024 * 1024, MAX_TRY = 10, MAX_LOST = 20;
 const NESTED = /^META-INF\/(jars|jarjar)\/[^/]+\.jar$/i;
@@ -155,14 +156,14 @@ export async function lackingIn(dir, { mc, type }, cache = new Map()) {
 }
 async function look(file) {
   const m = await readModFile(file), fh = await fs.open(file, 'r');
-  try { return { ids: await idsIn(fh), needs: m?.needs ?? {}, title: m?.title ?? path.basename(file) }; } finally { await fh.close(); }
+  try { return { ids: await idsIn(fh), needs: m?.needs ?? {}, breaks: m?.breaks ?? {}, number: m?.number ?? '', title: m?.title ?? path.basename(file), file: path.basename(file) }; } finally { await fh.close(); }
 }
 
 /** Modlar her değiştiğinde eksik kalan var mı diye bakar. */
 export class ModCheck extends EventEmitter {
-  constructor({ mods, finder, wait = 1500 }) {
+  constructor({ mods, finder, wait = 1500, dataDir = null }) {
     super();
-    Object.assign(this, { mods, finder, wait, lost: [], mark: null, hidden: null, cache: new Map() });
+    Object.assign(this, { mods, finder, wait, quietFile: dataDir && path.join(dataDir, 'uyarilar.json'), quiet: new Set(), clashes: [], lost: [], mark: null, hidden: null, cache: new Map() });
     mods.on('change', () => this.later());
   }
   sign() { const { state: S, info, handOn, dir } = this.mods; return JSON.stringify([dir, S.mc, S.type, S.installed.map((x) => x.file), [...handOn], info.foreign]); }
@@ -177,14 +178,19 @@ export class ModCheck extends EventEmitter {
       const list = mc ? await lackingIn(mods.modsDir, { mc, type }, this.cache) : [];
       if (mods.busy || mark !== this.sign()) return this.later(); // bu arada değişti
       this.mark = mark;
-      const had = this.lost.length;
+      const S = mods.state, had = this.lost.length + this.clashes.length;
+      if (this.quietFile && !this.quietRead) { this.quietRead = true; for (const k of await fs.readFile(this.quietFile, 'utf8').then(JSON.parse).catch(() => [])) if (typeof k === 'string') this.quiet.add(k); }
+      this.clashes = findClashes([...this.cache.values()].map((x) => { const sum = S.installed.find((i) => i.file === x.file)?.sha512, m = sum && S.mods.find((y) => y.sha512 === sum); return { ...x, title: m?.title ?? x.title, project: m?.project ?? null, against: m?.against, breaks: x.breaks[type] ?? [] }; }));
       this.lost = list.length ? this.finder.track(list, { mc, type }, () => this.emit('change')) : [];
-      if (had || list.length) this.emit('change');
+      if (had || list.length || this.clashes.length) this.emit('change');
     } finally { this.running = false; }
     return undefined;
   }
   view() { return this.hidden === this.mark ? [] : this.lost; }
   hide() { this.hidden = this.mark; this.emit('change'); }
+  clashView() { return this.clashes.filter((c) => !this.quiet.has(c.key)); }
+  /** Kişinin "biliyorum" dediği çakışma bir daha sorulmaz. */
+  async hush(key) { if (!this.clashes.some((c) => c.key === key)) return; this.quiet.add(key); this.emit('change'); if (this.quietFile) await writeAtomic(this.quietFile, JSON.stringify([...this.quiet].slice(-500))); }
   /** İnternet yokken bakılamayanlar yeniden aranır. */
   again() { this.mark = null; return this.check(); }
   async install() { await installLost(this.mods, this.lost); this.emit('change'); }

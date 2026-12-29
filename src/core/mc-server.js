@@ -366,7 +366,7 @@ export class McServer extends EventEmitter {
     await fs.mkdir(dest, { recursive: true });
     const same = Boolean(this.mods.key()) && this.mods.key() === shareKey(share);
     const mods = same && this.mods.state.mods.every((x) => x.url && x.size) ? this.mods.state.mods : (await this.mods.lookup(share)).mods, clientOnly = new Set();
-    for (let i = 0; i < mods.length; i += 100) for (const p of (await this.fetcher(`${MODRINTH}projects?${new URLSearchParams({ ids: JSON.stringify(mods.slice(i, i + 100).map((x) => x.project)) })}`)) ?? []) if (p.server_side === 'unsupported') clientOnly.add(p.id);
+    for (let i = 0; i < mods.length; i += 100) for (const p of (await this.fetcher(`${MODRINTH}projects?${new URLSearchParams({ ids: JSON.stringify(mods.slice(i, i + 100).map((x) => x.project)) })}`)) ?? []) { this.mods.guard?.learn(p.id, p.downloads); if (p.server_side === 'unsupported') clientOnly.add(p.id); }
     const local = new Map(this.mods.state.installed.map((x) => [x.sha512, x.file]));
     const type = share.type ?? /^(neoforge|forge)-/.exec(share.loader)?.[1] ?? 'fabric', have = new Set(), want = new Set(must.map(whole)), late = [], off = [], on = [];
     const put = async (src, file) => {
@@ -384,6 +384,8 @@ export class McServer extends EventEmitter {
       if (!(await exists(src)) || (await sumOf(src)) !== x.sha512) {
         src = path.join(this.dataDir, 'indirilen', 'modlar', `${x.sha512.slice(0, 40)}.jar`);
         await this.download({ url: x.url, sha512: x.sha512, boyut: x.size, dest: src, signal });
+        // Başkasının listesinden gelen mod burada ilk kez çalışacak; o yüzden o da taranır.
+        if (this.mods.guard) await this.mods.vet([{ title: x.title ?? x.file, sha512: x.sha512, r: await this.mods.look(x, src) }]);
       }
       return src;
     };

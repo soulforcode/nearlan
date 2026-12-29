@@ -22,7 +22,7 @@ export class HandMods extends EventEmitter {
   why(f) { const { mc, type } = this.mods.state; return f.twin ? 'twin' : sure(f, mc, type) ? null : misfit(f, mc, type); }
   view() {
     const { mc, type } = this.mods.state;
-    return { waiting: this.until > 0, found: this.found.map((f) => ({ key: f.key, file: f.file, title: f.title, number: f.number, types: f.types, from: f.from, curse: isCurse(f.from), why: this.why(f), needs: sure(f, mc, type) ? [] : f.needs })) };
+    return { waiting: this.until > 0, found: this.found.map((f) => ({ safe: f.safe ?? null, key: f.key, file: f.file, title: f.title, number: f.number, types: f.types, from: f.from, curse: isCurse(f.from), why: this.why(f), needs: sure(f, mc, type) ? [] : f.needs })) };
   }
   async list() {
     const dir = this.downloads(), names = await fs.readdir(dir).catch(() => []), out = new Map(), all = new Set(names.map((n) => n.toLowerCase()));
@@ -70,8 +70,10 @@ export class HandMods extends EventEmitter {
     const here = await indexMods(this.mods.modsDir, this.jars), ids = new Set(here.flatMap((j) => [...j.ids]));
     const same = here.find((j) => j.ids.has(meta.id)), mine = this.mods.state.hand.find((h) => h.id === meta.id);
     const needs = (meta.needs[runsOn(meta.types, type, mc) && !meta.types.includes(type) ? 'forge' : type] ?? []).filter((x) => !ids.has(x));
+    // CurseForge indirme sayısını söylemez; bu yüzden oradan gelen her dosya taranır.
+    const r = await this.mods.guard?.check(full, sha512), safe = r ? { ...r, trusted: this.mods.guard.trusted.has(sha512) } : null;
     return {
-      ...meta, needs, key: sha512.slice(0, 16), full, file, sha512, from: await this.origin(full),
+      ...meta, safe, needs, key: sha512.slice(0, 16), full, file, sha512, from: await this.origin(full),
       project: known.get(sha512)?.project_id ?? null, at: `${type} ${mc}`,
       // Aynı mod iki kez yüklenirse oyun açılmaz. Elle eklenmiş eski sürümün yerine geçebilir.
       twin: Boolean(same) && (!mine || mine.sha512 === sha512),

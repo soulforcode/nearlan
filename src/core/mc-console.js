@@ -6,7 +6,7 @@ import path from 'node:path';
 
 export const LEVELS = ['peaceful', 'easy', 'normal', 'hard'], GAME_MODES = ['survival', 'creative', 'adventure', 'spectator'];
 /** Kuralların 1.21.11'den sonraki ve önceki adı; sunucu hangisini tanırsa o kullanılır. */
-const RULES = { esya: ['keep_inventory', 'keepInventory'], zarar: ['mob_griefing', 'mobGriefing'], gun: ['advance_time', 'doDaylightCycle'] };
+const RULES = { esya: ['keep_inventory', 'keepInventory'], zarar: ['mob_griefing', 'mobGriefing'], gun: ['advance_time', 'doDaylightCycle'], dogma: ['spawn_mobs', 'doMobSpawning'] };
 const DIM = { 'minecraft:overworld': 0, 'minecraft:the_nether': 1, 'minecraft:the_end': 2, 0: 0, '-1': 1, 1: 2 };
 export const LINE = /^\[[^\]]*\] \[[^\]]*\](?: \[[^\]]*\])?: (?:System chat: )?(.*)$/; // 26.4 sunucu yanıtlarının başına "System chat:" yazar
 const NUM = '(-?\\d[\\d.]*(?:E-?\\d+)?)d?', POS = new RegExp(`^\\[${NUM}, ?${NUM}, ?${NUM}\\]$`);

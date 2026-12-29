@@ -55,17 +55,29 @@ export async function spawn(world) {
   throw new Error('KONUM_YOK');
 }
 const dbl = (v) => ({ t: 6, v });
+/** Yatağın yanı, yüksekliğiyle: [x, y, z]; yalnız Dünya'daysa. */
+function bedSpot(root) {
+  const b = bed(root), p = get(root, 'respawn', 'pos'), y = p?.t === 11 ? Number(p.v[1]) : num(get(root, 'SpawnY'));
+  return b?.d === 0 && y !== null ? [b.x, y, b.z] : null;
+}
+const PLACE = ['Pos', 'Motion', 'Dimension', 'FallDistance', 'fall_distance', 'RootVehicle', 'SpawnX', 'SpawnY', 'SpawnZ', 'SpawnDimension', 'SpawnForced', 'SpawnAngle', 'respawn'];
+/** Oyuncuyu verilen yere koyar; yatağına, eşyasına ve seviyesine dokunmaz. */
+function move(root, [x, y, z]) {
+  const m = root.v;
+  m.set('Pos', { t: 9, of: 6, v: [x + 0.5, y, z + 0.5].map(dbl) });
+  m.set('Motion', { t: 9, of: 6, v: [0, 0, 0].map(dbl) });
+  if (m.has('Dimension')) m.set('Dimension', m.get('Dimension').t === 8 ? { t: 8, v: 'minecraft:overworld' } : { t: 3, v: 0 });
+  m.delete('RootVehicle');
+  if (m.has('FallDistance')) m.set('FallDistance', { ...m.get('FallDistance'), v: 0 });
+  if (m.has('fall_distance')) m.set('fall_distance', dbl(0));
+}
 function clean(root, parts, home) {
   const m = root.v, drop = (...k) => k.forEach((x) => m.delete(x)), zero = (k) => { if (m.has(k)) m.set(k, { ...m.get(k), v: 0 }); };
   if (parts.includes('esya')) { for (const k of ['Inventory', 'EnderItems']) if (m.has(k)) m.set(k, { t: 9, of: 0, v: [] }); drop('equipment', 'SelectedItem'); }
   if (parts.includes('seviye')) ['XpLevel', 'XpP', 'XpTotal', 'Score'].forEach(zero);
   if (parts.includes('konum')) {
-    m.set('Pos', { t: 9, of: 6, v: [home[0] + 0.5, home[1], home[2] + 0.5].map(dbl) });
-    m.set('Motion', { t: 9, of: 6, v: [0, 0, 0].map(dbl) });
-    if (m.has('Dimension')) m.set('Dimension', m.get('Dimension').t === 8 ? { t: 8, v: 'minecraft:overworld' } : { t: 3, v: 0 });
-    drop('SpawnX', 'SpawnY', 'SpawnZ', 'SpawnDimension', 'SpawnForced', 'SpawnAngle', 'respawn', 'RootVehicle');
-    zero('FallDistance');
-    if (m.has('fall_distance')) m.set('fall_distance', dbl(0));
+    move(root, home);
+    drop('SpawnX', 'SpawnY', 'SpawnZ', 'SpawnDimension', 'SpawnForced', 'SpawnAngle', 'respawn');
   }
 }
 
@@ -115,13 +127,29 @@ export class PlayerTrash {
     }
     return stamp;
   }
+  /** Takılan oyuncuyu yatağının yanına alır. Yatağı yoksa, başka boyuttaysa ya da takıldığı yerin dibindeyse dünyanın doğma noktasına. */
+  async rescue(worldId, world, p) {
+    const f = await readPlayer(world, p.id), { pos, dim } = facts(f.root), b = bedSpot(f.root), near = b && dim === 'minecraft:overworld' && pos && Math.hypot(b[0] - pos[0], b[1] - pos[1], b[2] - pos[2]) < 48;
+    const home = b && !near ? [b[0], b[1] + 0.6, b[2]] : await spawn(world);
+    await this.keep(worldId, world, p, ['konum']);
+    move(f.root, home);
+    await writeAtomic(f.file, writeNbt(f));
+    await fs.rm(`${f.file}_old`, { force: true });
+    return b && !near ? 'yatak' : 'dogma';
+  }
   /** Silinenleri aynen geri koyar; şimdiki hâli de kenara konur. */
   async restore(worldId, world, stamp) {
     const x = (await this.list(worldId)).find((y) => y.at === stamp);
     if (!x) throw new Error('YEDEK_YOK');
     const dir = path.join(this.dir(worldId), String(stamp)), f = await readPlayer(world, x.id);
     await this.keep(worldId, world, x, PARTS);
-    if (x.parts.some((p) => p !== 'basarim')) { readNbt(await fs.readFile(path.join(dir, 'kayit.dat'))); await writeAtomic(f.file, await fs.readFile(path.join(dir, 'kayit.dat'))); await fs.rm(`${f.file}_old`, { force: true }); }
+    if (x.parts.every((p) => p === 'konum')) {
+      // Yalnız yeri değiştirilenin sonradan topladığı eşyalar kalır.
+      const old = readNbt(await fs.readFile(path.join(dir, 'kayit.dat'))).root;
+      for (const k of PLACE) if (old.v.has(k)) f.root.v.set(k, old.v.get(k)); else f.root.v.delete(k);
+      await writeAtomic(f.file, writeNbt(f));
+      await fs.rm(`${f.file}_old`, { force: true });
+    } else if (x.parts.some((p) => p !== 'basarim')) { readNbt(await fs.readFile(path.join(dir, 'kayit.dat'))); await writeAtomic(f.file, await fs.readFile(path.join(dir, 'kayit.dat'))); await fs.rm(`${f.file}_old`, { force: true }); }
     const old = await fs.readFile(path.join(dir, 'kayit.json')).catch(() => null), a = await first(world, ADV, `${x.id}.json`);
     if (old && a && x.parts.includes('basarim')) await writeAtomic(a, old);
     await fs.rm(dir, { recursive: true, force: true });

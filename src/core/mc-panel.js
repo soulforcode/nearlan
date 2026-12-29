@@ -19,7 +19,9 @@ import { applyShrink, planShrink } from './world-shrink.js';
 import { files } from './worlds.js';
 
 const NAME = /^\w{1,16}$/, SPEED_MS = 10000, KEEP_SPEED = 30 * 60000, DAY = 86400000;
-const SLOW = 15, FINE = 18, AVERAGE = 6; // son 1 dakikanın ortalaması 15'in altına inerse uyarılır, 18'i geçince uyarı kalkar
+const SLOW = 15, FINE = 18, AVERAGE = 6, EARLY = 3, EASY = 19.5; // son 1 dakikanın ortalaması 15'in altına inerse uyarılır, 18'i geçince uyarı kalkar
+const CALM_MS = 120000, CROWD = 500, TAG = 'nearlan_olum'; // CROWD: yerde bundan çok eşya varsa temizlik başlar
+const STUCK = 20000, STUCK_SPAN = 300000; // 5 dakikada 3 kez, girdikten sonra 20 saniye içinde düşen takılmıştır
 const DEATH = /^(\w{1,16}) (was |fell |drowned|died|burned|blew up|hit the ground|went up in flames|went off|walked into|starved|suffocated|froze|withered|tried to swim|experienced kinetic|discovered the floor|didn't want to live|left the confines|got )/;
 const FEAT = /^(\w{1,16}) has (?:made the advancement|reached the goal|completed the challenge) \[(.{1,120})\]$/;
 /** Bu tür satırlar yalnız Nearlan'ın sorularına yanıttır; geç gelirse de günlüğü doldurmaz. */
@@ -51,7 +53,7 @@ export function cleanAnswer(x, d = 0) {
 }
 
 /** Sunucuyu açan kişiden başkasının yapamayacakları: silme, komut, yetki, erişim, ayar. */
-const OWNER_ONLY = new Set(['sil', 'al', 'veriSil', 'veriGeri', 'komut', 'erisim', 'yetki', 'ayar', 'olc', 'modKapat', 'temizle', 'paket', 'hazirla', 'kucultBak', 'kucult', 'kucultVazgec']);
+const OWNER_ONLY = new Set(['sil', 'al', 'veriSil', 'veriGeri', 'komut', 'erisim', 'yetki', 'ayar', 'olc', 'modKapat', 'temizle', 'paket', 'hazirla', 'onlem', 'kurtar', 'takilanGizle', 'kucultBak', 'kucult', 'kucultVazgec']);
 const MAX_KIT = 12;
 /** Hoş geldin paketi: ilk kez girene verilecekler ve kimlere verildiği. Dünyayla birlikte taşınır. */
 export function cleanKit(j) {
@@ -60,9 +62,9 @@ export function cleanKit(j) {
 }
 
 export class McPanel extends EventEmitter {
-  constructor({ dataDir, mc, con, servers, map, time, worlds, lag = null, getAgent, fetchFrom, note = () => {}, now = Date.now, speedMs = SPEED_MS, bagMs = 30000, warmMs = 120000, backupMs = 30 * 60000, hangMs = 60000, cpu = createReader(), memory = memoryOf, setPref = async () => {}, notify = () => {}, scan = new WorldScan(), giftMs = 5000, idleMs = undefined }) {
+  constructor({ dataDir, mc, con, servers, map, time, worlds, lag = null, getAgent, fetchFrom, note = () => {}, now = Date.now, speedMs = SPEED_MS, bagMs = 30000, warmMs = 120000, backupMs = 30 * 60000, hangMs = 60000, cpu = createReader(), memory = memoryOf, setPref = async () => {}, notify = () => {}, scan = new WorldScan(), giftMs = 5000, sweepMs = 60000, words = {}, idleMs = undefined }) {
     super();
-    Object.assign(this, { root: path.join(dataDir, 'panel'), mc, con, servers, map, time, worlds, lag, getAgent, fetchFrom, note, now, speedMs, bagMs, warmMs, backupMs, hangMs, cpu, memory, setPref, notify, scan, giftMs });
+    Object.assign(this, { root: path.join(dataDir, 'panel'), mc, con, servers, map, time, worlds, lag, getAgent, fetchFrom, note, now, speedMs, bagMs, warmMs, backupMs, hangMs, cpu, memory, setPref, notify, scan, giftMs, sweepMs, words: { temizlik: () => 'Yerdeki eşyalar 1 dakika sonra silinecek.', birazdan: () => 'Yerdeki eşyalar 10 saniye sonra silinecek.', ...words } });
     this.accessFile = path.join(this.root, 'erisim.json');
     this.trash = new PlayerTrash({ root: path.join(this.root, 'silinen'), now });
     this.access = new Map(); // peer → ad; oda dağılsa da aynı kişinin izni kalır
@@ -82,7 +84,7 @@ export class McPanel extends EventEmitter {
   }
   async load() { const j = await fs.readFile(this.accessFile, 'utf8').then(JSON.parse).catch(() => []); for (const x of Array.isArray(j) ? j.slice(0, 200) : []) if (typeof x?.peer === 'string' && typeof x.name === 'string') this.access.set(x.peer, x.name); }
   stop() { clearInterval(this.beat); clearTimeout(this.saver); }
-  fresh() { Object.assign(this, { live: false, since: 0, speeds: [], speedAt: 0, lastTime: null, bags: new Map(), bagAt: 0, looked: new Set(), diedAt: new Map(), stats: new Map(), events: [], log: [], deaths: [], alert: null, hung: null, heardAt: 0, extra: {}, extraAt: 0, sizeAt: 0, noSpeed: false, query: null, missed: 0, openAt: 0, backupAt: null, nextBackup: 0, backing: false, kit: cleanKit(null), days: [], shrink: null }); this.pregen.reset(); }
+  fresh() { Object.assign(this, { live: false, since: 0, speeds: [], speedAt: 0, lastTime: null, bags: new Map(), bagAt: 0, looked: new Set(), diedAt: new Map(), stats: new Map(), events: [], log: [], deaths: [], alert: null, hung: null, heardAt: 0, extra: {}, extraAt: 0, sizeAt: 0, noSpeed: false, query: null, missed: 0, openAt: 0, backupAt: null, nextBackup: 0, backing: false, kit: cleanKit(null), days: [], shrink: null, care: { dogma: true, esya: false }, calm: null, calmMs: CALM_MS, quick: new Map(), kicked: new Map(), stuck: null, sweep: null, sweepLook: 0 }); this.pregen.reset(); }
   get sleeps() { return atLeast(this.version, '1.21.2'); }
   readFile(id) { return fs.readFile(path.join(this.root, `${id}.json`), 'utf8').then(JSON.parse).then((j) => j ?? {}).catch(() => ({})); }
   get id() { return this.mc.now?.m?.id ?? null; }
@@ -101,6 +103,10 @@ export class McPanel extends EventEmitter {
     this.deaths = list(j.deaths).filter((d) => this.now() - d?.at < 14 * DAY && NAME.test(d.name ?? '') && Array.isArray(d.items)).slice(-100);
     this.days = cleanDays(j.days);
     this.pregen.reset(j.pre);
+    for (const k of ['dogma', 'esya']) if (typeof j.care?.[k] === 'boolean') this.care[k] = j.care[k];
+    // Sunucu önlem sürerken kapandıysa kural dünyada kapalı kalmıştır.
+    const held = await fs.readFile(this.calmFile(), 'utf8').then(JSON.parse).catch(() => null);
+    if (['spawn_mobs', 'doMobSpawning'].includes(held?.rule)) { this.servers.sendCommand(`gamerule ${held.rule} true`); await fs.rm(this.calmFile(), { force: true }); }
     this.kit = cleanKit(await fs.readFile(this.kitFile(), 'utf8').then(JSON.parse).catch(() => null));
     const cut = this.mc.now?.trimmed;
     if (cut) { await fs.rm(this.shrinkFile(this.id), { force: true }); this.event({ kind: 'kucultuldu', n: cut.n, size: cut.size }); }
@@ -121,7 +127,7 @@ export class McPanel extends EventEmitter {
     clearTimeout(this.saver);
     const f = this.id && this.file();
     if (!f) return;
-    this.saver = setTimeout(() => { fs.mkdir(this.root, { recursive: true }).then(() => writeAtomic(f, JSON.stringify({ log: this.log, deaths: this.deaths, days: this.days, pre: this.pregen.data() }))).catch((e) => this.note(`panel kaydi: ${e.message}`)); }, 300);
+    this.saver = setTimeout(() => { fs.mkdir(this.root, { recursive: true }).then(() => writeAtomic(f, JSON.stringify({ log: this.log, deaths: this.deaths, days: this.days, pre: this.pregen.data(), care: this.care }))).catch((e) => this.note(`panel kaydi: ${e.message}`)); }, 300);
   }
 
   // ---- konsola sorma ----
@@ -182,6 +188,7 @@ export class McPanel extends EventEmitter {
       this.pregen.poke();
       if (t - this.speedAt >= this.speedMs - 500) { this.speedAt = t; await this.measure(); }
       if (t - this.bagAt >= this.bagMs || [...this.con.people.keys()].some((n) => !this.looked.has(n))) { this.bagAt = t; await this.readAll(); }
+      await this.tidy();
       if (this.watched) await this.details();
       if (t >= this.nextBackup) { this.nextBackup = t + this.backupMs; if (this.con.people.size && this.time?.of(this.worlds.entry(this.id)?.dir ?? '')?.on) await this.backup('oyunda').catch((e) => this.note(`panel yedegi: ${e.message}`)); }
     } finally { this.ticking = false; }
@@ -204,6 +211,7 @@ export class McPanel extends EventEmitter {
     }
     this.speeds = [...this.speeds, { at: t, tps: Math.round(v.tps * 10) / 10, ms: v.ms === null ? null : Math.round(v.ms * 10) / 10 }].filter((s) => t - s.at <= KEEP_SPEED);
     this.warn();
+    this.relax();
     if (this.watched) this.changed();
   }
   /** Donma bekçisi: daha önce yanıt veren sunucu bir dakikadır hiçbir soruya yanıt vermiyorsa donmuştur. */
@@ -224,6 +232,86 @@ export class McPanel extends EventEmitter {
     this.event({ kind: 'yavas' });
     this.notify('yavas');
     this.changed();
+  }
+  // ---- yavaşlamadan önlem ----
+  calmFile() { return path.join(this.mc.now.dir, 'world', 'nearlan-onlem.json'); }
+  /** Hız düşmeye başlayınca yeni canlı doğması durur, düzelince yeniden açılır. Kuralı kişi kendisi kapattıysa karışılmaz. */
+  relax() {
+    const mean = (n) => { const l = this.speeds.slice(-n); return l.length < n ? null : l.reduce((s, x) => s + x.tps, 0) / n; }, t = this.now();
+    if (this.calm) {
+      if (this.con.people.size && this.care.dogma && (t - this.calm.at < this.calmMs || mean(AVERAGE) < EASY)) return;
+      this.release();
+      return;
+    }
+    if (!this.care.dogma || this.con.rules.dogma !== true || !this.con.people.size || t - this.since < this.warmMs || !((mean(EARLY) ?? 20) < FINE)) return;
+    // Açılır açılmaz yeniden yavaşlıyorsa neden canlılardır; bir sonraki sefer daha uzun beklenir.
+    this.calmMs = t - (this.calmEnd ?? -Infinity) < 300000 ? Math.min(this.calmMs * 2, 1200000) : CALM_MS;
+    const rule = this.con.names.dogma;
+    this.calm = { at: t, rule };
+    writeAtomic(this.calmFile(), JSON.stringify({ rule })).catch((e) => this.note(`onlem: ${e.message}`)).then(() => { if (this.calm?.rule === rule) this.setRule(rule, false); });
+    this.event({ kind: 'onlem' });
+    this.changed();
+  }
+  setRule(rule, v) { this.servers.sendCommand(`gamerule ${rule} ${v}`); this.con.rules.dogma = v; }
+  release() {
+    const { rule } = this.calm;
+    this.calm = null;
+    this.calmEnd = this.now();
+    this.setRule(rule, true);
+    fs.rm(this.calmFile(), { force: true }).catch(() => {});
+    this.event({ kind: 'onlemBitti' });
+    this.changed();
+  }
+  // ---- yerdeki eşyalar ----
+  get canSweep() { return atLeast(this.version, '1.13') && !this.con.blind; }
+  tell(text) { this.servers.sendCommand(`tellraw @a ${JSON.stringify({ text: `[Nearlan] ${text}`, color: 'yellow' }).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}`); }
+  async lying() { const l = await this.ask(`execute if entity @e[type=item,tag=!${TAG}]`, (s) => { const m = /^Test passed[.,] [Cc]ount: (\d+)$/.exec(s); return m ? { n: Number(m[1]) } : /^Test (passed|failed)/.test(s) ? { n: 0 } : undefined; }); return l?.[0].n ?? 0; }
+  /** Çok eşya birikince bir dakika önceden haber verilir. Ölenlerin düşürdükleri işaretlidir, onlara dokunulmaz. */
+  async tidy() {
+    const t = this.now(), S = this.sweep;
+    if (S) {
+      if (!this.care.esya || !this.con.people.size) { this.sweep = null; this.changed(); return; }
+      if (t >= S.at - this.sweepMs / 6 && !S.told) { S.told = true; this.tell(this.words.birazdan()); }
+      if (t < S.at) return;
+      const n = await this.lying();
+      this.sweep = null;
+      if (n) { this.servers.sendCommand(`kill @e[type=item,tag=!${TAG}]`); this.event({ kind: 'temizlendi', n }); }
+      this.changed();
+      return;
+    }
+    if (!this.care.esya || !this.con.people.size || !this.canSweep || t - this.sweepLook < this.sweepMs) return;
+    this.sweepLook = t;
+    if ((await this.lying()) < CROWD) return;
+    this.sweep = { at: this.now() + this.sweepMs, told: false };
+    this.tell(this.words.temizlik());
+    this.changed();
+  }
+  care_({ value, on }) {
+    if (!['dogma', 'esya'].includes(value) || typeof on !== 'boolean') throw new Error('Geçersiz istek.');
+    if (value === 'esya' && on && !this.canSweep) throw new Error('Geçersiz istek.');
+    this.care[value] = on;
+    if (value === 'dogma' && !on && this.calm) this.release();
+    this.save();
+  }
+
+  // ---- takılan oyuncu ----
+  /** Girer girmez üst üste düşen oyuncu. Atılan ya da kendisi geç çıkan sayılmaz. */
+  dropped(name) {
+    const q = this.quick.get(name), t = this.now();
+    if (!q) return;
+    const short = t - q.in < STUCK && !(t - (this.kicked.get(name) ?? -Infinity) < 15000);
+    q.falls = short ? [...q.falls.filter((x) => t - x < STUCK_SPAN), t] : [];
+    if (q.falls.length < 3 || this.stuck?.name === name) return;
+    this.stuck = { name, at: t };
+    this.event({ kind: 'takildi', name });
+    this.notify('takildi', name);
+  }
+  async rescue({ name }) {
+    const to = await this.away(name, (p, world) => this.trash.rescue(this.id, world, p));
+    this.quick.delete(name);
+    if (this.stuck?.name === name) this.stuck = null;
+    this.event({ kind: 'kurtarildi', name });
+    return { to };
   }
   get equip() { return atLeast(this.version, '1.21.5'); }
   /** Ölünce geri verilebilsin diye herkesin üstündekiler yarım dakikada bir ve oyuna girince bellekte tutulur. */
@@ -259,8 +347,10 @@ export class McPanel extends EventEmitter {
     const line = LINE.exec(raw)?.[1];
     if (line === undefined) return;
     let m;
-    if ((m = /^(\w{1,16}) joined the game$/.exec(line))) { this.event({ kind: 'girdi', name: m[1] }); this.greet(m[1]); }
-    else if ((m = /^(\w{1,16}) left the game$/.exec(line))) { this.event({ kind: 'cikti', name: m[1] }); this.stats.delete(m[1]); } else if ((m = FEAT.exec(line))) this.event({ kind: 'basarim', name: m[1], text: m[2] });
+    // Modların kendi ölüm yazıları da olabilir; ada benzeyen her satırda oyuncunun yanındaki eşyalar işaretlenir. Fazladan işaret zararsızdır.
+    if (this.care.esya && this.canSweep && (m = /^(\w{1,16}) (?!joined |left |lost |has |moved )/.exec(line)) && this.con.people.has(m[1])) this.servers.sendCommand(`execute at ${m[1]} run tag @e[type=item,distance=..16] add ${TAG}`);
+    if ((m = /^(\w{1,16}) joined the game$/.exec(line))) { this.quick.set(m[1], { falls: this.quick.get(m[1])?.falls ?? [], in: this.now() }); this.event({ kind: 'girdi', name: m[1] }); this.greet(m[1]); }
+    else if ((m = /^(\w{1,16}) left the game$/.exec(line))) { this.event({ kind: 'cikti', name: m[1] }); this.stats.delete(m[1]); this.dropped(m[1]); } else if ((m = FEAT.exec(line))) this.event({ kind: 'basarim', name: m[1], text: m[2] });
     else if ((m = DEATH.exec(line)) && this.con.people.has(m[1])) this.died(m[1], line.slice(m[1].length + 1, 200));
     else return;
     this.changed();
@@ -385,11 +475,11 @@ export class McPanel extends EventEmitter {
     if (first) { this.extraAt = 0; this.tick().catch(() => {}); }
     const R = this.getAgent()?.room, match = R ? this.map.match(R) : () => ({ id: null, hidden: false }), { m, gb, flow, count } = this.mc.now, last = this.speeds.at(-1) ?? null, w = this.time?.of(this.worlds.entry(this.id)?.dir ?? '');
     const people = [...this.con.people.values()].map((p) => { const { id, hidden } = match(p.name); return { name: p.name, u: id, hidden, mode: p.mode, op: this.con.ops.includes(p.name), pos: hidden ? null : p.pos, d: hidden ? null : p.d, ...(this.stats.get(p.name) ?? { hp: null, food: null, xp: null }) }; });
-    const base = { owner: who.owner === true, world: m.name, mc: m.mc, type: m.type, up: this.now() - this.since, me: this.me(who), people, alert: this.alert, hung: this.hung && this.now() - this.hung.at, flow, blind: this.con.blind, backing: this.backing };
+    const base = { owner: who.owner === true, world: m.name, mc: m.mc, type: m.type, up: this.now() - this.since, me: this.me(who), people, alert: this.alert, hung: this.hung && this.now() - this.hung.at, flow, stuck: this.stuck, calm: this.calm && this.now() - this.calm.at, sweep: this.sweep && Math.max(0, this.sweep.at - this.now()), blind: this.con.blind, backing: this.backing };
     const snaps = [...(w?.snaps ?? [])].reverse();
     if (tab === 'genel') return { ...base, speed: last, speeds: this.speeds.map((s) => [this.now() - s.at, s.tps, s.ms]), noSpeed: this.noSpeed, gb, mods: count ?? 0, sim: FLOWS[flow]?.sim ?? null, viewing: FLOWS[flow]?.view ?? null, ...this.extra, level: this.con.level, rules: this.con.rules, mode: this.mc.now.gamemode ?? null, hardcore: this.mc.now.hardcore === true, online: m.online, backup: snaps[0]?.at ?? null, next: w?.on ? this.nextBackup : null, events: this.events.slice(-30).reverse(), deaths: this.deaths.filter((d) => !d.given && this.now() - d.at < 3600000).map((d) => ({ at: d.at, name: d.name, n: d.items.length })) };
     if (tab === 'oyuncular') return { ...base, ranks: name ? null : await this.ranking().then(({ since, list }) => ({ since, list })).catch(() => null), known: (await knownPlayers(this.mc.now.dir)).filter((p) => !this.con.people.has(p.name)).map(({ name: n, at }) => ({ name: n, at })), one: name ? await this.person(String(name), match).catch((e) => ({ name: String(name), error: e.message })) : null, trash: who.owner ? (await this.trash.list(this.id)).map(({ at, name: n, parts }) => ({ at, name: n, parts })) : [] };
-    if (tab === 'performans') return { ...base, speed: last, speeds: this.speeds.map((s) => [this.now() - s.at, s.tps, s.ms]), noSpeed: this.noSpeed, lag: this.lagView(who), sim: FLOWS[flow]?.sim ?? null };
+    if (tab === 'performans') return { ...base, speed: last, speeds: this.speeds.map((s) => [this.now() - s.at, s.tps, s.ms]), noSpeed: this.noSpeed, lag: this.lagView(who), care: { ...this.care, can: this.canSweep, ready: this.con.rules.dogma !== undefined }, sim: FLOWS[flow]?.sim ?? null };
     if (tab === 'ayarlar') return { ...base, level: this.con.level, rules: this.con.rules, mode: this.mc.now.gamemode ?? null, hardcore: this.mc.now.hardcore === true, gb, ...(who.owner ? { kit: this.kit.items, pre: atLeast(this.version, '1.13.1') ? this.pregen.view() : null, shrink: this.shrink && { busy: this.shrink.busy, pct: this.shrink.pct, error: this.shrink.error, plan: this.shrink.plan }, snapOk: Boolean(this.worlds.entry(this.id)?.dir) } : {}) };
     if (tab === 'yedekler') return { ...base, on: w?.on ?? false, backups: snaps.slice(0, 40).map(({ at, why, size, ok }) => ({ at, why, size, ok: ok ?? null })), next: w?.on ? this.nextBackup : null, early: !this.worlds.entry(this.id)?.dir };
     if (tab === 'erisim') return { ...base, members: (R?.members ?? []).map((x) => ({ id: x.id, name: x.name, on: x.id === this.getAgent()?.self?.id ? null : this.access.has(x.peer), can: Boolean(x.peer) })), log: [...this.log].reverse().slice(0, 60) };
@@ -421,12 +511,12 @@ export class McPanel extends EventEmitter {
     if (OWNER_ONLY.has(is) && !who.owner) throw new Error('PANEL_SAHIP');
     const run = {
       git: () => this.travel(who, o.name, false), getir: () => this.travel(who, o.name, true), herkes: () => this.gather(who), yerdekiler: () => this.line('kill @e[type=item]'),
-      geriVer: () => this.giveBack(o), sil: () => this.take(o), al: () => this.take(o, who), veriSil: () => this.wipe(o), veriGeri: () => this.unwipe(o),
+      geriVer: () => this.giveBack(o), sil: () => this.take(o), al: () => this.take(o, who), veriSil: () => this.wipe(o), veriGeri: () => this.unwipe(o), kurtar: () => this.rescue(o), takilanGizle: () => { this.quick.delete(this.stuck?.name); this.stuck = null; }, onlem: () => this.care_(o),
       komut: () => { if (!this.mc.command(o.value)) throw new Error('KOMUT_GITMEDI'); }, erisim: () => this.grant(o), ayar: () => this.setPref({ flow: o.value }), yedek: () => this.backup(),
       olc: () => { this.lag.start(this); }, modKapat: () => this.lag.off(o.value), paket: () => this.setKit(o.items), hazirla: () => this.pregen.set(o.value), kucultBak: () => this.lookShrink(), kucult: () => this.approveShrink(), kucultVazgec: () => { this.shrink = null; }, kaydet: () => { this.mc.save().catch(() => {}); },
     };
-    const extra = Object.hasOwn(run, is) ? await run[is]() : void this.con.press(o);
-    if (!['kaydet', 'olc', 'kucultBak', 'kucultVazgec'].includes(is)) this.record(who, is, { ...(NAME.test(o.name ?? '') ? { name: o.name } : {}), ...(['string', 'boolean'].includes(typeof o.value) ? { value: String(o.value).slice(0, 200) } : {}), ...(extra && typeof extra === 'object' ? extra : {}) });
+    const extra = Object.hasOwn(run, is) ? await run[is]() : void (is === 'at' && this.kicked.set(o.name, this.now()), this.con.press(o));
+    if (!['kaydet', 'takilanGizle', 'olc', 'kucultBak', 'kucultVazgec'].includes(is)) this.record(who, is, { ...(NAME.test(o.name ?? '') ? { name: o.name } : {}), ...(['string', 'boolean'].includes(typeof o.value) ? { value: String(o.value).slice(0, 200) } : {}), ...(extra && typeof extra === 'object' ? extra : {}) });
     return true;
   }
   line(l) { if (!this.servers.sendCommand(l)) throw new Error('PANEL_KAPALI'); }
@@ -463,6 +553,7 @@ export class McPanel extends EventEmitter {
   async away(name, job) {
     if (!NAME.test(name ?? '')) throw new Error('OYUNCU_YOK');
     if (this.con.people.has(name)) {
+      this.kicked.set(name, this.now());
       this.line(`kick ${name} Nearlan: 10 s`);
       for (let i = 0; this.con.people.has(name); i++) { if (i > 50) throw new Error('OYUNCU_CIKMADI'); await new Promise((r) => setTimeout(r, 200)); }
       await new Promise((r) => setTimeout(r, 1500));
@@ -527,7 +618,7 @@ export class McPanel extends EventEmitter {
   self() { const a = this.getAgent(), id = a?.self?.id ?? null; return { id, name: a?.room?.members.find((m) => m.id === id)?.name ?? '', owner: true }; }
   async see(o) { if (this.running) return this.look(o ?? {}, this.self()); return { ...(await this.askHost({ t: 'panelBak', tab: String(o?.tab ?? ''), name: o?.name ? String(o.name) : undefined })), owner: false }; }
   async press(o) { if (this.running) return this.do(o, this.self()); await this.askHost({ t: 'panelYap', o }); return true; }
-  view() { return this.running ? { own: true, world: this.mc.now.m.name, alert: this.alert, hung: this.hung?.at ?? null, tps: this.speeds.at(-1)?.tps ?? null } : this.far ? { own: false, world: this.far.world, alert: null, hung: null, tps: null } : null; }
+  view() { return this.running ? { own: true, world: this.mc.now.m.name, alert: this.alert, stuck: this.stuck, hung: this.hung?.at ?? null, tps: this.speeds.at(-1)?.tps ?? null } : this.far ? { own: false, world: this.far.world, alert: null, stuck: null, hung: null, tps: null } : null; }
 }
 
 /** Sürecin kullandığı bellek (bayt); Windows'un kendi aracından. */
