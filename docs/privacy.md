@@ -16,10 +16,13 @@ The boss list (version 0.9.6 and later) is read from the mod files and the world
 
 ## What the people in your room see
 
-- The name you type and, if you choose one, your Minecraft face.
+- The name you type and, if you choose one, your Minecraft face or profile photo (photos: GitHub version 0.9.7 and later). The photo is made smaller on your PC first.
+- If you use them, your profile frame and your moving photo (version 0.9.8 and later). From a GIF or video you choose, only small pictures of the first 3 seconds are made on your PC and sent; the file itself and its sound aren't.
+- When you ask to join a room, the people who can accept requests see your name and picture before you are in.
 - Your IP address, because the app connects your computers directly when it can.
 - The delay and speed of your connection, and basic information about your PC such as its memory, used to suggest who should host. While you run the server, the room also sees whether your PC is struggling (yes or no), but not why or which programs are open (GitHub version 0.9 and later, Microsoft Store version 1.1 and later).
 - Chat messages, and the files, worlds and mod lists you choose to share.
+- An interface you made, if you send it to the room chat: its name, colors and choices, and the background picture or video if you added one. The picture is made smaller on your PC first, which also removes details such as where it was taken. From a video, at most 10 seconds without sound are used.
 - Your position on the world map, if you play on a server that shows it. You can hide it.
 - With **Show in game** on the map, the place you chose goes to the PC running the server, even if only you can see that mark.
 - Whether your mods match the room's list, and whether your game has enough memory for them.
