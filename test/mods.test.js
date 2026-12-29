@@ -200,6 +200,7 @@ test('odada mod eşitleme: paylaş, gör, onayla, aynı ol', async () => {
   const a = await makePlayer('Ada', { bridge }), b = await makePlayer('Can', { bridge });
   a.session.deps.modKey = () => one.m.key();
   b.session.deps.modKey = () => two.m.key();
+  b.session.deps.modFit = () => ({ ram: [2, 6], ver: true, fazla: 'x' });
   try {
     await a.session.create();
     await b.session.join(a.session.code);
@@ -209,6 +210,7 @@ test('odada mod eşitleme: paylaş, gör, onayla, aynı ol', async () => {
     const list = await until(() => b.state.mods, 'liste gelmedi');
     assert.equal(list.byName, 'Ada');
     assert.deepEqual(b.state.members.map((m) => m.mods), [true, false]);
+    assert.deepEqual(a.state.members.map((m) => m.fit), [null, { ram: [2, 6], ver: true }], 'bellek eksiği herkese görünür');
     const p = await two.m.preview(list);
     assert.deepEqual([p.add.sort(), p.drop, p.change], [['API', 'HARITA'], ['ISIK'], []]);
     assert.deepEqual(await two.jars(), ['isik-3.jar'], 'onaylanmadan kurulmaz');

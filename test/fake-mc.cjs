@@ -43,6 +43,10 @@ function ask(l) {
   if ((m = /^git (\w+) (\S+) (\S+) (\S+) (\d)$/.exec(l))) { Object.assign(men.get(m[1]), { pos: m.slice(2, 5).map(Number), d: Number(m[5]) }); return reply('oldu'); }
   if ((m = /^ol (\w+)$/.exec(l))) { const p = men.get(m[1]); p.death = { d: p.d, pos: p.pos.map(Math.floor) }; p.inv = '[]'; return say(`${m[1]} fell from a high place`); }
   if ((m = /^dus (\w+)$/.exec(l))) { men.delete(m[1]); say(`${m[1]} lost connection: Disconnected`); return say(`${m[1]} left the game`); }
+  if ((m = /^bak (\w+) (\S+)$/.exec(l))) { men.get(m[1]).yaw = Number(m[2]); return undefined; }
+  if ((m = /^execute as (\w+) run data get entity @s (Pos|Rotation|Dimension)$/.exec(l))) { const p = men.get(m[1]); return p && reply(`${m[1]} has the following entity data: ${{ Pos: `[${p.pos.map((x) => `${Number.isInteger(x) ? x.toFixed(1) : x}d`).join(', ')}]`, Rotation: `[${(p.yaw ?? 0).toFixed(1)}f, 3.5f]`, Dimension: `"${dims[p.d]}"` }[m[2]]}`); }
+  if ((m = /^title (\w+) actionbar (.*)$/.exec(l))) { fs.appendFileSync('baslik.txt', `${m[1]} ${JSON.parse(m[2]).text ?? ''}\n`); return reply(`Showing new actionbar title for ${m[1]}`); }
+  if ((m = /^tellraw (\w+) (.*)$/.exec(l))) { fs.appendFileSync('baslik.txt', `${m[1]} > ${JSON.parse(m[2]).text}\n`); return undefined; }
   if ((m = /^kick (\w+)/.exec(l))) { men.delete(m[1]); say(`${m[1]} lost connection: Kicked by an operator`); say(`${m[1]} left the game`); return reply(`Kicked ${m[1]}: Kicked by an operator`); }
   if ((m = /^ekle (\w+) (inv|ender) (.*)$/.exec(l))) { const p = men.get(m[1]); p[m[2]] = p[m[2]] === '[]' ? `[${m[3]}]` : `${p[m[2]].slice(0, -1)}, ${m[3]}]`; return undefined; }
   if ((m = /^esya (\w+) (inv|ender) (.*)$/.exec(l))) { men.get(m[1])[m[2]] = m[3]; return undefined; }
