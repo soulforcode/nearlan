@@ -103,6 +103,9 @@ Odanın üstündeki **Harita**, Minecraft sunucusu açıkken dünyayı yukarıda
 - Oyuncuların yeri yalnızca sunucuyu Nearlan açtığında görünür. Yerini gizlemek için **Yerimi odadakilere göster** kutusunu kapat.
 - **Sunucu paneli** yalnızca sunucu açıkken ve yalnızca sunucuyu açan kişide görünür. Oyuncuları ve eşyalarını, sunucunun hızını, yedekleri ve dünya araçlarını gösterir. Zorluğu, oyun türünü, saati ve havayı değiştirir, oyuncu atar ya da yetki verir; komut yazmak gerekmez.
 - **Bir oyuncu girer girmez düşüyorsa** panelde **Güvenli yere al** çıkar. Eşyaları, seviyesi ve yatağı aynı kalır. **Performans** bölümünde sunucu yavaşlayınca yeni canlıların doğması durdurulabilir (açık gelir) ve yerdeki eşyalar temizlenebilir (kapalı gelir; silinen eşya geri gelmez).
+- **Yol tarifi:** haritada bir işarete, arkadaşına ya da boş bir yere tıkla. Nearlan uzaklığı, uzak yerlerde de Nether'dan giden kısa yolu ve portalı nereye kuracağını gösterir. **Oyunda göster**, sunucuda oynarken yönü ve uzaklığı yalnız senin ekranının altına yazar. Xaero's Minimap kuruluysa sohbete bir işaret de gelir.
+- **Bosslar:** sunucudaki modlar boss ekliyorsa panel bunları ve kimin yendiğini listeler. Böyle bir mod yoksa bu bölüm görünmez.
+- **Arkadaşın hazır mı?** Odada mod listesi paylaşılınca üye listesinde kimin modlarının aynı olduğu yazar. Oyununun belleği modlara az geliyorsa tek düğme, Minecraft Launcher'daki Nearlan profilinde bunu yükseltir.
 
 ## Minecraft çökerse
 

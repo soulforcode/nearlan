@@ -102,6 +102,9 @@ No hace falta abrir el mundo en el juego. Nearlan puede ejecutar el servidor ofi
 - La ubicación de los jugadores solo aparece cuando Nearlan abre el servidor. Para ocultar la tuya, desmarca **Mostrar mi ubicación a la sala**.
 - **Panel del servidor** aparece solo mientras el servidor funciona y solo a quien lo abre. Cambia la dificultad, el modo de juego, la hora y el clima, expulsa jugadores y los hace operadores sin escribir comandos.
 - **Si alguien se cae nada más entrar,** el panel ofrece **Llevar a un lugar seguro**. Sus objetos, su nivel y su cama no cambian. En **Rendimiento** puedes pausar las criaturas nuevas cuando el servidor va lento (activado de serie) y limpiar los objetos del suelo (desactivado de serie; lo borrado no vuelve).
+- **Cómo llegar:** haz clic en una marca, un amigo o un lugar vacío del mapa. Nearlan muestra la distancia y, si está lejos, el camino más corto por el Nether y dónde construir el portal. **Mostrar en el juego** escribe la dirección y la distancia solo en tu pantalla mientras juegas en el servidor. Con Xaero's Minimap también recibes un punto en el chat.
+- **Jefes:** si los mods del servidor añaden jefes, el panel los muestra y dice quién los derrotó. Sin esos mods, la sección no aparece.
+- **¿Todos listos?** Cuando hay una lista de mods compartida en la sala, la lista de miembros dice quién tiene los mismos mods. Si tu juego tiene poca memoria para los mods, un botón la sube en el perfil Nearlan de Minecraft Launcher.
 
 ## Si Minecraft se cierra por un error
 

@@ -102,6 +102,9 @@ Du musst die Welt nicht im Spiel öffnen. Nearlan kann den offiziellen Minecraft
 - Spielerpositionen erscheinen nur, wenn Nearlan den Server betreibt. Um deine zu verbergen, schalte **Meinen Standort im Raum zeigen** aus.
 - Das **Serverpanel** erscheint nur, solange der Server läuft, und nur bei der Person, die ihn betreibt. Es ändert Schwierigkeit, Spielmodus, Uhrzeit und Wetter, wirft Spieler vom Server und macht sie zu Operatoren, ganz ohne Befehle.
 - **Fliegt jemand direkt nach dem Beitreten raus,** bietet das Panel **An sicheren Ort bringen** an. Gegenstände, Level und Bett bleiben gleich. Unter **Leistung** kannst du neue Kreaturen pausieren, wenn der Server langsamer wird (standardmäßig an), und Gegenstände am Boden aufräumen (standardmäßig aus; Gelöschtes kommt nicht zurück).
+- **Weg finden:** Klicke auf der Karte auf eine Markierung, einen Freund oder eine leere Stelle. Nearlan zeigt die Entfernung und bei weiten Zielen den kürzeren Weg durch den Nether samt Platz für das Portal. **Im Spiel zeigen** schreibt Richtung und Entfernung nur auf deinen eigenen Bildschirm, während du auf dem Server spielst. Mit Xaero's Minimap kommt auch ein Wegpunkt in den Chat.
+- **Bosse:** Fügen die Mods des Servers Bosse hinzu, listet das Panel sie auf und zeigt, wer sie besiegt hat. Ohne solche Mods erscheint der Bereich nicht.
+- **Alle bereit?** Ist im Raum eine Mod-Liste geteilt, zeigt die Mitgliederliste, wessen Mods übereinstimmen. Hat dein Spiel zu wenig Speicher für die Mods, erhöht ein Knopf ihn im Profil Nearlan des Minecraft Launchers.
 
 ## Wenn Minecraft abstürzt
 

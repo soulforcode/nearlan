@@ -102,6 +102,9 @@ Pas besoin d'ouvrir le monde dans le jeu. Nearlan peut faire tourner le serveur 
 - La position des joueurs n'apparaît que si Nearlan ouvre le serveur. Pour cacher la tienne, décoche **Montrer ma position au salon**.
 - Le **Panneau du serveur** n'apparaît que lorsque le serveur tourne, et seulement chez la personne qui l'a ouvert. Il change la difficulté, le mode de jeu, l'heure et la météo, exclut des joueurs et les nomme opérateurs, sans taper de commandes.
 - **Si quelqu'un est éjecté juste après son arrivée,** le panneau propose **Mettre en lieu sûr**. Ses objets, son niveau et son lit ne changent pas. Dans **Performances**, tu peux suspendre les nouvelles créatures quand le serveur ralentit (activé par défaut) et nettoyer les objets au sol (désactivé par défaut ; ce qui est supprimé ne revient pas).
+- **Trouver son chemin :** clique sur un repère, un ami ou un endroit vide de la carte. Nearlan affiche la distance et, pour les lieux éloignés, le chemin plus court par le Nether et où construire le portail. **Montrer dans le jeu** écrit la direction et la distance sur ton écran uniquement, pendant que tu joues sur le serveur. Avec Xaero's Minimap, un repère arrive aussi dans le chat.
+- **Boss :** si les mods du serveur ajoutent des boss, le panneau les liste avec ceux qui les ont vaincus. Sans ces mods, la section n'apparaît pas.
+- **Tout le monde est prêt ?** Quand une liste de mods est partagée dans le salon, la liste des membres indique qui a les mêmes mods. Si ton jeu a trop peu de mémoire pour les mods, un bouton l'augmente dans le profil Nearlan de Minecraft Launcher.
 
 ## Si Minecraft plante
 

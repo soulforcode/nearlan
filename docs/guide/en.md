@@ -103,6 +103,9 @@ You don't have to open the world in the game. Nearlan can run the official Minec
 - Player locations appear only when Nearlan runs the server. To hide yours, clear **Show my location to the room**.
 - **Server panel** appears only while the server is running, and only for the person who runs it. It shows the players and their items, server speed, backups and tools for the world. It also changes the difficulty, game mode, time and weather, kicks players and makes them operators, without typing commands.
 - **If a player drops out right after joining,** the panel offers **Move to a safe place**. Their items, level and bed stay the same. In **Performance** you can pause new mobs when the server slows down (on by default) and clean up items on the ground (off by default; deleted items don't come back).
+- **Find your way:** click a mark, a friend or any empty spot on the map. Nearlan shows how far it is and, for far places, the shorter way through the Nether and where to build the portal. **Show in game** writes the direction and distance at the bottom of your own screen while you play on the server. With Xaero's Minimap you also get a waypoint in the chat.
+- **Bosses:** if the server's mods add bosses, the panel lists them with who defeated each one. Without such mods the tab doesn't appear.
+- **Ready to play?** When a mod list is shared in the room, the member list shows whose mods match. If your game has too little memory for the mods, one button raises it in the Nearlan profile of Minecraft Launcher.
 
 ## If Minecraft crashes
 

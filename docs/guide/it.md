@@ -102,6 +102,9 @@ Non serve aprire il mondo nel gioco. Nearlan può far girare il server ufficiale
 - La posizione dei giocatori appare solo quando il server lo apre Nearlan. Per nascondere la tua, disattiva **Mostra la mia posizione alla stanza**.
 - Il **Pannello del server** appare solo mentre il server è attivo e solo a chi lo ha aperto. Cambia difficoltà, modalità di gioco, ora e meteo, espelle i giocatori e li rende operatori senza scrivere comandi.
 - **Se qualcuno esce appena entra,** il pannello offre **Porta in un posto sicuro**. Oggetti, livello e letto restano uguali. In **Prestazioni** puoi fermare le nuove creature quando il server rallenta (attivo di norma) e pulire gli oggetti a terra (disattivo di norma; ciò che viene eliminato non torna).
+- **Trovare la strada:** fai clic su un segno, un amico o un punto vuoto della mappa. Nearlan mostra la distanza e, per i luoghi lontani, la strada più corta dal Nether e dove costruire il portale. **Mostra nel gioco** scrive direzione e distanza solo sul tuo schermo mentre giochi sul server. Con Xaero's Minimap arriva anche un punto in chat.
+- **Boss:** se le mod del server aggiungono boss, il pannello li elenca con chi li ha sconfitti. Senza queste mod la sezione non compare.
+- **Tutti pronti?** Quando nella stanza è condivisa una lista di mod, l'elenco dei membri dice chi ha le stesse mod. Se il tuo gioco ha poca memoria per le mod, un pulsante la aumenta nel profilo Nearlan di Minecraft Launcher.
 
 ## Se Minecraft va in crash
 
