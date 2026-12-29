@@ -62,7 +62,8 @@ import { MAX_WORLD } from '../core/world-info.js';
 import { REPO, Updater, runSwap } from '../core/updater.js';
 import { buildReport, withStory } from '../core/report.js';
 import { isLang, lang, pickLang, setLang, t, tr } from '../ui/i18n.js';
-import { ICONS, THEMES, isTheme } from '../ui/themes.js';
+import { ICONS, frame, isMcTheme, isSkin, isTheme } from '../ui/themes.js';
+import { cleanPhoto } from '../core/photo.js';
 import { FullNetwork } from './full-network.js';
 import { runHelper } from './helper.js';
 import { writesArePrivate } from '../core/store-check.js';
@@ -134,8 +135,8 @@ function start() {
   for (const kind of ['uncaughtException', 'unhandledRejection']) process.on(kind, (e) => note(`beklenmeyen hata: ${e?.stack ?? e}`));
 
   let leavingRoom = null, tray = null, leaving = false, link = firstCode, started = 0;
-  let win = null, session = null, recipes = [], recipeErrors = [], quitting = false, joining = false;
-  let settings = { name: '', mode: 'tam', lang: null, kind: 'minecraft', approved: [], relayUrls: [], theme: 'grafit', modView: 'modern', icon: ICONS[0], tray: true, trayTold: false, autostart: false, links: true, presence: true, standby: false, mc: null, launcher: null, launcherFile: null, face: null, faceName: null, mapName: null, mapHide: false, guide: false };
+  let win = null, session = null, recipes = [], recipeErrors = [], quitting = false, joining = false, arriving = null;
+  let settings = { name: '', mode: 'tam', lang: null, kind: 'minecraft', approved: [], relayUrls: [], theme: 'grafit', modView: 'modern', icon: ICONS[0], tray: true, trayTold: false, autostart: false, links: true, presence: true, standby: false, mc: null, launcher: null, launcherFile: null, skin: 'nearlan', mcTheme: 'harita', pixelText: true, sounds: true, photo: null, askJoin: true, face: null, faceName: null, mapName: null, mapHide: false, guide: false };
   // Seçilmediyse Windows'un dili kullanılır.
   const langNow = () => [settings.lang, process.env.NEARLAN_DIL].find(isLang) ?? pickLang(app.getPreferredSystemLanguages());
   let engine = { ready: false, progress: null, error: null };
@@ -264,16 +265,16 @@ function view() {
     const a = session?.agent;
     return {
       app: { version: app.getVersion(), dataDir, store: inStore },
-      settings: { first: settings.guide !== true && !settings.name, name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, modView: settings.modView, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
+      settings: { first: settings.guide !== true && !settings.name, name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, modView: settings.modView, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, sounds: settings.sounds, skin: settings.skin, mcTheme: settings.mcTheme, pixelText: settings.pixelText, photo: cleanPhoto(settings.photo), face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
       link: link !== null, looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), modCheck: check.view(), clashes: check.clashView(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView(), sp: panel.view(), last: settings.lastWorld ?? null }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
       safe: safe.view(), config: config.view(), usage, hook: webhook.view(),
       update, friends: friends.node ? friends.view() : null, worlds: worlds.view(),
-      engine, notice, joining, power: power.view(), shot: shots.view(), storage: storage.view(),
+      engine, notice, joining, asking: arriving?.stage === 'izin' ? arriving.waiting : null, power: power.view(), shot: shots.view(), storage: storage.view(),
       recipes: [describeOwn(), ...recipes.map(describeRecipe)], recipeErrors,
       session: session && {
         stage: leavingRoom ? 'kapaniyor' : session.stage, code: session.code, link: inviteLink(session.code), owner: session.owner, fallback: session.fallback ?? null, netStep: a?.netStep ?? null,
         self: a?.self?.id ?? null, net: a?.netState ?? 'kapali', netError: a?.netError ?? null, mode: a?.network.tun ? 'tam' : 'basit',
-        room: a?.room ?? null, connect: a?.connect ?? null, isHost: Boolean(a?.isHost),
+        room: a?.room ? { ...a.room, members: a.room.members.map((m) => (m.photo ? { ...m, photo: a.photos.get(m.photo) ?? null } : m)) } : null, connect: a?.connect ?? null, isHost: Boolean(a?.isHost),
         found: a?.found ?? [], watching: a?.watching ?? null,
         chat: a?.chat ?? [], live: a?.live ?? null, strain: a?.strain ?? null, files: files.view(), modCards: modShare.view(), mine: [...files.mine.keys()], world: worldSync.status,
       },
@@ -391,13 +392,19 @@ function view() {
       if (!(await engineReady(engineDir, { noDriver: inStore }))) await prepareEngine();
       const s = new Session({
         name: settings.name, mode: settings.mode, servers, createNetwork, describePath, relayUrls: settings.relayUrls,
-        getRecipes: () => recipes, modKey: () => mods.key(), modFit: () => ready.view(), getFace: () => cleanFace(settings.face), hasLooks: (items) => looks.covers(items), peerId: friends.node?.id, hostOptions: { kind: settings.kind, icon: settings.icon },
+        getRecipes: () => recipes, modKey: () => mods.key(), modFit: () => ready.view(), getFace: () => cleanFace(settings.face), getPhoto: () => cleanPhoto(settings.photo), hasLooks: (items) => looks.covers(items), peerId: friends.node?.id, hostOptions: { kind: settings.kind, icon: settings.icon, ask: settings.askJoin !== false },
         createBridge: (kind, o) => (kind === 'host' ? new HostBridge(o) : new ClientBridge(o)),
         tell: (peer, m) => friends.node.connect(peer).then(() => friends.node.send(peer, m)),
       });
       s.on('inherited', () => { push(); attention(t`Oda artık sende`, t`Oda sahibi ayrıldı; oda senin bilgisayarında sürüyor.`); });
       s.on('moved', (info) => handover.moved(info).catch((e) => note(`devir: ${e.message}`)));
-      s.on('state', () => { push(); if (session === s) follow(); });
+      const asked = new Set();
+      s.on('state', () => {
+        push();
+        if (session !== s) return;
+        follow();
+        for (const x of s.agent?.room?.asks ?? []) if (!asked.has(x.id)) { asked.add(x.id); attention(t`${x.name} odaya girmek istiyor`, t`Yanıtlamak için Nearlan'ı aç.`); }
+      });
       s.on('log', note);
       s.on('chat', (l) => { if (l.length) attention(); });
       let told = 0;
@@ -408,9 +415,16 @@ function view() {
         notice = END_TEXT[why] ?? 'Oda kapandı.';
         push();
       });
-      await action(s);
+      arriving = s;
+      try { await action(s); } catch (e) {
+        if (!s.waiting) throw e;
+        // Yanıt dakikalar sonra gelebilir: kaybolan bir bildirim yerine ekranda durur.
+        if (e.message !== 'IPTAL') { notice = END_TEXT[e.message] ?? END_TEXT.ISTEK_YARIM; attention('Nearlan', tr(notice)); }
+        throw new Error('IPTAL', { cause: e });
+      }
       if (s.stage === 'odada' || s.stage === 'koptu') setSession(s);
-    } finally { joining = false; push(); }
+      if (session === s && !s.owner) attention(); // izin verildi
+    } finally { joining = false; arriving = null; push(); }
   }
   /** close: oda herkes için kapanır. Yoksa sunucu ve oda sıradaki kişiye devredilir. */
   async function leave({ close = false } = {}) {
@@ -441,6 +455,7 @@ function view() {
     PANEL_YOK: 'Bu panele girmek için sunucuyu açan kişinin sana izin vermesi gerekiyor.', PANEL_SAHIP: 'Bunu yalnız sunucuyu açan kişi yapabilir.', PANEL_KAPALI: 'Sunucu şu an açık değil.', ISTEK_GECERSIZ: 'Bu istek yapılamadı. Yeniden dene.',
     OYUNCU_CIKMADI: 'Oyuncu oyundan çıkmadığı için kaydına dokunulmadı. Çıktıktan sonra yeniden dene.', OYUNDA_DEGILSIN: 'Bunun için senin de oyunda olman gerekiyor.', ESYA_DEGISTI: 'Eşyanın yeri değişmiş, dokunulmadı. Listeye yeniden bak.', ESYA_YERI: 'Bu yerdeki eşyaya uzaktan dokunulamıyor.',
     OLUM_YOK: 'Bu ölümün eşyaları artık kayıtlı değil.', OLUM_VERILDI: 'Bu eşyalar zaten geri verildi.', NBT_YAZILAMAZ: 'Bu eşyanın bilgisi tam okunamadı, bu yüzden verilemiyor.', DUNYA_ODADA: 'Bu dünya odada paylaşılıyor. Önce odadan kaldır.', RESIM_BOZUK: 'Resim açılamadı.', YEDEK_ERKEN: 'Yeni dünyanın ilk yedeği, sunucu ilk kez kapanınca alınır.', KONUM_YOK: 'Dünyanın başlangıç noktası okunamadı, konum silinmedi.', NBT_BOZUK: 'Oyuncunun kaydı okunamadı.',
+    DAVET_IZNI: 'Arkadaşını çağırman için oda sahibinin sana izin vermesi gerekiyor.',
     CF_YOK: 'Gönderilecek CurseForge modu bulunamadı.',
     MOD_LISTE_BOZUK: 'Odadaki mod listesi doğrulanamadı, hiçbir şey kurulmadı.', FABRIC_YOK: 'Bu Minecraft sürümü için Fabric bulunamadı.', YUKLEYICI_YOK: 'Bu Minecraft sürümü için seçtiğin mod yükleyici bulunamadı.',
     YUKLEYICI_KURULAMADI: 'Mod yükleyici kurulamadı, Minecraft klasörün değişmedi. İnternetini ve boş disk alanını kontrol edip yeniden dene.', JAVA_YOK: 'Kurulum için gereken Java indirilemedi. Minecraft Launcher\'ı bir kez açıp oyunu başlat, sonra yeniden dene.',
@@ -521,6 +536,10 @@ function view() {
       link = null;
       push();
     },
+    istekIptal: () => arriving?.cancel(),
+    izinYanit: ({ id, yes }) => need().agent.answerJoin(String(id), yes === true),
+    izinVer: ({ id, what, on }) => needOwner().setMay(id, what, on === true),
+    izinSor: async (on) => { needOwner().setAsk(on === true); settings.askJoin = on === true; await saveSettings(); },
     linkSil: () => { link = null; push(); },
     /** İlk açılış rehberi bitti ya da geçildi; bir daha kendiliğinden açılmaz. */
     rehberBitti: async (o) => {
@@ -531,9 +550,9 @@ function view() {
       await saveSettings();
     },
     ayar: async ({ ad, deger }) => {
-      if (ad === 'theme' ? !isTheme(deger) : ad === 'modView' ? !MOD_VIEWS.includes(deger) : !['tray', 'autostart', 'links', 'presence'].includes(ad) || typeof deger !== 'boolean') throw new Error('Geçersiz istek.');
+      if (ad === 'theme' ? !isTheme(deger) : ad === 'modView' ? !MOD_VIEWS.includes(deger) : ad === 'skin' ? !isSkin(deger) : ad === 'mcTheme' ? !isMcTheme(deger) : !['pixelText', 'sounds', 'tray', 'autostart', 'links', 'presence'].includes(ad) || typeof deger !== 'boolean') throw new Error('Geçersiz istek.');
       settings[ad] = deger;
-      if (ad === 'theme') paint();
+      if (['theme', 'skin', 'mcTheme'].includes(ad)) paint();
       if (ad === 'tray') makeTray();
       if (ad === 'autostart') autostart();
       if (ad === 'links') links();
@@ -554,6 +573,14 @@ function view() {
       Object.assign(settings, { face, faceName: face && /^\w{1,16}$/.test(o.name ?? '') ? o.name : null });
       push();
       session?.agent?.reportFace();
+      await saveSettings();
+    },
+    /** Fotoğrafı ekran kırpıp küçültür; burada yalnız denetlenir ve bu bilgisayarda saklanır. */
+    fotoKaydet: async (photo) => {
+      if (photo !== null && !cleanPhoto(photo)) throw new Error('RESIM_BOZUK');
+      settings.photo = photo;
+      push();
+      session?.agent?.reportPhoto();
       await saveSettings();
     },
     odaSimge: async (icon) => {
@@ -622,13 +649,17 @@ function view() {
     arkadasEkle: (id) => friends.ask(id),
     arkadasYanit: ({ id, yes }) => friends.answer(id, yes === true),
     arkadasSil: (id) => friends.remove(id),
-    davetEt: (id) => friends.invite(id, need().code),
+    davetEt: (id) => {
+      const s = need(), R = s.agent.room, me = R?.members.find((m) => m.id === s.agent.self?.id);
+      if (R?.askJoin && !s.host && !me?.may?.invite) throw new Error('DAVET_IZNI');
+      return friends.invite(id, s.code, R?.askJoin ? s.agent.makePass() : null);
+    },
     davetSil: (id) => friends.dismiss(id),
     davetKabul: async (id) => {
       const i = friends.invites.get(id);
       if (!i) throw new Error('Bu davetin süresi dolmuş.');
       if (session) throw new Error('Önce bulunduğun odadan ayrıl.');
-      await begin({ name: settings.name, mode: settings.mode }, (s) => s.join(i.code));
+      await begin({ name: settings.name, mode: settings.mode }, (s) => s.join(i.code, { pass: i.pass }));
       friends.dismiss(id);
     },
     sohbet: (text) => {
@@ -984,9 +1015,9 @@ function view() {
     win.focus();
   }
   function paint() {
-    const [color, symbolColor] = THEMES[settings.theme];
-    win?.setBackgroundColor(color);
-    win?.setTitleBarOverlay({ color, symbolColor, height: 56 });
+    const { back, bar } = frame(settings);
+    win?.setBackgroundColor(back);
+    win?.setTitleBarOverlay(bar);
   }
   function makeTray() {
     if (process.env.NEARLAN_GIZLI) return;
@@ -1010,11 +1041,12 @@ function view() {
 
   async function createWindow() {
     win = new BrowserWindow({
-      width: 1180, height: 800, minWidth: 820, minHeight: 600, show: false, backgroundColor: THEMES[settings.theme][0], titleBarStyle: 'hidden', titleBarOverlay: { color: THEMES[settings.theme][0], symbolColor: THEMES[settings.theme][1], height: 56 }, title: 'Nearlan', autoHideMenuBar: true,
+      width: 1180, height: 800, minWidth: 820, minHeight: 600, show: false, backgroundColor: frame(settings).back, titleBarStyle: 'hidden', titleBarOverlay: frame(settings).bar, title: 'Nearlan', autoHideMenuBar: true,
       icon: iconFile,
       webPreferences: { preload: path.join(APP_DIR, 'src', 'main', 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, offscreen: Boolean(process.env.NEARLAN_GIZLI) },
     });
     win.removeMenu();
+    if (process.env.NEARLAN_GIZLI) win.webContents.setAudioMuted(true);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.once('ready-to-show', () => { if (!process.env.NEARLAN_GIZLI && !(tray && process.argv.includes('--arka-planda'))) win.show(); });
@@ -1066,7 +1098,7 @@ function view() {
       if (!process.env.NEARLAN_GIZLI) { win.show(); win.setTitle(t`Dünya kaydediliyor, bilgisayarı kapatma`); }
     });
     win.on('session-end', () => { servers.stop().catch(() => {}); });
-    await win.loadFile(path.join(APP_DIR, 'src', 'ui', 'index.html'), { hash: settings.theme });
+    await win.loadFile(path.join(APP_DIR, 'src', 'ui', 'index.html'), { hash: frame(settings).name });
   }
 
   app.on('second-instance', (_, __, ___, data) => {
@@ -1083,6 +1115,8 @@ function view() {
     try { settings = { ...settings, ...JSON.parse(await fs.readFile(settingsFile, 'utf8')) }; } catch { /* ilk açılış */ }
     if (!KINDS.includes(settings.kind)) settings.kind = 'minecraft';
     if (!isTheme(settings.theme)) settings.theme = 'grafit';
+    if (!isMcTheme(settings.mcTheme)) settings.mcTheme = 'harita';
+    if (!isSkin(settings.skin)) settings.skin = 'nearlan';
     if (!MOD_VIEWS.includes(settings.modView)) settings.modView = 'modern';
     if (!ICONS.includes(settings.icon)) settings.icon = ICONS[0];
     if (inStore) settings.mode = 'basit';
