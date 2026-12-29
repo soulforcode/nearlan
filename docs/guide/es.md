@@ -61,6 +61,7 @@ Si el PC que ejecuta el servidor va muy cargado durante un rato, aparece un avis
 - Si dudas con el cargador, quédate con Fabric. Forge y NeoForge pueden tardar 1 o 2 minutos en instalarse.
 - Si usas otro launcher, indica su carpeta de Minecraft con **Cambiar carpeta**.
 - Los archivos que pusiste tú no se borran. Los mods funcionan como programas: sincroniza solo con gente de confianza.
+- **Análisis de mods:** antes de instalar un mod con menos de 500.000 descargas, Nearlan busca señales de malware dentro del archivo. **Safe** es un mod muy conocido (no se analiza). **Undetected** significa que no se encontró nada conocido, no es una garantía. Si un archivo es sospechoso, Nearlan te pregunta. Un archivo malicioso se borra.
 - **Packs de mods:** elige un pack de Modrinth y Nearlan instala sus mods, su cargador y sus archivos de ajustes. Si tienes un archivo con el mismo nombre, antes se guarda una copia. Al compartir tu lista, tus amigos reciben el mismo pack.
 - **Mis packs de mods:** crea tu propio pack con **Crear un pack de mods** y cambia de pack con un clic.
 - **Shaders** y **Paquetes de recursos:** se buscan, añaden y comparten igual. Los shaders necesitan el mod Iris (Oculus en Forge), que Nearlan puede añadir. Después selecciona el paquete en los ajustes de vídeo del juego.
@@ -100,6 +101,7 @@ No hace falta abrir el mundo en el juego. Nearlan puede ejecutar el servidor ofi
 - El mapa se actualiza cuando Minecraft guarda el mundo, así que va un poco por detrás. Los bloques de los mods pueden tener un color incorrecto.
 - La ubicación de los jugadores solo aparece cuando Nearlan abre el servidor. Para ocultar la tuya, desmarca **Mostrar mi ubicación a la sala**.
 - **Panel del servidor** aparece solo mientras el servidor funciona y solo a quien lo abre. Cambia la dificultad, el modo de juego, la hora y el clima, expulsa jugadores y los hace operadores sin escribir comandos.
+- **Si alguien se cae nada más entrar,** el panel ofrece **Llevar a un lugar seguro**. Sus objetos, su nivel y su cama no cambian. En **Rendimiento** puedes pausar las criaturas nuevas cuando el servidor va lento (activado de serie) y limpiar los objetos del suelo (desactivado de serie; lo borrado no vuelve).
 
 ## Si Minecraft se cierra por un error
 

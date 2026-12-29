@@ -61,6 +61,7 @@ Ist der PC mit dem Server eine Weile stark ausgelastet, erscheint im Raum ein Hi
 - Bist du beim Loader unsicher, bleib bei Fabric. Forge und NeoForge brauchen manchmal 1–2 Minuten.
 - Nutzt du einen anderen Launcher, wähle dessen Minecraft-Ordner mit **Ordner ändern**.
 - Deine eigenen Dateien werden nicht gelöscht. Mods laufen wie Programme: Gleiche nur mit Leuten ab, denen du vertraust.
+- **Mod-Prüfung:** Bevor ein Mod mit weniger als 500.000 Downloads installiert wird, sucht Nearlan in der Datei nach Spuren von Schadsoftware. **Safe** heißt: bekannter Mod (wird nicht geprüft). **Undetected** heißt: nichts Bekanntes gefunden, das ist keine Garantie. Bei einer verdächtigen Datei wirst du gefragt. Eine schädliche Datei wird gelöscht.
 - **Modpacks:** Wähle ein fertiges Paket von Modrinth, Nearlan installiert Mods, Loader und Einstellungsdateien. Hast du eine Datei mit gleichem Namen, wird sie zuerst gesichert. Teilst du deine Liste, bekommen deine Freunde dasselbe Paket.
 - **Meine Modpacks:** Erstelle mit **Modpack erstellen** ein eigenes Paket und wechsle mit einem Klick zwischen Paketen.
 - **Shader** und **Ressourcenpakete:** Suchen, Hinzufügen und Teilen funktioniert genauso. Shader brauchen den Mod Iris (bei Forge Oculus), den Nearlan hinzufügen kann. Wähle das Paket danach in den Grafikeinstellungen des Spiels.
@@ -100,6 +101,7 @@ Du musst die Welt nicht im Spiel öffnen. Nearlan kann den offiziellen Minecraft
 - Die Karte wird aktualisiert, wenn Minecraft die Welt speichert, und hinkt deshalb etwas hinterher. Blöcke aus Mods können die falsche Farbe haben.
 - Spielerpositionen erscheinen nur, wenn Nearlan den Server betreibt. Um deine zu verbergen, schalte **Meinen Standort im Raum zeigen** aus.
 - Das **Serverpanel** erscheint nur, solange der Server läuft, und nur bei der Person, die ihn betreibt. Es ändert Schwierigkeit, Spielmodus, Uhrzeit und Wetter, wirft Spieler vom Server und macht sie zu Operatoren, ganz ohne Befehle.
+- **Fliegt jemand direkt nach dem Beitreten raus,** bietet das Panel **An sicheren Ort bringen** an. Gegenstände, Level und Bett bleiben gleich. Unter **Leistung** kannst du neue Kreaturen pausieren, wenn der Server langsamer wird (standardmäßig an), und Gegenstände am Boden aufräumen (standardmäßig aus; Gelöschtes kommt nicht zurück).
 
 ## Wenn Minecraft abstürzt
 

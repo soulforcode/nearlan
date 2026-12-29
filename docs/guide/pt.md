@@ -61,6 +61,7 @@ Se o PC que roda o servidor ficar sobrecarregado por um tempo, um aviso aparece 
 - Se tiver dúvida sobre o carregador, fique com o Fabric. Forge e NeoForge podem levar 1 a 2 minutos para instalar.
 - Se usa outro launcher, indique a pasta do Minecraft dele em **Mudar pasta**.
 - Os arquivos que você colocou não são apagados. Mods funcionam como programas: sincronize só com quem você confia.
+- **Verificação de mods:** antes de instalar um mod com menos de 500 mil downloads, o Nearlan procura sinais de malware dentro do arquivo. **Safe** é um mod muito conhecido (não é verificado). **Undetected** significa que nada conhecido foi achado, não é uma garantia. Se o arquivo for suspeito, o Nearlan pergunta. Um arquivo malicioso é apagado.
 - **Modpacks:** escolha um modpack do Modrinth e o Nearlan instala os mods, o carregador e os arquivos de configuração. Se você tiver um arquivo com o mesmo nome, ele é guardado antes. Ao compartilhar sua lista, seus amigos recebem o mesmo modpack.
 - **Meus modpacks:** crie seu próprio modpack com **Criar um modpack** e troque de modpack com um clique.
 - **Shaders** e **Pacotes de recursos:** são procurados, adicionados e compartilhados do mesmo jeito. Shaders precisam do mod Iris (Oculus no Forge), que o Nearlan pode adicionar. Depois selecione o pacote nas configurações de vídeo do jogo.
@@ -100,6 +101,7 @@ Não é preciso abrir o mundo no jogo. O Nearlan pode rodar o servidor oficial d
 - O mapa é atualizado quando o Minecraft salva o mundo, por isso fica um pouco atrasado. Blocos de mods podem aparecer com a cor errada.
 - A localização dos jogadores só aparece quando o Nearlan abre o servidor. Para ocultar a sua, desmarque **Mostrar minha localização para a sala**.
 - O **Painel do servidor** aparece só enquanto o servidor está funcionando e só para quem o abriu. Ele muda a dificuldade, o modo de jogo, a hora e o clima, expulsa jogadores e os torna operadores sem digitar comandos.
+- **Se alguém cai logo ao entrar,** o painel oferece **Levar a um lugar seguro**. Itens, nível e cama não mudam. Em **Desempenho** você pode pausar novas criaturas quando o servidor fica lento (ligado por padrão) e limpar os itens do chão (desligado por padrão; o que é apagado não volta).
 
 ## Se o Minecraft travar
 

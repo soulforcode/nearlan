@@ -61,6 +61,7 @@ Si le PC qui fait tourner le serveur est surchargé pendant un moment, un averti
 - En cas de doute sur le chargeur, garde Fabric. Forge et NeoForge peuvent prendre 1 à 2 minutes à installer.
 - Avec un autre launcher, indique son dossier Minecraft avec **Changer de dossier**.
 - Tes propres fichiers ne sont pas supprimés. Les mods s'exécutent comme des programmes : synchronise seulement avec des gens de confiance.
+- **Analyse des mods :** avant d'installer un mod de moins de 500 000 téléchargements, Nearlan cherche dans le fichier des traces de logiciel malveillant. **Safe** désigne un mod très connu (non analysé). **Undetected** signifie que rien de connu n'a été trouvé, ce n'est pas une garantie. Si un fichier est suspect, Nearlan te demande. Un fichier malveillant est supprimé.
 - **Modpacks :** choisis un pack sur Modrinth et Nearlan installe ses mods, son chargeur et ses fichiers de réglages. Si tu as un fichier du même nom, il est d'abord sauvegardé. Quand tu partages ta liste, tes amis reçoivent le même pack.
 - **Mes modpacks :** crée ton propre pack avec **Créer un modpack** et passe d'un pack à l'autre en un clic.
 - **Shaders** et **Packs de ressources :** la recherche, l'ajout et le partage se font de la même façon. Les shaders ont besoin du mod Iris (Oculus sur Forge), que Nearlan peut ajouter. Choisis ensuite le pack dans les options graphiques du jeu.
@@ -100,6 +101,7 @@ Pas besoin d'ouvrir le monde dans le jeu. Nearlan peut faire tourner le serveur 
 - La carte est mise à jour quand Minecraft enregistre le monde ; elle a donc un peu de retard. Les blocs ajoutés par des mods peuvent avoir une mauvaise couleur.
 - La position des joueurs n'apparaît que si Nearlan ouvre le serveur. Pour cacher la tienne, décoche **Montrer ma position au salon**.
 - Le **Panneau du serveur** n'apparaît que lorsque le serveur tourne, et seulement chez la personne qui l'a ouvert. Il change la difficulté, le mode de jeu, l'heure et la météo, exclut des joueurs et les nomme opérateurs, sans taper de commandes.
+- **Si quelqu'un est éjecté juste après son arrivée,** le panneau propose **Mettre en lieu sûr**. Ses objets, son niveau et son lit ne changent pas. Dans **Performances**, tu peux suspendre les nouvelles créatures quand le serveur ralentit (activé par défaut) et nettoyer les objets au sol (désactivé par défaut ; ce qui est supprimé ne revient pas).
 
 ## Si Minecraft plante
 

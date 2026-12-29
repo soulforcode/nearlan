@@ -61,6 +61,7 @@ If the PC running the server struggles for a while, a warning appears in the roo
 - If you aren't sure about the loader, stay with Fabric. Forge and NeoForge can take 1–2 minutes to install.
 - If you use another launcher, choose its Minecraft folder with **Change folder**.
 - Files you added yourself are not deleted. Mods run like programs, so sync only with people you trust.
+- **Mod scan:** before installing a mod with fewer than 500,000 downloads, Nearlan looks inside the file for signs of malware. **Safe** means a well-known mod (not scanned). **Undetected** means nothing known was found, which is not a guarantee. If a file is suspicious, Nearlan asks you. A malicious file is deleted.
 - **Mod tools** are at the bottom of **My mods**: change mod settings, look up recipes, find unused mods and see the change log. **Update mods** backs up the server's world first; if the server doesn't open, the old mods come back.
 - **Modpacks:** choose a ready-made pack from Modrinth and Nearlan installs its mods, loader and settings files. If you have a settings file with the same name, it's backed up first. When you share your list, your friends get the same pack.
 - **My modpacks:** make your own pack with **Create a modpack** and switch between packs with one click.
@@ -101,6 +102,7 @@ You don't have to open the world in the game. Nearlan can run the official Minec
 - The map updates when Minecraft saves the world, so it is a little behind. Blocks added by mods can have the wrong colour.
 - Player locations appear only when Nearlan runs the server. To hide yours, clear **Show my location to the room**.
 - **Server panel** appears only while the server is running, and only for the person who runs it. It shows the players and their items, server speed, backups and tools for the world. It also changes the difficulty, game mode, time and weather, kicks players and makes them operators, without typing commands.
+- **If a player drops out right after joining,** the panel offers **Move to a safe place**. Their items, level and bed stay the same. In **Performance** you can pause new mobs when the server slows down (on by default) and clean up items on the ground (off by default; deleted items don't come back).
 
 ## If Minecraft crashes
 

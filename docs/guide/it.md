@@ -61,6 +61,7 @@ Se il PC che esegue il server resta sovraccarico per un po', nella stanza appare
 - Se hai dubbi sul loader, resta con Fabric. Forge e NeoForge possono richiedere 1–2 minuti.
 - Se usi un altro launcher, indica la sua cartella di Minecraft con **Cambia cartella**.
 - I file che hai messo tu non vengono eliminati. Le mod funzionano come programmi: sincronizza solo con persone fidate.
+- **Analisi delle mod:** prima di installare una mod con meno di 500.000 download, Nearlan cerca nel file tracce di malware. **Safe** indica una mod molto nota (non analizzata). **Undetected** significa che non è stato trovato nulla di noto, non è una garanzia. Se un file è sospetto, Nearlan te lo chiede. Un file dannoso viene eliminato.
 - **Modpack:** scegli un modpack da Modrinth e Nearlan installa mod, loader e file di impostazioni. Se hai un file con lo stesso nome, prima ne viene salvata una copia. Quando condividi l'elenco, i tuoi amici ricevono lo stesso modpack.
 - **I miei modpack:** crea il tuo modpack con **Crea un modpack** e passa da uno all'altro con un clic.
 - **Shader** e **Pacchetti di risorse:** si cercano, aggiungono e condividono allo stesso modo. Gli shader richiedono la mod Iris (Oculus su Forge), che Nearlan può aggiungere. Poi seleziona il pacchetto nelle impostazioni video del gioco.
@@ -100,6 +101,7 @@ Non serve aprire il mondo nel gioco. Nearlan può far girare il server ufficiale
 - La mappa si aggiorna quando Minecraft salva il mondo, quindi è un po' in ritardo. I blocchi aggiunti dalle mod possono avere il colore sbagliato.
 - La posizione dei giocatori appare solo quando il server lo apre Nearlan. Per nascondere la tua, disattiva **Mostra la mia posizione alla stanza**.
 - Il **Pannello del server** appare solo mentre il server è attivo e solo a chi lo ha aperto. Cambia difficoltà, modalità di gioco, ora e meteo, espelle i giocatori e li rende operatori senza scrivere comandi.
+- **Se qualcuno esce appena entra,** il pannello offre **Porta in un posto sicuro**. Oggetti, livello e letto restano uguali. In **Prestazioni** puoi fermare le nuove creature quando il server rallenta (attivo di norma) e pulire gli oggetti a terra (disattivo di norma; ciò che viene eliminato non torna).
 
 ## Se Minecraft va in crash
 

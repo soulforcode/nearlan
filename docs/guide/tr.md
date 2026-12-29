@@ -61,6 +61,7 @@ Sunucuyu açan bilgisayar bir süre zorlanırsa odada bir uyarı çıkar. Açan 
 - Yükleyiciden emin değilsen Fabric'te kal. Forge ve NeoForge'un kurulumu 1-2 dakika sürebilir.
 - Başka bir launcher kullanıyorsan **Klasörü değiştir** ile onun Minecraft klasörünü göster.
 - Kendi koyduğun dosyalar silinmez. Modlar program gibi çalışır, yalnızca güvendiğin kişilerle eşitle.
+- **Mod taraması:** 500.000'den az indirilen bir modu kurmadan önce Nearlan dosyanın içine bakıp zararlı yazılım izi arar. **Safe** çok bilinen mod demektir (taranmaz). **Undetected** bilinen bir iz bulunmadı demektir, garanti değildir. Dosya şüpheliyse sana sorulur. Zararlı dosya silinir.
 - **Mod araçları**, **Modlarım** bölümünün altındadır: mod ayarlarını değiştir, tarif ara, kullanılmayan modları bul, değişiklik günlüğüne bak. **Modları güncelle** önce sunucunun dünyasını yedekler; sunucu açılmazsa eski modlar geri gelir.
 - **Mod paketleri:** Modrinth'ten hazır bir paket seç; Nearlan modlarını, yükleyicisini ve ayar dosyalarını kurar. Sende aynı adlı ayar dosyası varsa önce yedeklenir. Listeni paylaşınca arkadaşların da aynı paketi alır.
 - **Mod paketlerim:** **Mod paketi oluştur** ile kendi paketini yap, paketler arasında tek tıkla geç.
@@ -101,6 +102,7 @@ Odanın üstündeki **Harita**, Minecraft sunucusu açıkken dünyayı yukarıda
 - Harita, Minecraft dünyayı kaydettikçe yenilenir; bu yüzden biraz geriden gelir. Modların eklediği bloklar yanlış renkte görünebilir.
 - Oyuncuların yeri yalnızca sunucuyu Nearlan açtığında görünür. Yerini gizlemek için **Yerimi odadakilere göster** kutusunu kapat.
 - **Sunucu paneli** yalnızca sunucu açıkken ve yalnızca sunucuyu açan kişide görünür. Oyuncuları ve eşyalarını, sunucunun hızını, yedekleri ve dünya araçlarını gösterir. Zorluğu, oyun türünü, saati ve havayı değiştirir, oyuncu atar ya da yetki verir; komut yazmak gerekmez.
+- **Bir oyuncu girer girmez düşüyorsa** panelde **Güvenli yere al** çıkar. Eşyaları, seviyesi ve yatağı aynı kalır. **Performans** bölümünde sunucu yavaşlayınca yeni canlıların doğması durdurulabilir (açık gelir) ve yerdeki eşyalar temizlenebilir (kapalı gelir; silinen eşya geri gelmez).
 
 ## Minecraft çökerse
 
