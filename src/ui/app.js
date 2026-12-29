@@ -227,6 +227,7 @@ function memberStatus(m) {
   const parts = [m.ready ? t`Hazır` : t`Hazır değil`];
   if (m.net === 'hazir' && m.mode === 'basit') parts.push(t`basit bağlantı`);
   if (m.path?.kind === 'aktarici') parts.push(t`aktarıcı üzerinden`);
+  if (V.session.room.mods && isMc()) parts.push(m.mods === false ? t`modları farklı` : m.fit?.ver === false ? t`mod yükleyicisi eksik` : m.fit?.ram ? t`oyunun belleği az` : t`modları tamam`);
   return parts.join(' · ');
 }
 

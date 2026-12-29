@@ -442,11 +442,17 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
         tab === 'mod' ? modSide(M) : tab === 'paket' ? packSide(M) : looksSide(tab, M)), browser(M, tab))];
   }
   /** Odadayken paylaşılan listeler varsa kısa haber. */
+  /** Oyuna girmeden önce eksik kalanlar; her biri tek düğmeyle düzelir. Eksik yoksa hiçbir şey görünmez. */
+  function ready(L, same) {
+    const { fit } = getV();
+    return [same && fit?.ver === false && h('div.modhaber', { 'data-k': 'hazirsurum' }, h('span.doldur', {}, h('b', {}, t`Mod yükleyicin eksik`), h('span.kucuk.soluk', {}, ' ', t`Modlar bu yüzden yüklenmez.`)), btn(t`Düzelt`, () => act('modEsitle', L.key, 'mod'), { cls: 'ana', busy: 'mod', 'data-k': 'hazirsurumd' })),
+      fit?.ram && h('div.modhaber', { 'data-k': 'hazirbellek' }, h('span.doldur', {}, h('b', {}, t`Oyununun belleği az: ${nf(fit.ram[0], 1)} GB`), h('span.kucuk.soluk', {}, ' ', t`Bu kadar mod için ${nf(fit.ram[1])} GB gerekir. Önce Minecraft Launcher'ı kapat.`)), btn(t`${nf(fit.ram[1])} GB yap`, async () => { if (await act('hazirDuzelt', undefined, 'hazir2')) say(t`Ayarlandı. Minecraft'ı Nearlan profiliyle aç.`); }, { cls: 'ana', busy: 'hazir2', 'data-k': 'hazirbellekd' }))];
+  }
   function notice(S, go) {
     const L = S.room?.mods, K = S.room?.looks, me = S.room?.members.find((m) => m.id === S.self), same = L && getV().mods.key === L.key;
     return [L && h('div.modhaber', {}, h('span.doldur', {}, h('b', {}, L.by === S.self ? t`Mod listen odada` : t`${L.byName} Minecraft modlarını paylaştı`), h('span.kucuk.soluk', {}, ' ', t`${L.mods.length} mod`, `, ${L.mc}`, same && [' · ', t`sende aynısı var`])),
-      btn(same ? t`Modlar` : t`Bak ve eşitle`, () => go('mod'), { cls: same ? '' : 'ana', 'data-k': 'modhaber' })),
-    K && !me?.looks && h('div.modhaber', {}, h('b.doldur', {}, t`${K.byName} shader ve doku paketlerini paylaştı`), btn(t`Bak ve eşitle`, () => go('shader'), { cls: 'ana', 'data-k': 'gorunumhaber' }))];
+      btn(same ? t`Modlar` : t`Bak ve eşitle`, () => go('mod'), { cls: same ? '' : 'ana', 'data-k': 'modhaber' })), ready(L, same),
+    K && !me?.looks && h('div.modhaber', {}, h('b.doldur', {}, t`${K.byName} shader ve doku paketlerini paylaştı`), btn(t`Bak ve eşitle`, () => go('shader'), { cls: 'ana', 'data-k': 'gorunumhaber' })), !L && ready(null, false)];
   }
   /** Geçişler için: ekranın bölümü ve o bölümde açık olan sayfa. */
   const scene = () => `${st.tab}|${st.tab === 'paketim' ? st.mine.id : ''}`, part = () => st.pages[st.tab]?.project ?? (modern() ? M2.part() : null);

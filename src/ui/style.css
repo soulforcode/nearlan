@@ -729,6 +729,20 @@ dialog ::-webkit-scrollbar-thumb, dialog::-webkit-scrollbar-thumb { border-color
 .dhkart dl div { display: flex; justify-content: space-between; gap: 12px; }
 .dhkart dt { color: var(--yazi-2); }
 .dhkart dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; user-select: text; }
+.dhyol { display: grid; gap: 7px; border-top: 1px solid var(--cizgi); padding-top: 13px; }
+.dhyol ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
+.dhyol li { user-select: text; }
+.dhyol .kucuk { font-size: 13px; }
+.dhyol button { justify-self: start; font-size: 14px; padding: 6px 0; }
+.dhyol .ikon { margin-right: 7px; }
+.dhyolda { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--yuzey-2); font-size: 14px; overflow-wrap: anywhere; }
+.sp-bosslar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.sp-bosslar .sp-kart { padding: 0 20px; gap: 0; }
+.sp-bossmod { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 0; background: none; box-shadow: none; border: 0; text-align: left; }
+.sp-bossmod .ikon { color: var(--yazi-2); }
+.sp-bossmod[aria-expanded=true] .ikon { transform: rotate(180deg); }
+.sp-bosslar .sp-liste { padding-bottom: 8px; border-top: 1px solid var(--cizgi); }
+.sp-bosslar .sp-liste li > .iyi { text-align: right; overflow-wrap: anywhere; }
 .dhkart .dugmeler { display: flex; flex-wrap: wrap; gap: 4px; }
 .dhkart .dugmeler button { font-size: 14px; padding: 8px 11px; }
 .turler { display: flex; gap: 6px; }

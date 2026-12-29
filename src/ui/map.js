@@ -1,10 +1,11 @@
 // Dünya haritası sayfası. Resimler sunucuyu açandan gelir; gezinme, işaretler ve konum kartı burada çizilir.
 import { t } from './i18n.js';
 import { icon } from './icons.js';
+import { planRoute, twin } from '../core/route.js';
 
 const TILE = 512, SMALL = 0.3, MIN = 0.08, MAX = 9, EVERY = 4000, RETRY = 10000, KEEP = 160;
 const ICONS = ['ev', 'kazma', 'kapi', 'bayrak', 'sandik', 'olum'];
-const fresh = () => ({ data: null, tiles: new Map(), id: null, kok: null, no: null, imgs: new Map(), loading: 0, dim: 0, x: 0, z: 0, s: 1.5, placed: false, sel: null, mark: null, marking: false, name: '', icon: 'ev', priv: false, cursor: null });
+const fresh = () => ({ data: null, tiles: new Map(), id: null, kok: null, no: null, imgs: new Map(), loading: 0, dim: 0, x: 0, z: 0, s: 1.5, placed: false, sel: null, mark: null, marking: false, spot: null, ghost: null, name: '', icon: 'ev', priv: false, cursor: null });
 const st = { room: null, on: false, seq: 0, ...fresh() };
 
 /** Panelden istenen kırmızı yerler: kalabalık noktalar [{ d, x, z, n }] ya da silinecek bölgeler [[d, x, z]]. */
@@ -103,11 +104,11 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
     g.lineWidth = 1.5;
     for (const [dd, x, z] of red.cut) if (dd === st.dim) { const a = sx(x * TILE), b = sz(z * TILE), n = TILE * st.s; if (a < w && b < hh && a + n > 0 && b + n > 0) { g.fillRect(a, b, n, n); g.strokeRect(a + 0.75, b + 0.75, n - 1.5, n - 1.5); } }
     for (const k of red.hot) if (k.d === st.dim) { g.beginPath(); g.arc(sx(k.x), sz(k.z), Math.max(14, 24 * st.s), 0, 2 * Math.PI); g.fill(); g.stroke(); }
-    const mine = me()?.pos, p = picked();
-    if (p && !p.me && mine?.d === st.dim && p.pos.d === st.dim) {
+    const p = picked(), to = p && shown(p), mine = to && !p.me && (st.ghost ? here(me()?.pos) : me()?.pos?.d === st.dim && me().pos);
+    if (mine) {
       g.lineCap = 'round';
       g.setLineDash([1, 9]);
-      for (const [c, l] of [['#0b0e0fcc', 6], ['#ffffff', 2.5]]) { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(sx(mine.x), sz(mine.z)); g.lineTo(sx(p.pos.x), sz(p.pos.z)); g.stroke(); }
+      for (const [c, l] of [['#0b0e0fcc', 6], ['#ffffff', 2.5]]) { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(sx(mine.x), sz(mine.z)); g.lineTo(sx(to.x), sz(to.z)); g.stroke(); }
       g.setLineDash([]);
     }
     el.layer.classList.toggle('uzakta', st.s < 0.4); // uzaktan bakınca yazılar üst üste binmesin
@@ -115,7 +116,7 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
       if (n.dataset.x === undefined) continue;
       n.style.transform = `translate(${sx(Number(n.dataset.x) + 0.5).toFixed(1)}px, ${sz(Number(n.dataset.z) + 0.5).toFixed(1)}px)`;
     }
-    const card = el.layer.querySelector('.dhkart'), at = st.mark ?? p?.pos;
+    const card = el.layer.querySelector('.dhkart'), at = st.mark ?? to;
     if (card && at) {
       const cw = card.offsetWidth, ch = card.offsetHeight, X = sx(at.x), Z = sz(at.z), side = X + 34 + cw < w - 70 ? X + 34 : X - 34 - cw;
       card.style.transform = `translate(${Math.round(Math.max(16, Math.min(w - cw - 16, side)))}px, ${Math.round(Math.max(16, Math.min(hh - ch - 16, Z - 40)))}px)`;
@@ -158,12 +159,12 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true;
       if (drag.moved) { st.x = drag.vx - (e.clientX - drag.x) / st.s; st.z = drag.vz - (e.clientY - drag.y) / st.s; paint(); }
     });
-    cv.addEventListener('pointerup', (e) => { if (drag && !drag.moved) { if (st.marking) form(...world(at(e))); else { st.sel = null; st.mark = null; render(); } } drag = null; });
+    cv.addEventListener('pointerup', (e) => { if (drag && !drag.moved) { if (st.marking) form(...world(at(e))); else if (st.sel || st.mark) { Object.assign(st, { sel: null, mark: null, spot: null, ghost: null }); render(); } else { const [x, z] = world(at(e)); Object.assign(st, { spot: { d: st.dim, x, z }, sel: 'x:' }); render(); } } drag = null; });
     cv.addEventListener('pointercancel', () => { drag = null; });
     box.addEventListener('wheel', (e) => { if (e.target.closest('.dhkart')) return; e.preventDefault(); zoom(Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) / 600 * (e.ctrlKey ? 4 : 1)), ...at(e)); }, { passive: false });
     cv.addEventListener('keydown', (e) => {
       const n = 80 / st.s, move = { ArrowLeft: [-n, 0], ArrowRight: [n, 0], ArrowUp: [0, -n], ArrowDown: [0, n] }[e.key];
-      if (move) { st.x += move[0]; st.z += move[1]; paint(); } else if (e.key === '+' || e.key === '=') zoom(1.3); else if (e.key === '-') zoom(1 / 1.3); else if (e.key === 'Enter' && st.marking) form(Math.floor(st.x), Math.floor(st.z)); else if (e.key === 'Escape') { Object.assign(st, { marking: false, mark: null, sel: null }); render(); } else return;
+      if (move) { st.x += move[0]; st.z += move[1]; paint(); } else if (e.key === '+' || e.key === '=') zoom(1.3); else if (e.key === '-') zoom(1 / 1.3); else if (e.key === 'Enter' && st.marking) form(Math.floor(st.x), Math.floor(st.z)); else if (e.key === 'Escape') { Object.assign(st, { marking: false, mark: null, sel: null, spot: null, ghost: null }); render(); } else return;
       e.preventDefault();
     });
     new ResizeObserver(paint).observe(box);
@@ -185,7 +186,11 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
     return [...m.marks.map((k) => ({ key: `m:${k.id}`, id: k.id, name: k.name, icon: k.icon, pos: k, by: k.by, priv: k.ozel === true })),
       ...people().filter((p) => p.death).map((p) => ({ key: `o:${p.key}`, name: p.me ? t`Burada öldün` : t`${p.name} burada öldü`, icon: 'olum', dead: true, pos: p.death, age: p.death.age }))];
   }
-  function picked() { return st.sel ? [...people(), ...places()].find((p) => p.key === st.sel && p.pos) ?? null : null; }
+  const spotted = () => (st.spot ? [{ key: 'x:', name: t`Seçtiğin yer`, icon: 'hedef', spot: true, pos: { ...st.spot, y: null } }] : []);
+  /** Seçilen yer bu boyutta nerede duruyor? ghost: Dünya'daki yerin Nether'daki kapısı gösteriliyor. */
+  const shown = (p) => (p.pos.d === st.dim ? p.pos : st.ghost === p.key && twin(p.pos)?.d === st.dim ? twin(p.pos) : null);
+  const here = (p) => (p?.d === st.dim ? p : p && twin(p)?.d === st.dim ? twin(p) : null);
+  function picked() { return st.sel ? [...people(), ...places(), ...spotted()].find((p) => p.key === st.sel && p.pos) ?? null : null; }
   function where(p) {
     if (p.hidden && !p.me) return t`Konumunu gizliyor`;
     if (!p.pos) return t`Yeri bekleniyor`;
@@ -194,7 +199,7 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
     return near ? t`${near.k.name} yakınında` : p.pos.d ? `${dimName(p.pos.d)} · ${xz}` : xz;
   }
   function pick(p) {
-    Object.assign(st, { mark: null, marking: false, sel: st.sel === p.key ? null : p.key });
+    Object.assign(st, { mark: null, marking: false, spot: null, ghost: null, sel: st.sel === p.key ? null : p.key });
     if (st.sel && p.pos && p.pos.d < 3) {
       st.dim = p.pos.d;
       const mine = me()?.pos;
@@ -202,7 +207,7 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
     }
     render();
   }
-  function form(x, z) { Object.assign(st, { sel: null, marking: false, mark: { d: st.dim, x, z }, name: '', icon: 'ev' }); render(); document.querySelector('[data-k=dhad]')?.focus(); }
+  function form(x, z) { Object.assign(st, { sel: null, spot: null, ghost: null, marking: false, mark: { d: st.dim, x, z }, name: '', icon: 'ev' }); render(); document.querySelector('[data-k=dhad]')?.focus(); }
   async function save() {
     const name = st.name.trim(), m = st.mark;
     if (!m) return;
@@ -210,6 +215,27 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
     const r = await act('haritaIsaret', { is: 'ekle', name, icon: st.icon, ozel: st.priv, ...m });
     if (r) { st.mark = null; take(r); }
   }
+  // ---- yol tarifi ----
+  const xz = (p) => `${p.x}, ${p.z}`;
+  async function lead(p) {
+    const r = await act('haritaYol', p ? { is: 'goster', name: p.name, ...p.pos } : { is: 'dur' }, 'haritaYol');
+    if (!r) return;
+    take(r);
+    if (p) say(r.xaero ? t`Ekranının altında yön ve uzaklık yazıyor. Sohbete Xaero haritan için bir işaret de geldi.` : t`Oyunda, ekranının altında yön ve uzaklık yazıyor.`);
+  }
+  /** Kapının Nether'da kurulacağı yeri gösterir. */
+  function gate(p, b) { st.ghost = p.key; st.dim = 1; go(b.x, b.z, Math.max(st.s, 1.5)); render(); }
+  function route(p, mine) {
+    const r = p.me ? null : planRoute(mine, p.pos), b = r?.b;
+    if (!r || r.kind === 'yuru') return !mine && p.spot && twin(p.pos) && h('p.soluk', {}, p.pos.d ? t`Dünya'daki karşılığı: ${xz(twin(p.pos))}` : t`Nether'daki karşılığı: ${xz(twin(p.pos))}`);
+    const show = b && st.dim !== 1 && btn([icon('kapi', 16), t`Portalın yerini göster`], () => gate(p, b), { cls: 'yazi', 'data-k': 'dhkapi' });
+    if (r.kind === 'gir') return h('div.dhyol', { 'data-k': 'dhyol' }, h('b', {}, t`Nether'da: ${nf(r.through)} blok`), h('p', {}, t`Olduğun yerdeki portaldan geç, sonra ${xz(p.pos)} noktasına yürü.`));
+    return h('div.dhyol', { 'data-k': 'dhyol' }, h('b', {}, r.kind === 'nether' ? t`Nether'dan: ${nf(r.through)} blok` : t`Kalan yol: ${nf(r.through)} blok`),
+      h('ol', {}, r.kind === 'nether' && h('li', {}, t`Yakınındaki portaldan Nether'a geç.`), h('li', {}, t`Nether'da ${xz(b)} noktasına git.`), h('li', {}, t`Orada portal kur; buraya çıkarsın.`)),
+      h('p.kucuk.soluk', {}, t`Yakında başka portal varsa ona çıkabilirsin.`), show);
+  }
+  /** Bu yere şu an oyunda yol gösteriliyor mu? */
+  const led = (p) => { const to = st.data?.map?.yol?.to; return Boolean(to && to.d === p.pos.d && to.x === p.pos.x && to.z === p.pos.z); };
   function card() {
     if (st.mark) {
       return h('div.dhkart', { 'data-k': 'dhform' }, h('h3', {}, t`Yer işaretle`),
@@ -220,19 +246,21 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
         h('div.dugmeler', {}, btn(t`Kaydet`, save, { cls: 'ana', busy: 'haritaIsaret', 'data-k': 'dhkaydet' }), btn(t`Vazgeç`, () => { st.mark = null; render(); }, { cls: 'yazi', 'data-k': 'dhvazgec' })));
     }
     const p = picked();
-    if (!p || p.pos.d !== st.dim) return null;
-    const S = getV().session, { x, y, z } = p.pos, xyz = y === null ? `X ${x}, Z ${z}` : `${x} ${y} ${z}`, mine = me()?.pos, own = p.id && (p.priv || p.by === S.room.members.find((m) => m.id === S.self)?.name || S.owner || S.isHost);
+    if (!p || !shown(p)) return null;
+    const S = getV().session, { x, y, z } = p.pos, xyz = y === null ? `X ${x}, Z ${z}` : `${x} ${y} ${z}`, mine = me()?.pos, canLead = st.data.state === 'canli' && st.data.map.yol && mine && !p.me && p.pos.d < 3 && (mine.d === p.pos.d || mine.d + p.pos.d === 1), own = p.id && (p.priv || p.by === S.room.members.find((m) => m.id === S.self)?.name || S.owner || S.isHost);
     return h('div.dhkart', { 'data-k': `dhkart-${p.key}` },
-      h('header', {}, p.person ? faces.head(p.head) : h('i', { 'data-olum': p.dead }, icon(p.icon)), h('div', {}, h('h3', {}, p.name), h('p.soluk', {}, p.person ? where(p) : p.dead ? (p.age === null ? t`Son öldüğü yer` : since(p.age)) : p.priv ? t`Sadece sen görüyorsun` : t`${p.by} işaretledi`))),
+      h('header', {}, p.person ? faces.head(p.head) : h('i', { 'data-olum': p.dead }, icon(p.icon)), h('div', {}, h('h3', {}, p.name), h('p.soluk', {}, p.spot ? dimName(p.pos.d) : p.person ? where(p) : p.dead ? (p.age === null ? t`Son öldüğü yer` : since(p.age)) : p.priv ? t`Sadece sen görüyorsun` : t`${p.by} işaretledi`))),
       h('dl', {}, h('div', {}, h('dt', {}, t`Konum`), h('dd', {}, xyz)), !p.me && mine?.d === p.pos.d && h('div', {}, h('dt', {}, t`Sana uzaklığı`), h('dd', {}, way(p.pos, mine)))),
+      route(p, mine), canLead && p.priv && !getV().session.isHost && h('p.kucuk.soluk', {}, t`Oyunda gösterirsen bu yer sunucuyu açanın bilgisayarına da gider.`),
       confirmed(p.key) ? confirmRow(p.priv ? t`Bu yer haritandan silinsin mi?` : t`Bu yer herkesin haritasından silinsin mi?`, async () => { const r = await act('haritaIsaret', { is: 'sil', no: p.id, ozel: p.priv }); if (r) { st.sel = null; take(r); } })
-        : h('div.dugmeler', {}, btn([icon('kopya', 16), t`Konumu kopyala`], () => { window.nearlan.yap('kopyala', y === null ? `${x} ~ ${z}` : xyz); say(t`Konum kopyalandı.`); }, { 'data-k': 'dhkopya' }),
-          btn(t`Sohbete gönder`, async () => { if (await act('sohbet', `${p.name}: ${xyz}${p.pos.d ? ` (${dimName(p.pos.d)})` : ''}`)) say(t`Sohbete gönderildi.`); }, { cls: 'yazi', busy: 'sohbet', 'data-k': 'dhsohbet' }), own && btn(t`Sil`, () => ask(p.key), { cls: 'yazi', 'data-k': 'dhsil' })));
+        : h('div.dugmeler', {}, canLead && (led(p) ? btn(t`Yolu gösterme`, () => lead(null), { busy: 'haritaYol', 'data-k': 'dhyolb' }) : btn([icon('hedef', 16), t`Oyunda göster`], () => lead(p), { cls: 'ana', busy: 'haritaYol', 'data-k': 'dhyolg' })), p.spot && st.data.state === 'canli' && btn(t`Burayı işaretle`, () => { st.dim = p.pos.d; form(p.pos.x, p.pos.z); }, { 'data-k': 'dhburasi' }), btn([icon('kopya', 16), t`Konumu kopyala`], () => { window.nearlan.yap('kopyala', y === null ? `${x} ~ ${z}` : xyz); say(t`Konum kopyalandı.`); }, { cls: p.spot || canLead ? 'yazi' : '', 'data-k': 'dhkopya' }),
+          !p.spot && btn(t`Sohbete gönder`, async () => { if (await act('sohbet', `${p.name}: ${xyz}${p.pos.d ? ` (${dimName(p.pos.d)})` : ''}`)) say(t`Sohbete gönderildi.`); }, { cls: 'yazi', busy: 'sohbet', 'data-k': 'dhsohbet' }), own && btn(t`Sil`, () => ask(p.key), { cls: 'yazi', 'data-k': 'dhsil' })));
   }
   function overlay() {
-    const next = el.layer.cloneNode(false), here = (p) => p.pos && p.pos.d === st.dim, c = card();
+    const next = el.layer.cloneNode(false), in_ = (p) => p.pos && p.pos.d === st.dim, c = card(), sel = picked(), at = sel && (sel.spot || st.ghost) && shown(sel);
     const pin = (p) => h(p.person ? 'button.oyuncu' : 'button.yerimi', { type: 'button', class: st.sel === p.key ? 'secili' : '', 'data-ben': p.me, 'data-ozel': p.priv, 'data-olum': p.dead, 'data-x': p.pos.x, 'data-z': p.pos.z, 'data-k': `dhp-${p.key}`, onclick: () => pick(p) }, p.person ? faces.head(p.head) : h('i', {}, icon(p.icon, 16)), h('span', {}, p.me ? t`${p.name} (sen)` : p.name));
-    next.append(...places().filter(here).map(pin), ...people().filter(here).map(pin));
+    next.append(...places().filter(in_).map(pin), ...people().filter(in_).map(pin));
+    if (at) next.append(h('div.taslakpin', { 'data-x': at.x, 'data-z': at.z, 'data-k': 'dhspot' }, icon(at === sel.pos ? 'hedef' : 'kapi', 16)));
     if (st.mark?.d === st.dim) next.append(h('div.taslakpin', { 'data-x': st.mark.x, 'data-z': st.mark.z, 'data-k': 'dhtaslak' }, icon(st.icon, 16)));
     if (c) next.append(c);
     morph(el.layer, next);
@@ -256,6 +284,7 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
   function side(d) {
     const m = d.map, all = people(), P = places(), hide = d.me.gizli, unknown = m.people.filter((p) => p.u === null);
     return h('aside.dhsol', {}, h('div.dhbas', {}, h('h2', {}, m.name), h('p.soluk', {}, [m.mc && `Minecraft ${m.mc}`, m.day && t`${nf(m.day)}. gün`].filter(Boolean).join(' · '))), status(d),
+      d.state === 'canli' && m.yol?.to && h('div.dhyolda', { role: 'status', 'data-k': 'dhyolda' }, h('span.doldur', {}, t`Yol gösteriliyor: ${m.yol.to.name}`), btn(t`Bırak`, () => lead(null), { cls: 'yazi kucuk', busy: 'haritaYol', 'data-k': 'dhyolbirak' })),
       d.state === 'canli' && m.live && h('section', {}, h('h3', {}, t`Oyundakiler`), all.length ? h('ul.dhliste', {}, all.map(row)) : h('p.kucuk.soluk.icerlek', {}, t`Şu an oyunda kimse yok.`),
         !me() && unknown.length > 0 && h('label.alan.icerlek', { 'data-k': 'dhkim' }, h('span', {}, t`Oyunda hangisi sensin?`), h('select', { 'data-k': 'dhkims', onchange: async (e) => { if (e.target.value && await act('haritaAyar', { ad: e.target.value })) refresh(); } }, [['', t`Seç`], ...unknown.map((p) => [p.n, p.n])].map(([v, x]) => h('option', { value: v }, x))))),
       h('section', {}, h('h3', {}, t`İşaretli yerler`), P.length ? h('ul.dhliste', {}, P.map(row)) : h('p.kucuk.soluk.icerlek', {}, t`Henüz işaretli yer yok. “Yer işaretle” ile evini ya da madenini ekle; kimin göreceğini sen seçersin.`)),
@@ -269,13 +298,13 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
   function screen(top, chat) {
     const d = st.data, m = d?.map, canMark = d?.state === 'canli';
     if (!m) return [top, h('div.dhsayfa.bos', { 'data-k': 'dhs0' }, empty(d))];
-    const mine = me()?.pos, drawn = [...st.tiles.values()].some((q) => q.dim === st.dim), dim = (k) => btn(dimName(k), () => { if (k === st.dim) return; const from = st.dim; Object.assign(st, { dim: k, sel: null, mark: null }); if (mine?.d === k) Object.assign(st, { x: mine.x, z: mine.z }); else if (k === 2 || from === 2) { st.x = st.z = 0; if (!st.tiles.has(`${k}.0.0`)) center(); } else { const f = k === 1 ? 1 / 8 : 8; st.x *= f; st.z *= f; } render(); }, { cls: st.dim === k ? 'secili' : '', 'aria-pressed': st.dim === k, 'data-k': `dhd-${k}` });
+    const mine = me()?.pos, drawn = [...st.tiles.values()].some((q) => q.dim === st.dim), dim = (k) => btn(dimName(k), () => { if (k === st.dim) return; const from = st.dim; Object.assign(st, { dim: k, sel: null, mark: null, spot: null, ghost: null }); if (mine?.d === k) Object.assign(st, { x: mine.x, z: mine.z }); else if (k === 2 || from === 2) { st.x = st.z = 0; if (!st.tiles.has(`${k}.0.0`)) center(); } else { const f = k === 1 ? 1 / 8 : 8; st.x *= f; st.z *= f; } render(); }, { cls: st.dim === k ? 'secili' : '', 'aria-pressed': st.dim === k, 'data-k': `dhd-${k}` });
     return [top, h('div.dhsayfa', { class: chat ? 'sohbetli' : '', 'data-k': 'dhs1' }, side(d),
       h('div.dhalan', { class: st.marking ? 'isaretle' : '' }, h('div.dh', { 'data-sabit': '', 'data-k': 'dh' }),
         !drawn && !m.busy && h('p.dhyok', {}, t`Burası henüz gezilmemiş.`),
         (red.cut.length > 0 || red.hot.length > 0) && h('div.dhkirmizi', { role: 'status' }, h('span', {}, red.cut.length ? t`Kırmızı yerler silinecek; gidilince yeniden oluşur.` : t`Kırmızı yerler en kalabalık olanlar.`), btn(t`Kapat`, () => { red.cut = red.hot = []; render(); }, { cls: 'yazi kucuk', 'data-k': 'dhkirmizik' })),
         h('div.dhustte', { role: 'group', 'aria-label': t`Boyut` }, dim(0), dim(1), dim(2)),
-        canMark && h('div.dhisaret', {}, st.marking && h('span', { role: 'status' }, t`Haritada bir yere tıkla`), btn(st.marking ? t`Vazgeç` : t`Yer işaretle`, () => { Object.assign(st, { marking: !st.marking, sel: null, mark: null }); render(); }, { cls: st.marking ? '' : 'ana', 'data-k': 'dhisaretle' })),
+        canMark && h('div.dhisaret', {}, st.marking && h('span', { role: 'status' }, t`Haritada bir yere tıkla`), btn(st.marking ? t`Vazgeç` : t`Yer işaretle`, () => { Object.assign(st, { marking: !st.marking, sel: null, mark: null, spot: null, ghost: null }); render(); }, { cls: st.marking ? '' : 'ana', 'data-k': 'dhisaretle' })),
         h('div.dhalt', {}, h('span', { id: 'olcek', 'data-sabit': '', 'data-k': 'olcek' }, h('i'), h('span')), h('span', { id: 'imlec', 'data-sabit': '', 'data-k': 'imlec' }), canMark && m.at && h('span', {}, t`${since(Date.now() - m.at)} güncellendi`)),
         h('div.dhyakin', {}, mine && mine.d < 3 && btn(icon('hedef'), () => { st.dim = mine.d; go(mine.x, mine.z, Math.max(st.s, 2)); render(); }, { title: t`Beni göster`, 'aria-label': t`Beni göster`, 'data-k': 'dhben' }), btn(icon('arti'), () => zoom(1.5), { title: t`Yakınlaştır`, 'aria-label': t`Yakınlaştır`, 'data-k': 'dhyakin' }), btn(icon('eksi'), () => zoom(1 / 1.5), { title: t`Uzaklaştır`, 'aria-label': t`Uzaklaştır`, 'data-k': 'dhuzak' }))), chat)];
   }

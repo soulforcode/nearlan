@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { linkOf } from '../core/live.js';
 
 const LOOK_MS = 3000, NS = 'http://www.w3.org/2000/svg';
-const fresh = () => ({ tab: 'genel', data: null, for: null, error: null, name: null, bag: 'ustunde', sel: null, wiping: false, parts: { esya: true, seviye: true }, text: '', line: '', hover: null, death: 0, rank: 'hafta', kit: null, range: '1000' });
+const fresh = () => ({ tab: 'genel', data: null, for: null, error: null, name: null, bag: 'ustunde', sel: null, wiping: false, parts: { esya: true, seviye: true }, text: '', line: '', hover: null, death: 0, rank: 'hafta', kit: null, range: '1000', bossy: false, boss: null });
 let quiet = 0; // "Biraz daha bekle" denen donma uyarısı o zamana kadar susar
 const st = { on: false, seq: 0, room: null, ...fresh() };
 
@@ -31,7 +31,7 @@ export function createServerPanel({ h, btn, act, say, nf, select, getV, render, 
     if (!st.on || st.tab === 'harita') return;
     const r = await window.nearlan.yap('spBak', { tab: st.tab, name: st.tab === 'oyuncular' ? st.name : undefined });
     if (seq !== st.seq || !st.on) return;
-    if ('error' in r) st.error = r.error; else { st.error = null; st.data = r.value; st.for = want; }
+    if ('error' in r) st.error = r.error; else { st.error = null; st.data = r.value; st.for = want; st.bossy = r.value.bosses === true; }
     st.timer = setTimeout(look, LOOK_MS);
     if (!document.hidden) render();
   }
@@ -248,6 +248,27 @@ export function createServerPanel({ h, btn, act, say, nf, select, getV, render, 
       items.length > 0 && h('ul.sp-liste', {}, items.map((x) => h('li', { 'data-k': 'sppk-' + x.id }, h('canvas.sp-kucuk', { width: 32, height: 32, 'data-sabit': '', 'data-esya': x.id, 'data-k': 'sppr-' + x.id }), h('span.doldur', {}, itemName({ id: x.id })), h('input.sp-adet', { type: 'number', min: 1, max: 640, value: x.n, 'aria-label': t`Adet`, 'data-k': 'sppn-' + x.id, onchange: (e) => { const n = Math.min(640, Math.max(1, Math.round(Number(e.target.value)) || 1)); e.target.value = n; put(items.map((i) => (i.id === x.id ? { id: i.id, n } : i))); } }), btn(t`Çıkar`, () => put(items.filter((i) => i.id !== x.id)), { cls: 'yazi', 'data-k': 'sppc-' + x.id })))),
       items.length < 12 && h('div.satir', {}, btn([icon('arti', 16), t`Eşya ekle`], () => pickItem(add), { 'data-k': 'sppekle' })));
   }
+  // ---- boss listesi ----
+  const bossNames = new Map();
+  function bossName(id) {
+    if (!bossNames.has(id)) {
+      const ids = st.data.bossMods.flatMap((m) => m.list.map((b) => b.id)).filter((x) => !bossNames.has(x));
+      for (const x of ids) bossNames.set(x, null);
+      window.nearlan.yap('canliAd', ids).then((r) => { for (const [k, v] of Object.entries(r.value ?? {})) bossNames.set(k, v); render(); });
+    }
+    return bossNames.get(id) ?? id.split(':')[1].split('_').map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(' ');
+  }
+  function bosses(d) {
+    const l = d.bossMods, all = l.flatMap((m) => m.list), beaten = all.filter((b) => b.by.length).length;
+    if (!l.length) return h('p.soluk', {}, t`Sunucudaki modlarda boss bulunamadı.`);
+    return [card(null, h('b', {}, t`${all.length} boss'tan ${beaten} tanesi yenildi`), h('progress', { max: all.length, value: beaten, 'aria-label': t`Yenilen boss'lar` }),
+      h('p.kucuk.soluk', {}, t`Son vuruşu yapan oyuncu sayılır. Yeni yenilenler dünya kaydedilince görünür.`)),
+    h('div.sp-bosslar', {}, l.map((m) => {
+      const n = m.list.filter((b) => b.by.length).length, on = st.boss === m.file;
+      return h('section.sp-kart', { 'data-k': 'spb-' + m.file }, h('button.sp-bossmod', { type: 'button', 'aria-expanded': on, 'data-k': 'spba-' + m.file, onclick: () => { st.boss = on ? null : m.file; render(); } }, h('b.doldur', {}, m.title), h('span.kucuk', { class: n === m.list.length ? 'iyi' : 'soluk' }, `${n} / ${m.list.length}`), icon('asagi', 16)),
+        on && h('ul.sp-liste', {}, m.list.map((b) => h('li', { 'data-k': 'spbb-' + b.id }, h('span.doldur', {}, bossName(b.id)), b.by.length ? h('span.kucuk.iyi', {}, '✓ ', b.by.map(([who, k]) => (k > 1 ? `${who} (${nf(k)})` : who)).join(', ')) : h('span.kucuk.soluk', {}, t`Yenilmedi`)))));
+    }))];
+  }
   const whys = () => ({ cikis: t`oyundan çıkınca`, oyunda: t`oyun sırasında`, elle: t`elle alındı`, geri: t`geri dönmeden önce` });
   const backups = (d) => [card(null, h('div.satir.sar', {}, h('p.doldur.soluk', {}, d.early ? t`Yeni dünyanın ilk yedeği, sunucu ilk kez kapanınca alınır.` : d.on ? t`Oyun sürerken yarım saatte bir kendiliğinden yedek alınır.` : t`Bu dünya kendiliğinden yedeklenmiyor. Mod ve dünya bölümünden açabilirsin.`), !d.early && btn(d.backing ? t`Yedekleniyor…` : t`Şimdi yedekle`, () => press({ is: 'yedek' }, 'yedek', t`Yedek alındı.`), { cls: 'ana', busy: 'sp-yedek', disabled: d.backing, 'data-k': 'spyedek' }))),
     d.backups.length > 0 && card(t`Alınan yedekler`, h('ul.sp-liste', {}, d.backups.map((b) => h('li', { 'data-k': 'spy-' + b.at }, h('span.doldur', {}, when(b.at), ' ', small(whys()[b.why] ?? '')), b.ok === true && h('span.kucuk.iyi', { title: t`Yedeğin bütün dosyaları okunup denetlendi.` }, t`sağlam`), b.ok === false && h('span.kucuk.kotu', { title: t`Yedeğin bazı dosyaları okunamıyor.` }, t`bozuk`), h('span.kucuk.soluk', {}, sizeOf(b.size))))), h('p.kucuk.soluk', {}, t`Bir yedeğe dönmek için sunucuyu durdur, sonra Modlar bölümündeki “Dünya yedekleri”ni aç.`))];
@@ -264,11 +285,11 @@ export function createServerPanel({ h, btn, act, say, nf, select, getV, render, 
   }
 
   // ---- sayfa ----
-  const pages = { genel: overview, oyuncular: players, performans: performance_, ayarlar: world, yedekler: backups, erisim: access, gunluk: console_ };
+  const pages = { genel: overview, oyuncular: players, performans: performance_, bosslar: bosses, ayarlar: world, yedekler: backups, erisim: access, gunluk: console_ };
   function screen(top, S, chat) {
     const p = P();
     if (!p) return [top, h('div.sp-yok', {}, h('h2', {}, t`Sunucu kapandı`), h('p.soluk', {}, t`Panel, sunucu açılınca yeniden gelir.`), btn(t`Odaya dön`, goBack, { cls: 'ana', 'data-k': 'spdon' }))];
-    const menu = [['genel', 'ev', t`Genel`], ['oyuncular', 'kisi', t`Oyuncular`], ['harita', 'harita', t`Harita`], ['performans', 'yardim', t`Performans`], ['ayarlar', 'dunya', t`Dünya ayarları`], ['yedekler', 'saat', t`Yedekler`], ['erisim', 'yildiz', t`Erişim`], ...(p.own ? [['gunluk', 'liste', t`Komutlar ve günlük`]] : [])];
+    const menu = [['genel', 'ev', t`Genel`], ['oyuncular', 'kisi', t`Oyuncular`], ['harita', 'harita', t`Harita`], ['performans', 'yardim', t`Performans`], ...(st.bossy ? [['bosslar', 'bayrak', t`Bosslar`]] : []), ['ayarlar', 'dunya', t`Dünya ayarları`], ['yedekler', 'saat', t`Yedekler`], ['erisim', 'yildiz', t`Erişim`], ...(p.own ? [['gunluk', 'liste', t`Komutlar ve günlük`]] : [])];
     const d = st.data && st.for?.startsWith(`${st.tab}|`) ? st.data : null, title = menu.find(([k]) => k === st.tab)?.[2];
     return [top, h('div.sp', { class: chat ? 'sohbetli' : '', 'data-k': 'panel' },
       h('nav.sp-sol', { 'aria-label': t`Sunucu Paneli` }, h('div.sp-durum', {}, h('b', {}, p.world), small(p.own ? t`Sunucu sende açık` : t`Arkadaşının sunucusu`)),
