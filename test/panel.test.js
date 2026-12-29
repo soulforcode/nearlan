@@ -6,7 +6,7 @@ import { McConsole } from '../src/core/mc-console.js';
 import { McPanel, atLeast, cleanAnswer, speedQuery } from '../src/core/mc-panel.js';
 import { offlineId } from '../src/core/mc-players.js';
 import { get, parseSnbt, readNbt, toSnbt, writeNbt } from '../src/core/nbt.js';
-import { PlayerTrash, knownPlayers, readPlayer } from '../src/core/player-data.js';
+import { PlayerTrash, knownPlayers, readPlayer, spawn } from '../src/core/player-data.js';
 import { RoomMap } from '../src/core/room-map.js';
 import { TimeMachine } from '../src/core/time-machine.js';
 import { WorldMap } from '../src/core/world-map.js';
@@ -224,4 +224,88 @@ test('bakım: harita boşken hazırlanır, biri girince durur, kalınan yerden s
   await b.panel.press({ is: 'hazirla', value: null });
   assert.equal(b.panel.pregen.view().state, null);
   assert.ok(!b.servers.log.some((l) => /forceload|Marked/.test(l)), 'günlük temiz');
+});
+
+const watch = (b) => { const sent = [], send = b.servers.sendCommand.bind(b.servers); b.servers.sendCommand = (l) => { sent.push(l); return send(l); }; return sent; };
+test('panel: girer girmez düşen oyuncu fark edilir ve güvenli yere alınır', async (t) => {
+  const told = [], { a, b } = await server(t, { notify: (...x) => told.push(x) }), dir = b.server.now.dir, id = offlineId('Ada'), world = path.join(dir, 'world'), file = path.join(world, 'players', 'data', `${id}.dat`);
+  const put = async (nbt) => { await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, writeNbt({ root: parseSnbt(nbt) })); }, now = async () => readNbt(await fs.readFile(file)).root, pos = async () => toSnbt(get(await now(), 'Pos'));
+  await fs.writeFile(path.join(dir, 'usercache.json'), JSON.stringify([{ name: 'Ada', uuid: id }]));
+  await put(`{Inventory:[${SWORD}],XpLevel:18,Pos:[0.06d,48.0d,1.53d],Motion:[0.0d,-1.0d,0.0d],Dimension:"minecraft:the_end",fall_distance:9.0d,respawn:{pos:[I;194,75,-3193],dimension:"minecraft:overworld"}}`);
+  // Atılan oyuncu takılmış sayılmaz.
+  for (let i = 0; i < 3; i++) { b.servers.sendCommand(`gir Bora 127.0.0.1`); await until(() => b.con.people.has('Bora'), 'girdi'); await b.panel.press({ is: 'at', name: 'Bora' }); await until(() => !b.con.people.has('Bora'), 'atıldı'); }
+  assert.equal(b.panel.view().stuck, null);
+  for (let i = 0; i < 3; i++) { assert.equal(b.panel.stuck, null); b.servers.sendCommand(`gir Ada ${a.me().ip}`); await until(() => b.con.people.has('Ada'), 'girdi'); b.servers.sendCommand('dus Ada'); await until(() => !b.con.people.has('Ada'), 'düştü'); }
+  await until(() => b.panel.view().stuck?.name === 'Ada', 'fark edildi');
+  assert.deepEqual(told, [['takildi', 'Ada']]);
+  await b.panel.press({ is: 'kurtar', name: 'Ada' });
+  const r = await now();
+  assert.deepEqual([toSnbt(get(r, 'Pos')), get(r, 'Dimension').v, get(r, 'fall_distance').v, get(r, 'Inventory').v.length, get(r, 'XpLevel').v, get(r, 'respawn', 'pos').v.map(Number), b.panel.view().stuck], ['[194.5d,75.6d,-3192.5d]', 'minecraft:overworld', 0, 1, 18, [194, 75, -3193], null]);
+  // Geri getirme yalnız yerini döndürür; sonradan kazandığı kalır.
+  get(r, 'XpLevel').v = 25;
+  await fs.writeFile(file, writeNbt({ root: r }));
+  const { trash } = await b.panel.see({ tab: 'oyuncular' });
+  assert.deepEqual(trash[0].parts, ['konum']);
+  await b.panel.press({ is: 'veriGeri', at: trash[0].at });
+  assert.deepEqual([await pos(), get(await now(), 'XpLevel').v], ['[0.06d,48d,1.53d]', 25]);
+  // Yatağının dibinde takıldıysa ya da yatağı yoksa dünyanın doğma noktasına gider.
+  await fs.writeFile(path.join(world, 'level.dat'), writeNbt({ root: parseSnbt('{Data:{SpawnX:10,SpawnY:65,SpawnZ:-4}}') }));
+  const [x, y, z] = await spawn(world), home = `[${x + 0.5}d,${y}d,${z + 0.5}d]`;
+  await put('{Pos:[195.0d,75.0d,-3190.0d],Dimension:"minecraft:overworld",respawn:{pos:[I;194,75,-3193],dimension:"minecraft:overworld"}}');
+  await b.panel.press({ is: 'kurtar', name: 'Ada' });
+  assert.equal(await pos(), home);
+  await put('{Pos:[195.0d,75.0d,-3190.0d],Dimension:-1,SpawnX:5,SpawnY:60,SpawnZ:5,SpawnDimension:"minecraft:the_nether"}');
+  await b.panel.press({ is: 'kurtar', name: 'Ada' });
+  assert.deepEqual([await pos(), get(await now(), 'Dimension').v, get(await now(), 'SpawnX').v], [home, 0, 5]);
+});
+
+test('panel: hız düşünce canlı doğması durur, düzelince açılır; kapanınca kural kapalı kalmaz', async (t) => {
+  const { a, b } = await server(t), rule = () => b.con.rules.dogma, mark = path.join(b.server.now.dir, 'world', 'nearlan-onlem.json');
+  b.servers.sendCommand(`gir Ada ${a.me().ip}`);
+  await until(() => b.con.people.has('Ada') && rule() === true, 'kural okundu');
+  b.panel.since -= 200000;
+  b.servers.sendCommand('hiz 60'); // 16,7: uyarı sınırının üstünde ama yavaşlıyor
+  await until(() => b.panel.calm && rule() === false, 'durdu', 10000);
+  await until(() => fs.stat(mark).catch(() => null), 'işaret kondu');
+  assert.equal(b.panel.alert, null);
+  assert.equal(typeof (await b.panel.see({ tab: 'performans' })).calm, 'number');
+  b.servers.sendCommand('hiz 10');
+  b.panel.calm.at -= 200000;
+  await until(() => !b.panel.calm && rule() === true, 'açıldı', 10000);
+  await until(() => fs.stat(mark).then(() => false, () => true), 'işaret kalktı');
+  // Önlem sürerken kapanan sunucunun dünyası yeniden açılınca kural geri gelir.
+  await fs.writeFile(mark, '{"rule":"spawn_mobs"}');
+  b.servers.sendCommand('gamerule spawn_mobs false');
+  await until(() => rule() === false, 'kapandı');
+  await b.panel.begin();
+  await until(() => rule() === true, 'geri açıldı');
+  // Kuralı kişi kapattıysa ya da önlem kapalıysa dokunulmaz.
+  await b.panel.press({ is: 'onlem', value: 'dogma', on: false });
+  b.panel.since -= 200000;
+  b.servers.sendCommand('hiz 60');
+  await until(() => b.panel.speeds.slice(-3).length === 3 && b.panel.speeds.slice(-3).every((s) => s.tps < 17), 'yavaş', 10000);
+  assert.equal(b.panel.calm, null);
+});
+
+test('panel: yerdeki eşya temizliği açılınca haber verip siler, ölenin eşyası işaretlenir', async (t) => {
+  const { a, b } = await server(t, { sweepMs: 1500, words: { temizlik: () => 'Eşyalar siliniyor ğ' } }), sent = watch(b), KILL = 'kill @e[type=item,tag=!nearlan_olum]';
+  b.servers.sendCommand(`gir Ada ${a.me().ip}`);
+  b.servers.sendCommand('yerde 700');
+  await until(() => b.con.people.has('Ada'), 'girdi');
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.ok(!sent.some((l) => l.startsWith('kill') || l.startsWith('tellraw')), 'kapalıyken dokunulmaz');
+  await b.panel.press({ is: 'onlem', value: 'esya', on: true });
+  b.servers.sendCommand('ol Ada');
+  await until(() => sent.includes('execute at Ada run tag @e[type=item,distance=..16] add nearlan_olum'), 'işaretlendi');
+  await until(() => sent.includes(KILL), 'silindi', 10000);
+  const warn = sent.findIndex((l) => l.startsWith('tellraw'));
+  assert.ok(warn >= 0 && warn < sent.indexOf(KILL));
+  assert.equal(JSON.parse(sent[warn].slice('tellraw @a '.length)).text, '[Nearlan] Eşyalar siliniyor ğ');
+  assert.ok(/^[\x20-\x7e]+$/.test(sent[warn]));
+  await until(() => b.panel.events.some((e) => e.kind === 'temizlendi' && e.n === 700), 'olay');
+  b.servers.sendCommand('yerde 90');
+  await new Promise((r) => setTimeout(r, 4000));
+  assert.equal(sent.filter((l) => l === KILL).length, 1, 'az eşya silinmez');
+  await b.panel.begin();
+  assert.equal(b.panel.care.esya, true, 'ayar hatırlanır');
 });

@@ -111,7 +111,7 @@ test('ekleme: yükleyici kurulur, sürüm değişince kapanır, geri dönünce a
   await hand.add(hand.view().found[0].key);
   assert.deepEqual(await names(), ['jade.jar']);
   assert.equal(JSON.parse(await fs.readFile(path.join(mc, 'launcher_profiles.json'), 'utf8')).profiles.nearlan.lastVersionId, 'fabric-loader-0.20.1-1.21.1');
-  assert.deepEqual(mods.view().hand, [{ file: 'jade.jar', title: 'JADE', number: '1.0', on: true, paused: false }]);
+  assert.deepEqual(mods.view().hand, [{ safe: null, file: 'jade.jar', title: 'JADE', number: '1.0', on: true, paused: false }]);
   assert.deepEqual(mods.view().foreign, []);
   await mods.setVersion('1.21.4');
   assert.deepEqual([await names(), mods.view().hand[0].on], [['jade.jar.kapali'], false]);

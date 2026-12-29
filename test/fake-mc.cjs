@@ -33,7 +33,8 @@ const say = (t) => console.log(`[12:00:00] [Server thread/INFO]: ${t}`), reply =
 const s = net.createServer((c) => { c.on('error', () => {}); c.on('data', () => c.write('{}')); });
 s.listen(Number(conf['server-port']), conf['server-ip'], () => say('Done (1.234s)! For help, type "help"'));
 /** Panelin ve haritanın soruları: gerçek sunucunun (26.4) yanıt biçimiyle. */
-const men = new Map(), rules = { keep_inventory: false, mob_griefing: true, advance_time: true };
+const men = new Map(), rules = { keep_inventory: false, mob_griefing: true, advance_time: true, spawn_mobs: true };
+let lying = 0;
 let level = conf.difficulty ?? 'normal', ms = 20, frozen = false;
 const big = (s) => s[0].toUpperCase() + s.slice(1), dims = ['minecraft:overworld', 'minecraft:the_nether', 'minecraft:the_end'], modes = ['survival', 'creative', 'adventure', 'spectator'];
 function ask(l) {
@@ -41,6 +42,7 @@ function ask(l) {
   if ((m = /^gir (\w+) (\S+)$/.exec(l))) { men.set(m[1], { pos: [0.5, 64, 0.5], d: 0, mode: 0, death: null, inv: '[]', ender: '[]' }); say(`${m[1]}[/${m[2]}:50000] logged in with entity id 7 at (0.5, 64.0, 0.5)`); return say(`${m[1]} joined the game`); }
   if ((m = /^git (\w+) (\S+) (\S+) (\S+) (\d)$/.exec(l))) { Object.assign(men.get(m[1]), { pos: m.slice(2, 5).map(Number), d: Number(m[5]) }); return reply('oldu'); }
   if ((m = /^ol (\w+)$/.exec(l))) { const p = men.get(m[1]); p.death = { d: p.d, pos: p.pos.map(Math.floor) }; p.inv = '[]'; return say(`${m[1]} fell from a high place`); }
+  if ((m = /^dus (\w+)$/.exec(l))) { men.delete(m[1]); say(`${m[1]} lost connection: Disconnected`); return say(`${m[1]} left the game`); }
   if ((m = /^kick (\w+)/.exec(l))) { men.delete(m[1]); say(`${m[1]} lost connection: Kicked by an operator`); say(`${m[1]} left the game`); return reply(`Kicked ${m[1]}: Kicked by an operator`); }
   if ((m = /^ekle (\w+) (inv|ender) (.*)$/.exec(l))) { const p = men.get(m[1]); p[m[2]] = p[m[2]] === '[]' ? `[${m[3]}]` : `${p[m[2]].slice(0, -1)}, ${m[3]}]`; return undefined; }
   if ((m = /^esya (\w+) (inv|ender) (.*)$/.exec(l))) { men.get(m[1])[m[2]] = m[3]; return undefined; }
@@ -48,6 +50,9 @@ function ask(l) {
   if ((m = /^execute as @a run data get entity @s (\w+) (\d+)$/.exec(l))) { for (const n of men.keys()) reply(`${m[1]} on ${n} after scale factor of ${m[2]}.00 is ${{ Health: 17.5, foodLevel: 14, XpLevel: 31 }[m[1]] * m[2]}`); return undefined; }
   if (l === 'execute as @a run data get entity @s Inventory') { for (const [n, p] of men) reply(`${n} has the following entity data: ${p.inv}`); return undefined; }
   if (l === 'execute if entity @e') return reply('Test passed, count: 312');
+  if ((m = /^yerde (\d+)$/.exec(l))) { lying = Number(m[1]); return undefined; }
+  if (l === 'execute if entity @e[type=item,tag=!nearlan_olum]') return reply(lying ? `Test passed, count: ${lying}` : 'Test failed');
+  if (l === 'kill @e[type=item,tag=!nearlan_olum]') { const n = lying; lying = 0; return reply(`Killed ${n} entities`); }
   if (l === 'execute if entity @e[type=item]') return reply('Test failed');
   if ((m = /^forceload (add|remove) (-?\d+) (-?\d+) (-?\d+) (-?\d+)$/.exec(l))) {
     const [a, b, c, d] = m.slice(2).map((x) => Math.floor(Number(x) / 16)), n = (c - a + 1) * (d - b + 1);
