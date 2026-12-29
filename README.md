@@ -12,9 +12,6 @@ The Microsoft Store version never asks for administrator rights and has only the
 
 **Guide in your language:** [English](docs/guide/en.md) · [Türkçe](docs/guide/tr.md) · [Español](docs/guide/es.md) · [Português (Brasil)](docs/guide/pt.md) · [Deutsch](docs/guide/de.md) · [Français](docs/guide/fr.md) · [Italiano](docs/guide/it.md) · [Русский](docs/guide/ru.md) · [日本語](docs/guide/ja.md) · [한국어](docs/guide/ko.md) · [简体中文](docs/guide/zh.md)
 
-> [!WARNING]
-> **v0.9.5 is new and not stable.** It passed automated tests, but nobody has played with friends on it yet. Keep your own backup of worlds you care about.
-
 **Beta.** The chosen person starts the server inside the game, and Nearlan finds it and opens it only to the room. For Minecraft Java, Nearlan can also run the server itself. It has been used to play Minecraft Java between two homes. Other games haven't been tried yet.
 
 https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
@@ -29,7 +26,9 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 - Has a friends list with invitations, room chat, and file sharing up to 4 GB.
 - Finds out why you can't connect and tells you what to do.
 - Runs a Minecraft Java server with one click. If the host leaves or loses their connection, the server continues on a friend's PC, and so does the room.
-- Draws a live map of the Minecraft world with your friends and the places you mark, for everyone or only for you. Nobody needs a mod, and anyone can hide their location.
+- Draws a live map of the Minecraft world with your friends and the places you mark, for everyone or only for you. Nobody needs a mod, and anyone can hide their location. It shows the way to a place, with the shortcut through the Nether, and can display the direction inside the game.
+- Lists the bosses added by the server's mods and who defeated them.
+- Shows whose mods match the room's list, and raises the game's memory with one button when there are too many mods for it.
 - Gives the person running the one-click server a panel without typing commands: players and their items, server speed, crowded places, world rules, backups, a welcome kit for newcomers and who played how much. It can prepare the map while nobody plays and remove far places nobody uses.
 - Updates mods with a way back: if the server doesn't open with the new versions, the old ones return. You can also change mod settings with switches, look up recipes, find unused mods and see what changed when.
 - Checks lesser-known mods for signs of malware before installing them, and warns about mods that are known to clash.

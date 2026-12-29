@@ -1,34 +1,32 @@
 https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 
-> [!WARNING]
-> **This version is new and not stable.** It passed automated tests, but nobody has played with friends on it yet.
->
-> The new server tools were tested with a stand-in server. Not tried yet: moving a stuck player, pausing mobs and cleaning up items on a real modded server. Keep your own backup of worlds you care about.
-
 To update from v0.5 or later, click **Update** on the home screen. If something breaks, choose **Settings → Report a problem** or [open an issue](https://github.com/soulforcode/nearlan/issues).
 
-## New: mods are checked before they are installed
+Coming from v0.9.4 or older? You also get the mod scan, the clash warning and the new server tools from [v0.9.5](https://github.com/soulforcode/nearlan/releases/tag/v0.9.5-beta).
 
-- **Mod scan:** mods with fewer than 500,000 downloads are checked for signs of malware on your PC before they are installed. This includes files you downloaded from CurseForge yourself and mods from a friend's list.
-- **A label on every mod:** **Safe** is a well-known mod that isn't scanned. **Undetected** means nothing known was found. If a file is suspicious, Nearlan says why and asks you. A malicious file is deleted.
-- Mods you already have are checked too.
-- **Clash warning:** Nearlan warns you when two mods do the same job, when an author says a mod doesn't work with another one, and about a few combinations known to crash servers.
+## New: find your way
 
-This is a simple check, not an antivirus. **Undetected** is not a guarantee.
+- **Directions on the map:** click a mark, a friend or any empty spot to see how far it is. For far places Nearlan shows the shorter way through the Nether and where to build the portal.
+- **Show in game:** the direction and distance appear at the bottom of your own screen while you play. Nobody needs a mod, and the others don't see it.
+- If you use Xaero's Minimap, you also get a waypoint in the chat.
 
-## New in the server panel
+## New: bosses
 
-- **Stuck player:** if someone drops out again and again right after joining, Nearlan offers to move them to their bed or the world spawn. Items, level and bed stay the same.
-- **Stop lag before it starts:** when the server slows down, new mobs stop spawning until it recovers. This is on by default.
-- **Clean up items on the ground:** above 500 items, players are warned and the items are deleted after 1 minute. Items dropped by dead players are kept. This is off by default, because deleted items don't come back.
-- **Restart the server** with one button. Players see a message first.
+If the server's mods add bosses, the server panel lists them by mod, with who defeated each one. Without such mods the tab doesn't appear. Mods that don't mark their bosses clearly may be missing from the list.
+
+## New: is everyone ready?
+
+- The member list shows whose mods match the room's list.
+- If your game has too little memory for your mods, one button raises it. This changes only the Nearlan profile in Minecraft Launcher. Other launchers aren't checked.
+- If the mod loader is missing, one button installs it again.
 
 ## Install
 
-Download `Nearlan-beta-v0.9.5-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
+Download `Nearlan-beta-v0.9.6-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
 
 ## Good to know
 
+- The directions inside the game and the Xaero waypoint were tested with a stand-in server, not in a real game yet.
 - Windows SmartScreen or your antivirus may warn you, because the app isn't signed. Don't turn off your antivirus.
 - 64-bit Windows only. Tested on Windows 11.
 - Mods run like programs. Only install mods and packs you trust.
