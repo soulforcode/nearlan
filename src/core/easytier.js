@@ -147,7 +147,19 @@ export class EasyTierCli {
     }
   }
   peers() { return this.run(['peer'], { json: true }); }
-  setAcl(ports, ip) { return this.run(['acl', 'set', buildAcl(ports, ip)]); }
+  /** EasyTier listeyi ara sıra "ACL update failed" diye geri çevirir; kısa aralıkla yinelenir. İstekler sıraya girer ki yinelenen eski liste yenisinin üstüne yazmasın. */
+  setAcl(ports, ip, wait = 400) {
+    const job = (this.aclJob ?? Promise.resolve()).catch(() => {}).then(async () => {
+      for (let i = 1; ; i++) {
+        try { return await this.run(['acl', 'set', buildAcl(ports, ip)]); } catch (e) {
+          if (i === 4) throw e;
+          await new Promise((r) => setTimeout(r, wait * i));
+        }
+      }
+    });
+    this.aclJob = job;
+    return job;
+  }
   addForward(proto, local, dst) { return this.run(['port-forward', 'add', proto, local, dst]); }
   removeForward(proto, local, dst) { return this.run(['port-forward', 'remove', proto, local, dst]); }
 }

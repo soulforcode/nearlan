@@ -10,18 +10,19 @@ import { cleanLooks, looksKey } from './looks.js';
 import { ICONS } from '../ui/themes.js';
 import { cleanSample } from './live.js';
 import { cleanFace } from './face.js';
-import { cleanPhoto } from './photo.js';
+import { cleanLookCard } from './look.js';
+import { cleanFrame, cleanMove, cleanPhoto } from './photo.js';
 import { cleanWorld, continues, isRev } from './world-info.js';
 import { cleanMcs, heirs, nextHost } from './mc-room.js';
 import { cleanFit } from './ready.js';
 
 export const PROTOCOL = 2;
 export const MAX_MEMBERS = 10;
-/** Bu uygulamanın odada anladığı ek özellikler (5: sohbet, dosya, dünya, canlı ölçüm; 6: shader ve doku paketi, oda simgesi, mod paketi; 7: sunucunun ve odanın devri; 8: sohbette CurseForge modları; 9: profil fotoğrafı, giriş izni). Eski sürümlerde yoktur. */
-export const LEVEL = 9;
+/** Bu uygulamanın odada anladığı ek özellikler (5: sohbet, dosya, dünya, canlı ölçüm; 6: shader ve doku paketi, oda simgesi, mod paketi; 7: sunucunun ve odanın devri; 8: sohbette CurseForge modları; 9: profil fotoğrafı, giriş izni; 10: sohbette kendi yapılan arayüz; 11: profil çerçevesi, hareketli fotoğraf ve arka plan). Eski sürümlerde yoktur. */
+export const LEVEL = 11;
 const hash = (s) => createHash('sha256').update(s).digest('hex');
 export const KINDS = ['minecraft', 'diger'];
-const CHAT_KEEP = 200, CHAT_LENGTH = 500, MAX_FILE = 4 * 1024 ** 3;
+const CHAT_KEEP = 200, CHAT_LENGTH = 500, MAX_FILE = 4 * 1024 ** 3, MAX_LOOKS = 5;
 const MAX_ASKS = 10, ASK_MS = 5 * 60000, PASS_MS = 10 * 60000;
 
 export function cleanName(s) {
@@ -321,8 +322,9 @@ export class RoomHost extends EventEmitter {
         return;
       }
       case 'foto': {
-        const photo = cleanPhoto(msg.foto);
-        if (photo === (m.photo ?? null)) return;
+        const photo = cleanPhoto(msg.foto), same = photo === (m.photo ?? null), style = { round: msg.daire === true, frame: cleanFrame(msg.cerceve), move: photo && cleanMove(msg.hareket) };
+        if (JSON.stringify(style) !== JSON.stringify({ round: Boolean(m.round), frame: m.frame ?? null, move: m.move ?? null })) { Object.assign(m, style); if (same) this.changed(); }
+        if (same) return;
         m.photo = photo;
         m.photoKey = photo && hash(photo).slice(0, 16);
         // Fotoğraf bir kez gider; odanın her değişiminde yalnız anahtarı yinelenir.
@@ -437,6 +439,11 @@ export class RoomHost extends EventEmitter {
         if (card && m.peer && this.mayTalk(m)) this.addChat({ by: m.id, name: m.name, text: cleanChat(msg.metin) || 'CurseForge', mods: card });
         return;
       }
+      case 'arayuz': {
+        const look = cleanLookCard(msg.kart);
+        if (look && (m.peer || !look.file) && this.mayTalk(m)) this.addChat({ by: m.id, name: m.name, text: `🎨 ${look.look.name || 'Nearlan'}`, look });
+        return;
+      }
       case 'dunya': return this.setWorld(m, msg);
       case 'dunyaDurum': {
         const rev = isRev(msg.rev) ? msg.rev : null;
@@ -469,6 +476,7 @@ export class RoomHost extends EventEmitter {
     this.chat = [...this.chat, entry].slice(-CHAT_KEEP);
     // Sonradan girene geçmiş tek mesajda gider; eski kartların yalnızca yazısı kalır ki sığsın.
     if (e.mods) for (const old of this.chat.filter((x) => x.mods).slice(0, -MAX_CARDS)) this.chat[this.chat.indexOf(old)] = (({ mods, ...rest }) => rest)(old);
+    if (e.look) for (const old of this.chat.filter((x) => x.look).slice(0, -MAX_LOOKS)) this.chat[this.chat.indexOf(old)] = (({ look, ...rest }) => rest)(old);
     for (const m of this.members.values()) m.channel?.send({ t: 'sohbet', liste: [entry] });
   }
   setKind(kind) {
@@ -678,7 +686,7 @@ export class RoomHost extends EventEmitter {
   say(text) { this.note = { text, at: Date.now() }; }
   memberViews() {
     return [...this.members.values()].map((m) => ({
-        id: m.id, name: m.name, face: m.face ?? null, photo: m.photoKey ?? null, may: m.owner ? null : cleanMay(m.may), ip: m.ip, owner: m.owner, online: m.online, ready: m.ready,
+        id: m.id, name: m.name, face: m.face ?? null, photo: m.photoKey ?? null, round: Boolean(m.round), frame: m.frame ?? null, move: m.move ?? null, may: m.owner ? null : cleanMay(m.may), ip: m.ip, owner: m.owner, online: m.online, ready: m.ready,
         net: m.net, mode: m.mode, netError: m.netError, netStep: m.netStep ?? null, path: m.owner ? null : m.path?.() ?? null,
         mods: this.mods ? m.modKey === this.mods.key : null,
         fit: m.fit ?? null,

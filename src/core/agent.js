@@ -5,6 +5,7 @@ import os from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { MeasureServices, blast, pingInternet, pingTarget } from './measure.js';
 import { LEVEL, PROTOCOL, cleanName, cleanText } from './room-host.js';
+import { cleanLookCard } from './look.js';
 import { cleanPhoto } from './photo.js';
 import { cleanCard } from './mod-list.js';
 import { fillTemplate, recipePorts, resolveOptions } from './recipes.js';
@@ -32,9 +33,9 @@ export class Agent extends EventEmitter {
    * network: SimpleNetwork ya da FullNetwork, startNet: ağ başlatma değerleri
    * getRecipes: () => [{ recipe, sha, approved }], servers: ServerManager
    */
-  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, modFit = () => null, getFace = () => null, getPhoto = () => null, hasLooks = () => false, peerId = null, liveMs = 4000, readLoad }) {
+  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, modFit = () => null, getFace = () => null, getPhoto = () => null, getRound = () => false, getFrame = () => null, getMove = () => null, hasLooks = () => false, peerId = null, liveMs = 4000, readLoad }) {
     super();
-    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey, modFit, getFace, getPhoto, hasLooks, peerId });
+    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey, modFit, getFace, getPhoto, getRound, getFrame, getMove, hasLooks, peerId });
     this.photos = new Map(); // anahtar → fotoğraf
     this.chat = [];
     this.live = null; // oda sahibinden gelen canlı tablo
@@ -107,7 +108,7 @@ export class Agent extends EventEmitter {
         return this.followServer();
       case 'sohbet': {
         const last = this.chat.at(-1)?.no ?? 0;
-        const fresh = (Array.isArray(m.liste) ? m.liste : []).filter((x) => x?.no > last && typeof x.name === 'string').map(({ mods, ...x }) => { const card = mods && cleanCard(mods); return card ? { ...x, mods: card } : x; });
+        const fresh = (Array.isArray(m.liste) ? m.liste : []).filter((x) => x?.no > last && typeof x.name === 'string').map(({ mods, look, ...x }) => { const card = mods && cleanCard(mods), l = look && cleanLookCard(look); return { ...x, ...(card && { mods: card }), ...(l && { look: l }) }; });
         if (!fresh.length) return;
         this.chat = [...this.chat, ...fresh].slice(-300);
         this.emit('chat', fresh.filter((x) => x.by !== this.self?.id));
@@ -132,7 +133,7 @@ export class Agent extends EventEmitter {
   /** Adın yanında görünen yüz değişti. */
   reportFace() { this.send({ t: 'yuz', yuz: this.getFace() }); }
   /** Eski sürümlü oda bu mesajı tanımaz, yok sayar; orada yüz ya da harf görünür. */
-  reportPhoto() { this.send({ t: 'foto', foto: this.getPhoto() }); }
+  reportPhoto() { this.send({ t: 'foto', foto: this.getPhoto(), daire: this.getRound() || undefined, cerceve: this.getFrame() ?? undefined, hareket: this.getMove() ?? undefined }); }
 
   // ---- giriş izni ----
   answerJoin(id, yes) { this.send({ t: 'izin', id, kabul: yes }); }
@@ -155,6 +156,7 @@ export class Agent extends EventEmitter {
   // ---- sohbet, dünya, canlı ölçüm ----
   say(text) { this.send({ t: 'sohbet', metin: text }); }
   offerMods(card, text) { this.send({ t: 'modKart', kart: card, metin: text }); }
+  offerLook(card) { this.send({ t: 'arayuz', kart: card }); }
   offerFile({ id, name, size }) { this.send({ t: 'dosya', id, ad: name, boyut: size }); }
   shareWorld(w) { this.send({ t: 'dunya', paket: w }); }
   reportWorld(rev) { this.send({ t: 'dunyaDurum', rev }); }
