@@ -442,7 +442,7 @@ const land = chunk([section(4, ground)]);
 async function putWorld(x) {
   const dir = path.join(x.mc, 'saves', 'Köy');
   await fs.mkdir(path.join(dir, 'region'), { recursive: true });
-  await fs.writeFile(path.join(dir, 'level.dat'), gzipSync(tag(10, '', tag(10, 'Data', tag(10, 'Version', tag(8, 'Name', str('26.4.1')), end), tag(8, 'LevelName', str('Köy')), end), end)));
+  await fs.writeFile(path.join(dir, 'level.dat'), gzipSync(tag(10, '', tag(10, 'Data', tag(10, 'Version', tag(8, 'Name', str('26.4.1')), end), tag(8, 'LevelName', str('Köy')), ...[['SpawnX', 8], ['SpawnY', 70], ['SpawnZ', 8]].map(([n, v]) => { const i = Buffer.alloc(4); i.writeInt32BE(v); return tag(3, n, i); }), end), end)));
 }
 /** Denemenin açtığı uygulamayı ve alt süreçlerini dondurur ya da çözer: karşıdakiler için internetin gitmesiyle aynıdır. */
 function suspend(x, on) {
@@ -560,6 +560,29 @@ async function toolTour(tab) {
   const part = async (name, f) => { try { await f(); check('yeni: ' + name, true); } catch (e) { check('yeni: ' + name, false, e.message.slice(0, 700)); for (const x of [a, b]) if (await x.js("Boolean(document.querySelector('#pencere[open]'))")) await x.click('pencere-kapat').catch(() => {}); } };
   await fs.mkdir(path.join(dir, 'world', 'stats'), { recursive: true });
   for (const [i, u] of cache.entries()) await fs.writeFile(path.join(dir, 'world', 'stats', u.uuid + '.json'), JSON.stringify({ stats: { 'minecraft:custom': { 'minecraft:play_time': 90000 * (i + 2), 'minecraft:deaths': 3 + i, 'minecraft:mob_kills': 41 }, 'minecraft:mined': { 'minecraft:stone': 1240 } } }));
+  await part('takılan oyuncu güvenli yere alındı', async () => {
+  const say = (l) => b.js(`window.nearlan.yap('mcKomut', ${JSON.stringify(l)})`);
+  for (let i = 0; i < 3; i++) { await say('gir Deniz 127.0.0.1'); await sleep(700); await say('dus Deniz'); await sleep(700); }
+  await b.until("document.querySelector('[data-k=spkurtar]')", 'takıldı uyarısı', 15000);
+  await b.shot('yeni-takildi');
+  await b.click('spkurtar');
+  await b.until("!document.querySelector('[data-k=spkurtar]')", 'uyarı kalktı', 15000);
+  const now = gunzipSync(await fs.readFile(path.join(dir, 'world', 'playerdata', cache[1].uuid + '.dat')));
+  if (now.equals(gunzipSync(dat))) throw new Error('oyuncunun yeri değişmedi');
+  });
+  await part('yerdeki eşyalar için geri sayım', async () => {
+  const say = (l) => b.js(`window.nearlan.yap('mcKomut', ${JSON.stringify(l)})`);
+  await b.click('spac').catch(() => {});
+  await tab(b, 'performans');
+  await b.click('spon-esya');
+  await say('yerde 700');
+  await b.until("window.nearlan.yap('spBak',{tab:'performans'}).then(r=>r.value.sweep>0)", 'geri sayım', 60000);
+  await b.shot('yeni-onlem');
+  await b.click('spon-esya');
+  await b.until("window.nearlan.yap('spBak',{tab:'performans'}).then(r=>r.value.sweep===null&&r.value.care.esya===false)", 'kapatınca silinmedi', 15000);
+  await say('yerde 0');
+  await b.click('geri');
+  });
   await part('sıralama', async () => {
   await b.click('spac');
   await tab(b, 'performans');
@@ -739,6 +762,16 @@ async function mapScenario() {
   await b.has('Konumunu gizliyor', 'gizlendi', 30000);
   check('konumunu gizleyen haritadan kalktı, kendisi görmeyi sürdürüyor', !(await b.js("Boolean(document.querySelector('.oyuncu:not([data-ben])'))")) && await a.js("Boolean(document.querySelector('.oyuncu[data-ben]'))"));
   await b.click('spac');
+  check('zorluk komutu günlükteydi', (await b.state()).localServer.log.includes('> difficulty hard'));
+  await b.click('spybas');
+  await b.click('onay-evet');
+  await b.until("window.nearlan.yap('durum').then(r=>r.value.localServer.status!=='calisiyor')", 'sunucu kapandı', 30000);
+  await b.until("window.nearlan.yap('durum').then(r=>r.value.localServer.status==='calisiyor')", 'sunucu yeniden açıldı', 60000);
+  await a.until("window.nearlan.yap('durum').then(r=>r.value.session.connect?.reachable===true)", 'arkadaş yeniden ulaşıyor', 60000);
+  check('sunucu tek düğmeyle yeniden başladı', true);
+  await b.js("window.nearlan.yap('mcKomut','gir Defne 127.0.0.1')");
+  if (!(await b.js("Boolean(document.querySelector('[data-k=spt-oyuncular]'))"))) await b.click('spac');
+  await b.until("window.nearlan.yap('spBak',{tab:'genel'}).then(r=>r.value.people.some(p=>p.name==='Defne'))", 'oyuncu yine panelde', 30000);
   await tab(b, 'oyuncular');
   await b.click('spo-Defne');
   await b.click('pna-Defne');
@@ -746,7 +779,7 @@ async function mapScenario() {
   await b.until("window.nearlan.yap('spBak',{tab:'genel'}).then(r=>!r.value.people.some(p=>p.name==='Defne'))", 'oyuncu atıldı');
   await b.click('geri');
   const log = (await b.state()).localServer.log;
-  check('panel komutları günlükte, Nearlan\'ın soruları değil', log.includes('> difficulty hard') && log.includes('> kick Defne') && !log.some((l) => l.includes('entity data')), log.filter((l) => l.startsWith('>')).join(' '));
+  check('panel komutları günlükte, Nearlan\'ın soruları değil', log.includes('> kick Defne') && !log.some((l) => l.includes('entity data')), log.filter((l) => l.startsWith('>')).join(' '));
   await b.click('dur');
   await b.click('onay-evet');
   await a.has('Sunucu kapalı', 'sunucu kapanınca son harita', 60000);
