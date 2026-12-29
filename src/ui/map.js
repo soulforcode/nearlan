@@ -10,7 +10,7 @@ const st = { room: null, on: false, seq: 0, ...fresh() };
 
 /** Panelden istenen kırmızı yerler: kalabalık noktalar [{ d, x, z, n }] ya da silinecek bölgeler [[d, x, z]]. */
 const red = { hot: [], cut: [] };
-export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmRow, ask, confirmed, faces, morph }) {
+export function createMap({ h, btn, act, say, nf, getV, render, goBack, mcLook, confirmRow, ask, confirmed, faces, morph }) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let el = null, fly = 0, drag = null, frame = 0;
 
@@ -91,7 +91,7 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
     g.clearRect(0, 0, w, hh);
     // Gezilmemiş yerlerde Minecraft'ın 16 blokluk ızgarası soluk noktalarla görünür.
     const step = 16 * st.s;
-    g.fillStyle = '#1b2224';
+    g.fillStyle = mcLook() ? getComputedStyle(el.box).getPropertyValue('--koyu') : '#1b2224';
     if (step > 9) for (let X = ((sx(0) % step) + step) % step; X < w; X += step) for (let Z = ((sz(0) % step) + step) % step; Z < hh; Z += step) g.fillRect(X - 0.75, Z - 0.75, 1.5, 1.5);
     for (const [k, q] of want(w, hh)) {
       const big = st.imgs.get(k)?.bmp, small = st.imgs.get(`${k}k`)?.bmp, bmp = st.s * d < SMALL ? small ?? big : big ?? small;
@@ -177,7 +177,7 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
   const since = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? t`az önce` : m < 60 ? t`${m} dakika önce` : m < 1440 ? t`${Math.round(m / 60)} saat önce` : t`${Math.round(m / 1440)} gün önce`; };
   function people() {
     const S = getV().session, m = st.data?.map;
-    return (m?.people ?? []).map((p) => { const x = S.room.members.find((k) => k.id === p.u), mine = p.u !== null && p.u === st.data.self; return { key: `p:${p.n}`, name: x?.name ?? p.n, face: x?.face, head: { name: x?.name ?? p.n, face: x?.face }, me: mine, pos: p.pos, hidden: p.hidden, person: true, death: p.death }; })
+    return (m?.people ?? []).map((p) => { const x = S.room.members.find((k) => k.id === p.u), mine = p.u !== null && p.u === st.data.self; return { key: `p:${p.n}`, name: x?.name ?? p.n, head: { name: x?.name ?? p.n, face: x?.face, photo: x?.photo }, me: mine, pos: p.pos, hidden: p.hidden, person: true, death: p.death }; })
       .sort((a, b) => b.me - a.me || a.name.localeCompare(b.name));
   }
   function places() {
@@ -281,10 +281,12 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
     if (m?.blind) return h('p.kucuk.soluk.icerlek', {}, t`Bu Minecraft sürümü oyuncuların yerini vermiyor.`);
     return null;
   }
+  const leading = (d) => d.state === 'canli' && d.map.yol?.to && h('div.dhyolda', { role: 'status', 'data-k': 'dhyolda' }, h('span.doldur', {}, t`Yol gösteriliyor: ${d.map.yol.to.name}`), btn(t`Bırak`, () => lead(null), { cls: 'yazi kucuk', busy: 'haritaYol', 'data-k': 'dhyolbirak' }));
   function side(d) {
-    const m = d.map, all = people(), P = places(), hide = d.me.gizli, unknown = m.people.filter((p) => p.u === null);
-    return h('aside.dhsol', {}, h('div.dhbas', {}, h('h2', {}, m.name), h('p.soluk', {}, [m.mc && `Minecraft ${m.mc}`, m.day && t`${nf(m.day)}. gün`].filter(Boolean).join(' · '))), status(d),
-      d.state === 'canli' && m.yol?.to && h('div.dhyolda', { role: 'status', 'data-k': 'dhyolda' }, h('span.doldur', {}, t`Yol gösteriliyor: ${m.yol.to.name}`), btn(t`Bırak`, () => lead(null), { cls: 'yazi kucuk', busy: 'haritaYol', 'data-k': 'dhyolbirak' })),
+    const m = d.map, all = people(), P = places(), hide = d.me.gizli, unknown = m.people.filter((p) => p.u === null), mc = mcLook();
+    if (mc && !st.list && !(d.state === 'canli' && !me() && unknown.length)) { const x = [status(d), leading(d)].filter(Boolean); return x.length > 0 && h('div.dhnot', { 'data-k': 'dhnot' }, x); }
+    return h('aside.dhsol', { 'data-k': 'dhsol' }, h('div.dhbas', {}, h('h2', {}, m.name), h('p.soluk', {}, [m.mc && `Minecraft ${m.mc}`, m.day && t`${nf(m.day)}. gün`].filter(Boolean).join(' · '))), status(d),
+      leading(d),
       d.state === 'canli' && m.live && h('section', {}, h('h3', {}, t`Oyundakiler`), all.length ? h('ul.dhliste', {}, all.map(row)) : h('p.kucuk.soluk.icerlek', {}, t`Şu an oyunda kimse yok.`),
         !me() && unknown.length > 0 && h('label.alan.icerlek', { 'data-k': 'dhkim' }, h('span', {}, t`Oyunda hangisi sensin?`), h('select', { 'data-k': 'dhkims', onchange: async (e) => { if (e.target.value && await act('haritaAyar', { ad: e.target.value })) refresh(); } }, [['', t`Seç`], ...unknown.map((p) => [p.n, p.n])].map(([v, x]) => h('option', { value: v }, x))))),
       h('section', {}, h('h3', {}, t`İşaretli yerler`), P.length ? h('ul.dhliste', {}, P.map(row)) : h('p.kucuk.soluk.icerlek', {}, t`Henüz işaretli yer yok. “Yer işaretle” ile evini ya da madenini ekle; kimin göreceğini sen seçersin.`)),
@@ -303,7 +305,7 @@ export function createMap({ h, btn, act, say, nf, getV, render, goBack, confirmR
       h('div.dhalan', { class: st.marking ? 'isaretle' : '' }, h('div.dh', { 'data-sabit': '', 'data-k': 'dh' }),
         !drawn && !m.busy && h('p.dhyok', {}, t`Burası henüz gezilmemiş.`),
         (red.cut.length > 0 || red.hot.length > 0) && h('div.dhkirmizi', { role: 'status' }, h('span', {}, red.cut.length ? t`Kırmızı yerler silinecek; gidilince yeniden oluşur.` : t`Kırmızı yerler en kalabalık olanlar.`), btn(t`Kapat`, () => { red.cut = red.hot = []; render(); }, { cls: 'yazi kucuk', 'data-k': 'dhkirmizik' })),
-        h('div.dhustte', { role: 'group', 'aria-label': t`Boyut` }, dim(0), dim(1), dim(2)),
+        h('div.dhustte', { role: 'group', 'aria-label': t`Boyut` }, dim(0), dim(1), dim(2), mcLook() && btn([icon('liste'), t`Liste`], () => { st.list = !st.list; render(); }, { cls: st.list ? 'secili dhac' : 'dhac', 'aria-pressed': Boolean(st.list), 'data-k': 'dhliste' })),
         canMark && h('div.dhisaret', {}, st.marking && h('span', { role: 'status' }, t`Haritada bir yere tıkla`), btn(st.marking ? t`Vazgeç` : t`Yer işaretle`, () => { Object.assign(st, { marking: !st.marking, sel: null, mark: null, spot: null, ghost: null }); render(); }, { cls: st.marking ? '' : 'ana', 'data-k': 'dhisaretle' })),
         h('div.dhalt', {}, h('span', { id: 'olcek', 'data-sabit': '', 'data-k': 'olcek' }, h('i'), h('span')), h('span', { id: 'imlec', 'data-sabit': '', 'data-k': 'imlec' }), canMark && m.at && h('span', {}, t`${since(Date.now() - m.at)} güncellendi`)),
         h('div.dhyakin', {}, mine && mine.d < 3 && btn(icon('hedef'), () => { st.dim = mine.d; go(mine.x, mine.z, Math.max(st.s, 2)); render(); }, { title: t`Beni göster`, 'aria-label': t`Beni göster`, 'data-k': 'dhben' }), btn(icon('arti'), () => zoom(1.5), { title: t`Yakınlaştır`, 'aria-label': t`Yakınlaştır`, 'data-k': 'dhyakin' }), btn(icon('eksi'), () => zoom(1 / 1.5), { title: t`Uzaklaştır`, 'aria-label': t`Uzaklaştır`, 'data-k': 'dhuzak' }))), chat)];

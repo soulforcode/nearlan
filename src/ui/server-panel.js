@@ -8,7 +8,7 @@ const fresh = () => ({ tab: 'genel', data: null, for: null, error: null, name: n
 let quiet = 0; // "Biraz daha bekle" denen donma uyarısı o zamana kadar susar
 const st = { on: false, seq: 0, room: null, ...fresh() };
 
-export function createServerPanel({ h, btn, act, say, nf, select, getV, render, bold, confirmRow, ask, confirmed, faces, goBack, map, sizeOf, twoSizes, openPanel, pickItem, openPane, closePane }) {
+export function createServerPanel({ h, btn, act, say, nf, select, getV, render, bold, confirmRow, ask, confirmed, faces, goBack, map, sizeOf, twoSizes, openPanel, pickItem, openPane, closePane, openMap, mcLook, pageTitle }) {
   const press = async (o, key = o.is, done = null) => { const r = await act('spYap', o, 'sp-' + key); if (r) { if (done) say(done); look(); } return r; };
   const levels = () => [['peaceful', t`Barışçıl`], ['easy', t`Kolay`], ['normal', t`Normal`], ['hard', t`Zor`]];
   const modes = () => [['survival', t`Hayatta kalma`], ['creative', t`Yaratıcı`], ['adventure', t`Macera`], ['spectator', t`İzleyici`]];
@@ -37,7 +37,7 @@ export function createServerPanel({ h, btn, act, say, nf, select, getV, render, 
   }
   function open() { const { code } = getV().session; if (st.room !== code) Object.assign(st, fresh(), { room: code }); st.on = true; st.data = null; look(); }
   function close() { st.on = false; st.seq++; clearTimeout(st.timer); st.data = null; }
-  const go = (tab, more = {}) => { Object.assign(st, { tab, data: st.tab === tab ? st.data : null, sel: null, wiping: false, hover: null }, more); render(); look(); };
+  const go = (tab, more = {}) => { if (tab === 'harita' && mcLook()) { openMap(); return; } Object.assign(st, { tab, data: st.tab === tab ? st.data : null, sel: null, wiping: false, hover: null }, more); render(); look(); };
   /** Listede olmayan ya da kapanan sunucu: sekme kalkar. */
   const button = (onclick, on) => P() && btn([icon('liste'), twoSizes(t`Sunucu Paneli`, t`Panel`)], onclick, { cls: on ? 'yazi simdi' : 'yazi', 'aria-pressed': on, 'data-k': 'spac' });
 
@@ -62,7 +62,7 @@ export function createServerPanel({ h, btn, act, say, nf, select, getV, render, 
       h('div.sp-olcek', { 'aria-hidden': 'true' }, h('span', {}, '20'), h('span', {}, '10'), h('span', {}, '0')), svg, now && h('div.sp-ipucu', { style: { left: `${Math.min(82, Math.max(8, (100 * x(now[0])) / W))}%` } }, h('b', {}, nf(now[1], 1)), ' ', now[2] !== null && small(`${nf(now[2], 1)} ms`), ' ', small(now[0] < 60000 ? t`şimdi` : t`${span(now[0])} önce`)),
       h('div.sp-zaman', { 'aria-hidden': 'true' }, h('span', {}, t`${wide} dk önce`), h('span', {}, t`${nf(wide / 2, 1)} dk önce`), h('span', {}, t`şimdi`)));
   }
-  const head = (p, cls) => faces.head({ name: p.name, face: getV().session.room.members.find((m) => m.id === p.u)?.face }, cls);
+  const head = (p, cls) => faces.of(getV().session.room.members, p.u, p.name, cls);
   const place = (p) => (p.hidden ? t`Yerini gizliyor` : p.pos ? `${dims()[p.d] ?? dims()[3]} · ${p.pos.join(', ')}` : t`Yeri bilinmiyor`);
   const meter = (label, v, max, cls) => h('span.sp-olcum', { title: label }, h('i.sp-dolu', { class: cls }, h('i', { style: { width: `${v === null ? 0 : (100 * Math.min(v, max)) / max}%` } })), h('span', {}, v === null ? '–' : nf(v, 0)));
   function lagAlert(d) {
@@ -88,23 +88,39 @@ export function createServerPanel({ h, btn, act, say, nf, select, getV, render, 
   const alertBox = () => { const p = P(); return p?.hung ? hungAlert(p.own) : p?.stuck ? stuckAlert(p.stuck, p.own) : p?.alert ? lagAlert({ alert: p.alert, owner: p.own, flow: getV().mc.flow }) : null; };
   const smooth = async () => { if (await act('spYap', { is: 'ayar', value: 'akici' }, 'sp-ayar')) await act('mcYeniden'); };
   const events = { girdi: (e) => t`**${e.name}** oyuna girdi`, cikti: (e) => t`**${e.name}** oyundan çıktı`, oldu: (e) => t`**${e.name}** öldü`, basarim: (e) => t`**${e.name}** başarım kazandı: ${e.text}`, yavas: () => t`Sunucu yavaşladı`, dondu: () => t`Sunucu yanıt vermemeye başladı`, cozuldu: () => t`Sunucu yeniden yanıt veriyor`, paket: (e) => t`**${e.name}** hoş geldin paketini aldı`, hazirlandi: () => t`Haritanın çevresi hazırlandı`, takildi: (e) => t`**${e.name}** girer girmez düşüyor`, kurtarildi: (e) => t`**${e.name}** güvenli yere alındı`, onlem: () => t`Hız düşünce yeni canlı doğması durduruldu`, onlemBitti: () => t`Hız düzeldi, canlılar yeniden doğuyor`, temizlendi: (e) => t`Yerdeki ${e.n} eşya silindi`, kucultuldu: (e) => t`Dünya küçültüldü, ${sizeOf(e.size)} boşaldı` };
-  function overview(d, S) {
-    const v = d.speed, [cls, word] = v ? mood(v.tps) : ['soluk', d.noSpeed ? t`Ölçülemiyor` : t`Ölçülüyor`], n = d.people.length;
+  const deathsCard = (d) => d.deaths.length > 0 && card(t`Eşyaları geri ver`, h('ul.sp-liste', {}, d.deaths.map((x) => h('li', { 'data-k': `spol-${x.at}` }, head(x), h('span.doldur', {}, h('b', {}, x.name), h('br'), small(t`${ago(x.at)} öldü, üstünde ${x.n} çeşit eşya vardı`)), giveButton(d, x)))));
+  function infoCard(d) {
     const row = (k, x) => x !== null && x !== undefined && x !== '' && h('div', {}, h('dt', {}, k), h('dd', {}, x));
     const day = d.day !== null && d.day !== undefined ? t`${d.day + 1}. gün` : null, hour = d.clock === null || d.clock === undefined ? null : `${String(Math.floor((d.clock / 1000 + 6) % 24)).padStart(2, '0')}:${String(Math.floor(((d.clock % 1000) * 60) / 1000)).padStart(2, '0')}`;
+    return card(t`Sunucu bilgileri`, h('dl.sp-bilgi', {}, row('Minecraft', `${d.mc} · ${{ vanilla: t`modsuz`, fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge' }[d.type] ?? d.type}`), row(t`Sunucudaki mod`, d.mods || t`yok`), row(t`Ayar`, `${nameOf(flows(), d.flow)}${d.sim ? ` (${t`${d.sim} parça hesaplanır, ${d.viewing} parça görünür`})` : ''}`),
+        row(t`Zorluk`, d.hardcore ? t`Zorlu (hardcore)` : nameOf(levels(), d.level)), row(t`Oyun türü`, nameOf(modes(), d.mode)), row(t`Oyundaki gün ve saat`, [day, hour].filter(Boolean).join(', ')), row(t`Yüklü canlı ve nesne`, d.all === null || d.all === undefined ? null : nf(d.all)), row(t`Yerdeki eşya`, d.items === null || d.items === undefined ? null : nf(d.items)),
+        row(t`Hesaplar`, d.online ? t`yalnız orijinal` : t`hesapsızlar da girebilir`), row(t`Ölünce eşyalar`, d.rules.esya === undefined ? null : d.rules.esya ? t`kalıyor` : t`düşüyor`), row(t`Yetkililer`, d.people.filter((p) => p.op).map((p) => p.name).join(', ') || null), row(t`Sonraki kendiliğinden yedek`, d.next ? t`${span(Math.max(0, d.next - Date.now()))} sonra` : t`kapalı`)));
+  }
+  function overview(d, S) {
+    if (mcLook()) return mcOverview(d);
+    const v = d.speed, [cls, word] = v ? mood(v.tps) : ['soluk', d.noSpeed ? t`Ölçülemiyor` : t`Ölçülüyor`], n = d.people.length;
     return [d.hung ? hungAlert(d.owner) : [d.stuck && stuckAlert(d.stuck, d.owner), lagAlert(d)],
       h('div.sp-kart.sp-dort', {}, tile(t`Sunucu hızı`, word, v ? `${t`20 üzerinden ${nf(v.tps, 1)}`}${v.ms !== null ? ` · ${t`adım ${nf(v.ms, 1)} ms`}` : ''}` : '', cls),
         tile(t`Oyunda`, n ? t`${n} kişi` : t`Kimse yok`, t`${span(d.up)} açık`),
         tile(t`Bellek`, d.mem ? sizeOf(d.mem) : '…', [t`${d.gb} GB ayrıldı`, d.cpu !== null && d.cpu !== undefined && t`işlemci %${Math.round(d.cpu * 100)}`].filter(Boolean).join(' · '), '', d.mem ? (100 * d.mem) / ((d.gb + 1) * 1024 ** 3) : null),
         tile(t`Dünya`, d.size ? sizeOf(d.size) : '…', d.backup ? t`son yedek ${ago(d.backup)}` : t`henüz yedek yok`)),
       speedCard(d),
-      d.deaths.length > 0 && card(t`Eşyaları geri ver`, h('ul.sp-liste', {}, d.deaths.map((x) => h('li', { 'data-k': `spol-${x.at}` }, head(x), h('span.doldur', {}, h('b', {}, x.name), h('br'), small(t`${ago(x.at)} öldü, üstünde ${x.n} çeşit eşya vardı`)), giveButton(d, x))))),
+      deathsCard(d),
       card(t`Oyundakiler`, n ? h('div.sp-tablo', {}, h('div.sp-bas', { 'aria-hidden': 'true' }, h('span', {}, t`Oyuncu`), h('span', {}, t`Can`), h('span', {}, t`Açlık`), h('span', {}, t`Seviye`), h('span', {}, t`Yeri`), h('span', {}, t`Bağlantı`)),
         d.people.map((p) => { const link = S.live && p.u && p.u !== S.self ? linkOf(S.live, S.self, p.u) : null; return h('button', { type: 'button', onclick: () => go('oyuncular', { name: p.name, bag: 'ustunde', death: 0 }), 'data-k': 'spk-' + p.name }, h('span.sp-kim', {}, head(p), h('span', {}, h('b', {}, p.name), h('br'), small([nameOf(modes(), p.mode), p.op && t`yetkili`].filter(Boolean).join(' · ') || t`Oyunda`))), meter(t`Can`, p.hp, 20, 'can'), meter(t`Açlık`, p.food, 20, 'aclik'), h('span', {}, p.xp ?? '–'), h('span.kucuk', {}, place(p)), h('span.kucuk', {}, p.u === S.self ? t`sen` : link?.[0] ? `${nf(link[0])} ms` : '–')); })) : h('p.soluk', {}, t`Şu an oyunda kimse yok.`)),
       h('div.sp-iki', {}, quick(d), card(t`Son olaylar`, d.events.length ? h('ul.sp-olay', {}, d.events.slice(0, 12).map((e) => h('li', {}, h('span', { title: e.kind === 'oldu' ? e.text : null }, bold(events[e.kind]?.(e) ?? '')), h('span.sp-sag.kucuk.soluk', {}, clock(e.at))))) : h('p.soluk', {}, t`Sunucu açıldığından beri bir şey olmadı.`))),
-      card(t`Sunucu bilgileri`, h('dl.sp-bilgi', {}, row('Minecraft', `${d.mc} · ${{ vanilla: t`modsuz`, fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge' }[d.type] ?? d.type}`), row(t`Sunucudaki mod`, d.mods || t`yok`), row(t`Ayar`, `${nameOf(flows(), d.flow)}${d.sim ? ` (${t`${d.sim} parça hesaplanır, ${d.viewing} parça görünür`})` : ''}`),
-        row(t`Zorluk`, d.hardcore ? t`Zorlu (hardcore)` : nameOf(levels(), d.level)), row(t`Oyun türü`, nameOf(modes(), d.mode)), row(t`Oyundaki gün ve saat`, [day, hour].filter(Boolean).join(', ')), row(t`Yüklü canlı ve nesne`, d.all === null || d.all === undefined ? null : nf(d.all)), row(t`Yerdeki eşya`, d.items === null || d.items === undefined ? null : nf(d.items)),
-        row(t`Hesaplar`, d.online ? t`yalnız orijinal` : t`hesapsızlar da girebilir`), row(t`Ölünce eşyalar`, d.rules.esya === undefined ? null : d.rules.esya ? t`kalıyor` : t`düşüyor`), row(t`Yetkililer`, d.people.filter((p) => p.op).map((p) => p.name).join(', ') || null), row(t`Sonraki kendiliğinden yedek`, d.next ? t`${span(Math.max(0, d.next - Date.now()))} sonra` : t`kapalı`)))];
+      infoCard(d)];
+  }
+  /** Minecraft temasının genel bakışı: tek ince durum satırı, altında oyundakiler ile hız yan yana. */
+  function mcOverview(d) {
+    const v = d.speed, [cls, word] = v ? mood(v.tps) : ['soluk', d.noSpeed ? t`Ölçülemiyor` : t`Ölçülüyor`], n = d.people.length, { address } = getV().session.connect ?? {}, one = (k, x, title) => h('span', { title }, small(k), ' ', h('b', {}, x));
+    const row = (p) => h('li', { 'data-k': 'spk-' + p.name }, head(p), h('span.doldur', {}, h('span.t', {}, p.name), h('br'), small([place(p), nameOf(modes(), p.mode) !== modes()[0][1] && nameOf(modes(), p.mode), p.op && t`yetkili`].filter(Boolean).join(' · '))), p.hp !== null && p.hp !== undefined && h('span.mccan', { title: `${t`Can`} ${nf(p.hp)}/20` }, icon('kalp', 16), h('span.t', {}, `${nf(Math.ceil(p.hp / 2))}/10`)), btn(t`Eşyaları`, () => go('oyuncular', { name: p.name, bag: 'ustunde', death: 0 }), { 'data-k': 'spe2-' + p.name }));
+    const { events: list } = d;
+    return [d.hung ? hungAlert(d.owner) : [d.stuck && stuckAlert(d.stuck, d.owner), lagAlert(d)],
+      h('div.mcserit', {}, h('span', { title: v ? t`20 üzerinden ${nf(v.tps, 1)}` : null }, h('span.kare', { class: cls, 'aria-hidden': 'true' }), h('span.t', {}, word)), one(t`Oyunda`, n ? t`${n} kişi` : t`Kimse yok`, t`${span(d.up)} açık`), one(t`Bellek`, d.mem ? `${nf(d.mem / 1e9, 1)} / ${d.gb} GB` : '…', d.cpu !== null && d.cpu !== undefined ? t`işlemci %${Math.round(d.cpu * 100)}` : null), one(t`Son yedek`, d.backup ? ago(d.backup) : t`henüz yedek yok`), d.size && one(t`Dünya`, sizeOf(d.size)), address && !address.startsWith('http') && one(t`Adres`, address)),
+      h('div.sp-iki', {}, card(t`Oyundakiler`, n ? h('ul.sp-liste', {}, d.people.map(row)) : h('p.soluk', {}, t`Şu an oyunda kimse yok.`)),
+        h('div.mcyan', {}, speedCard(d), card(t`Son olaylar`, list.length ? h('ul.sp-olay', {}, list.slice(0, 4).map((e) => h('li', {}, h('span', { title: e.kind === 'oldu' ? e.text : null }, bold(events[e.kind]?.(e) ?? '')), h('span.sp-sag.kucuk.soluk', {}, clock(e.at))))) : h('p.soluk', {}, t`Sunucu açıldığından beri bir şey olmadı.`)))),
+      deathsCard(d), quick(d), infoCard(d)];
   }
   const giveButton = (d, x) => btn(t`Eşyaları geri ver`, async () => { if (d.people.some((p) => p.name === x.name)) press({ is: 'geriVer', name: x.name, at: x.at }, `ver-${x.at}`, t`Eşyalar ${x.name} kişisine geri verildi.`); else say(t`${x.name} oyuna girince geri verebilirsin.`); }, { cls: 'ana', busy: `sp-ver-${x.at}`, 'data-k': `spver-${x.at}` });
   function quick(d) {
@@ -288,9 +304,16 @@ export function createServerPanel({ h, btn, act, say, nf, select, getV, render, 
   const pages = { genel: overview, oyuncular: players, performans: performance_, bosslar: bosses, ayarlar: world, yedekler: backups, erisim: access, gunluk: console_ };
   function screen(top, S, chat) {
     const p = P();
-    if (!p) return [top, h('div.sp-yok', {}, h('h2', {}, t`Sunucu kapandı`), h('p.soluk', {}, t`Panel, sunucu açılınca yeniden gelir.`), btn(t`Odaya dön`, goBack, { cls: 'ana', 'data-k': 'spdon' }))];
+    if (!p) return [top ?? pageTitle(t`Sunucu Paneli`), h('div.sp-yok', {}, h('h2', {}, t`Sunucu kapandı`), h('p.soluk', {}, t`Panel, sunucu açılınca yeniden gelir.`), btn(t`Odaya dön`, goBack, { cls: 'ana', 'data-k': 'spdon' }))];
     const menu = [['genel', 'ev', t`Genel`], ['oyuncular', 'kisi', t`Oyuncular`], ['harita', 'harita', t`Harita`], ['performans', 'yardim', t`Performans`], ...(st.bossy ? [['bosslar', 'bayrak', t`Bosslar`]] : []), ['ayarlar', 'dunya', t`Dünya ayarları`], ['yedekler', 'saat', t`Yedekler`], ['erisim', 'yildiz', t`Erişim`], ...(p.own ? [['gunluk', 'liste', t`Komutlar ve günlük`]] : [])];
     const d = st.data && st.for?.startsWith(`${st.tab}|`) ? st.data : null, title = menu.find(([k]) => k === st.tab)?.[2];
+    if (mcLook()) {
+      const sure = p.own && confirmed('spybas') ? confirmRow(t`Sunucu kaydedilip yeniden açılacak. Oyundakiler kısa süre düşer.`, () => act('mcYeniden')) : p.own && confirmed('spdur') && confirmRow(t`Sunucu kaydedilip kapanacak. Oyundakiler düşer.`, () => act('sunucuDur'));
+      return [pageTitle(t`Sunucu Paneli`, btn(t`Kaydet`, () => press({ is: 'kaydet' }, 'kaydet', t`Dünya kaydediliyor.`), { busy: 'sp-kaydet', 'data-k': 'pn-kaydet' }), p.own && btn(t`Yeniden başlat`, () => ask('spybas'), { busy: 'mcYeniden', 'data-k': 'spybas' }), p.own && btn(t`Durdur`, () => ask('spdur'), { cls: 'sp-kirmizi', busy: 'sunucuDur', 'data-k': 'spdur' })),
+        h('nav.sekmeler.mcsekme', { 'aria-label': t`Sunucu Paneli` }, menu.filter(([k]) => k !== 'harita').map(([k, , x]) => btn(x, () => go(k), { cls: st.tab === k ? 'secili' : '', 'aria-current': st.tab === k ? 'page' : null, 'data-k': 'spt-' + k }))),
+        h('div.sp', { class: chat ? 'sohbetli' : '', 'data-k': 'panel' }, h('div.sp-ic', { 'data-k': 'spic-' + st.tab }, sure && h('div.uyari', {}, sure), d?.blind && small(t`Bu Minecraft sürümünde bazı bilgiler alınamıyor.`),
+          st.error && h('p.uyari', { role: 'alert' }, tr(st.error)), d ? pages[st.tab](d, S) : !st.error && h('p.soluk', { role: 'status' }, t`Bilgiler alınıyor…`)), chat)];
+    }
     return [top, h('div.sp', { class: chat ? 'sohbetli' : '', 'data-k': 'panel' },
       h('nav.sp-sol', { 'aria-label': t`Sunucu Paneli` }, h('div.sp-durum', {}, h('b', {}, p.world), small(p.own ? t`Sunucu sende açık` : t`Arkadaşının sunucusu`)),
         menu.map(([k, i, x]) => btn([icon(i, 18), x], () => go(k), { cls: st.tab === k ? 'secili' : '', 'aria-current': st.tab === k ? 'page' : null, 'data-k': 'spt-' + k })),

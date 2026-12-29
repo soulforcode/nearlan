@@ -13,7 +13,7 @@ const GROUP_PICS = { dunya: 'dunya', canli: 'kilic', oynanis: 'yildiz', insa: 'k
 const fresh = (view) => ({ view, topic: null, q: '', sort: null, who: '', hide: false, hits: null, next: 0, total: 0, open: false, more: false, other: null, searching: false, seq: 0, shown: null });
 const md = { mod: fresh('kesfet'), paket: fresh('hepsi'), shader: fresh('hepsi'), doku: fresh('hepsi'), groups: new Set(), parts: new Set(), key: null, found: null, foundError: null, topics: {}, asked: new Set(), tries: 0, loaders: {} };
 
-export function createModern({ h, btn, act, say, nf, select, getV, render, openPane, closePane, st, LOADERS, nameOf, compact, catNames, picture, enlarge, titleButton, visit, addButton, modPage, have, changeVersion, removePack, askBox, busyBar, alerts, roomCard, looksRoom, steps, playable, hand, packBox, looksWarn, looksList, looksSteps, guard, pageOf }) {
+export function createModern({ mcLook, h, btn, act, say, nf, select, getV, render, openPane, closePane, st, LOADERS, nameOf, compact, catNames, picture, enlarge, titleButton, visit, addButton, modPage, have, changeVersion, removePack, askBox, busyBar, alerts, roomCard, looksRoom, steps, playable, hand, packBox, looksWarn, looksList, looksSteps, guard, pageOf }) {
   let timer = null;
   const isMod = () => st.tab === 'mod', S = () => md[st.tab];
   const topicNames = () => ({
@@ -89,7 +89,7 @@ export function createModern({ h, btn, act, say, nf, select, getV, render, openP
     if (!s || !M.mc) { render(); return; }
     if (isMod()) {
       if (s.view === 'kesfet' && !md.found) discover();
-      if (s.view === 'konular') counts(Object.values(GROUPS).flat());
+      if (s.view === 'konular' || mcLook()) counts(Object.values(GROUPS).flat());
       else if (md.groups.size) counts([...md.groups].flatMap((g) => GROUPS[g]));
       loaders();
     }
@@ -168,7 +168,34 @@ export function createModern({ h, btn, act, say, nf, select, getV, render, openP
       : [section('yukleyici', t`Mod yükleyici`, nameOf(M.type), radios('yukleyici', order.map(([k, x]) => [k, x, n[k] !== undefined && t`${nf(n[k])} adet mod`]), M.type, (k) => changeVersion(M.mc, k), off || !M.versions)),
         section('surum', t`Oyun sürümü`, M.mc ?? '–', versions(M))],
     section('kimde', t`Kimde olmalı?`, who[s.who], radios('kimde', Object.entries(who), s.who, (k) => change({ who: k }))),
-    h('label.salter', {}, h('span', {}, t`Kurulu olanları gizle`), h('input', { type: 'checkbox', role: 'switch', checked: s.hide, 'data-k': 'kurulugizle', onchange: (e) => { s.hide = e.target.checked; if (['hepsi', 'konu'].includes(s.view)) find(); else render(); } }))];
+    hideSwitch(s)];
+  }
+  const hideSwitch = (s) => h('label.salter', {}, h('span', {}, t`Kurulu olanları gizle`), h('input', { type: 'checkbox', role: 'switch', checked: s.hide, 'data-k': 'kurulugizle', onchange: (e) => { s.hide = e.target.checked; if (['hepsi', 'konu'].includes(s.view)) find(); else render(); } }));
+
+  // ---- Minecraft temasında kategoriler üstte, hepsi bir arada durur ----
+  function mcTopics(M) {
+    const s = S(), mod = isMod(), names = mod ? topicNames() : catNames(), gnames = groupNames(), n = (k) => { const x = md.topics[k]; return x && h('small', {}, nf(x.n) + (x.more ? '+' : '')); };
+    const link = (on, text, go, key, extra) => h('button.mckat', { type: 'button', class: on ? 'secili' : '', 'aria-pressed': on, onclick: go, 'data-k': key }, h('span', {}, text), extra);
+    if (!mod) return h('div.mckatsira', { role: 'group', 'aria-label': t`Kategoriler` }, link(!s.topic, t`Tümü`, () => show('hepsi'), 'hepsi'), Object.keys(CATEGORIES[st.tab]).map((k) => link(s.topic === k, names[k], () => show('konu', k), 'konu-' + k)));
+    return h('div.mckatlar', { role: 'group', 'aria-label': t`Kategoriler` }, Object.entries(GROUPS).map(([g, keys]) => h('div', { 'data-k': 'grup-' + g }, h('h3', {}, icon(GROUP_PICS[g]), h('span.t.yesil', {}, gnames[g])), keys.map((k) => link(s.topic === k, names[k], () => (s.topic === k ? show('kesfet') : show('konu', k)), 'konu-' + k, n(k))))));
+  }
+  /** Seyrek gereken işler ve seçimler; açılınca tek sıra olur. */
+  function mcMore(M) {
+    const s = S(), K = getV().looks, mod = isMod(), off = Boolean(M.busy), field = (text, x) => h('label.alan', {}, h('span', {}, text), x);
+    const tools = [mod && s.view !== 'kesfet' && btn(t`Keşfet`, () => show('kesfet'), { cls: 'yazi', 'data-k': 'kesfet' }), mod && s.view !== 'hepsi' && btn(t`Bütün modlar`, () => show('hepsi'), { cls: 'yazi', 'data-k': 'hepsi' }), mod && btn(t`CurseForge'dan ekle`, () => hand.open(s.q), { cls: 'yazi', title: t`CurseForge tarayıcında açılır, indirdiğin modu Nearlan bulur.`, busy: 'elleBekle', 'data-k': 'curseforge' }),
+      mod || st.tab === 'paket' ? playable(M) && btn(t`Nasıl oynarım?`, () => howTo(() => steps(getV().mods)), { cls: 'yazi', 'data-k': 'nasil' }) : btn(t`Oyunda nasıl açarım?`, () => { const kind = st.tab; howTo(() => looksSteps(kind, getV().mods)); }, { cls: 'yazi', 'data-k': 'nasil' })];
+    return [md.filters && mod && h('div.mcsuzgec', { 'data-k': 'mcsuzgec' }, M.pack ? h('div', {}, h('p.kucuk.soluk', {}, t`${M.pack.title} paketi kurulu. Sürümü değiştirmek için önce paketi kaldır.`), removePack())
+      : [field(t`Mod yükleyici`, select(LOADERS.map(([k, x]) => { const n = md.loaders[M.mc]?.[k]; return [k, n === undefined ? x : `${x} (${nf(n)})`]; }), M.type, (k) => changeVersion(M.mc, k), off || !M.versions, 'yukleyici')), field(t`Oyun sürümü`, versions(M))],
+    field(t`Kimde olmalı?`, select(Object.entries(whoNames()), s.who, (k) => change({ who: k }), false, 'kimde')), hideSwitch(s)),
+    st.tab === 'doku' && !M.pack && h('div.mcsuzgec', {}, field(t`Minecraft sürümü`, versions(M))), !mod && st.tab !== 'paket' && h('div.mckurulu', {}, looksList(st.tab)),
+    busyBar(M.busy ?? K.busy), tools.some(Boolean) && h('div.satir.sar.mcisler', {}, tools)];
+  }
+  const mcFilter = (M, s) => { const n = [s.who, s.hide].filter(Boolean).length; return btn([h('span.soluk.kucuk', {}, t`Oyun`), `${nameOf(M.type)} ${M.mc ?? ''}`, n > 0 && h('span.rozet', {}, nf(n)), icon(md.filters ? 'yukari' : 'asagi', 16)], () => { md.filters = !md.filters; render(); }, { cls: 'mcoyun', title: t`Filtreler`, 'aria-expanded': Boolean(md.filters), 'data-k': 'suzac' }); };
+  /** Kısa yazılı kart: resim, ad, konu, güvenlik ve düğme. */
+  function mcCard(m, tag = null) {
+    const [client, server] = m.sides, short = client === 'unsupported' ? t`Sunucuda` : client === 'required' && server === 'required' ? t`Herkeste` : client === 'required' || server === 'unsupported' ? t`Sana özel` : t`İsteğe bağlı`;
+    return h('li.vitrin.mcvitrin', { 'data-k': 'kart-' + m.project, onclick: opens(m), title: m.text }, h('div.gorsel', { class: m.pic ? '' : 'bos', 'aria-hidden': 'true' }, m.pic ? h('img.buyur', { src: m.pic, alt: '', loading: 'lazy', ...enlarge(m, { what: 'pic', ...toPage(m) }) }) : picture(m, toPage(m))),
+      h('div.vitrinalt', {}, titleButton(m, { kind: st.tab }), h('span.kucuk.soluk', {}, [tag, t`${compact(m.downloads)} indirme`].filter(Boolean).join(' · ')), h('div.mcbilgi', {}, isMod() && guard.badge(m.safe, true), isMod() && h('span.kucuk.soluk', { title: who(m.sides) }, short)), h('div.vitrinson', {}, action(m))));
   }
 
   // ---- kartlar ----
@@ -194,7 +221,7 @@ export function createModern({ h, btn, act, say, nf, select, getV, render, openP
     const list = Object.keys(SORTS).filter((k) => k !== 'ilgi').map((k) => [k, names[k]]);
     if (s.q.trim() && !(isMod() && s.topic)) list.unshift(['ilgi', names.ilgi]);
     return h('div.arabar', { role: 'search' }, h('div.arakutu', {}, icon('ara'), h('input', { type: 'text', maxLength: 80, value: s.q, placeholder: place, 'aria-label': place, 'data-k': 'modara', spellcheck: false, oninput: (e) => type(e.target.value), onkeydown: (e) => { if (e.key === 'Enter') { clearTimeout(timer); if (s.q.trim() || ['hepsi', 'konu'].includes(s.view)) change({}); } } })),
-      s.view !== 'konular' && combo(t`Sıralama`, [h('span.soluk', {}, t`Sırala:`), h('span', {}, names[now])], list, now, (k) => change({ sort: k }), 'sirala', 'sirala'));
+      s.view !== 'konular' && combo(t`Sıralama`, [h('span.soluk', {}, t`Sırala:`), h('span', {}, names[now])], list, now, (k) => change({ sort: k }), 'sirala', 'sirala'), mcLook() && isMod() && mcFilter(M, s));
   }
   function chips(s) {
     const l = [s.topic && [isMod() ? topicNames()[s.topic] : catNames()[s.topic], () => show('hepsi', null, { q: s.q, who: s.who, hide: s.hide })], s.who && [whoNames()[s.who], () => change({ who: '' })], s.hide && [t`Kurulu olanlar gizli`, () => { s.hide = false; find(); }]].filter(Boolean);
@@ -205,7 +232,7 @@ export function createModern({ h, btn, act, say, nf, select, getV, render, openP
     const d = md.found, names = topicNames();
     if (d && !d.popular.length) return h('p.soluk', {}, t`Bu sürüm için mod bulunamadı. Soldan başka bir oyun sürümü ya da mod yükleyici seç.`);
     const list = (k) => d && d[k].filter((m) => !(md.mod.hide && have('mod').has(m.project)));
-    return [d?.look.length !== 0 && shelf(t`Göz atmaya değer`, d && d.look, (m) => card(m, names[m.topic]), 3, () => show('konular'), 'onde'), shelf(t`En çok indirilenler`, list('popular'), small, 6, () => show('hepsi', null, { sort: 'indirme' }), 'cok'), d?.fresh.length !== 0 && shelf(t`Yeni güncellenenler`, list('fresh'), small, 3, () => show('hepsi', null, { sort: 'guncel' }), 'taze')];
+    return [d?.look.length !== 0 && shelf(t`Göz atmaya değer`, d && d.look.slice(0, mcLook() ? 4 : 3), (m) => (mcLook() ? mcCard : card)(m, names[m.topic]), mcLook() ? 4 : 3, () => show(mcLook() ? 'hepsi' : 'konular'), 'onde'), shelf(t`En çok indirilenler`, list('popular'), small, 6, () => show('hepsi', null, { sort: 'indirme' }), 'cok'), d?.fresh.length !== 0 && shelf(t`Yeni güncellenenler`, list('fresh'), small, 3, () => show('hepsi', null, { sort: 'guncel' }), 'taze')];
   }
   function topicsPage() {
     const names = topicNames(), gnames = groupNames();
@@ -226,7 +253,7 @@ export function createModern({ h, btn, act, say, nf, select, getV, render, openP
       h('div.satir.sar', {}, s.failed && btn(t`Yeniden dene`, () => find()), mod && s.topic && s.q.trim() && btn(t`Bütün modlarda ara`, () => show('hepsi', null, { q: s.q }), { cls: 'ana', 'data-k': 'hepsindeara' }), mod && (s.who || s.hide) && btn(t`Filtreleri temizle`, clear, { 'data-k': 'bosaltemiz' })));
     return [mod && s.other && elsewhere(s.other, M),
       h('p.kucuk.soluk.kacmod', { role: 'status' }, !s.hits ? mod ? t`Modlar yükleniyor…` : t`Aranıyor…` : mod && shown.length > 0 && t`${at} için ${count} adet mod`),
-      s.hits && !shown.length ? !s.searching && !s.other && empty() : h('section.raf.izgara', { 'data-k': 'izgara' }, h('ul', { class: s.searching && s.hits ? 'bekliyor' : '', 'aria-busy': s.searching }, shown ? shown.map((m) => card(m)) : ghosts(6, 'vitrin'))),
+      s.hits && !shown.length ? !s.searching && !s.other && empty() : h('section.raf.izgara', { 'data-k': 'izgara' }, h('ul', { class: s.searching && s.hits ? 'bekliyor' : '', 'aria-busy': s.searching }, shown ? shown.map((m) => (mcLook() ? mcCard : card)(m)) : ghosts(6, 'vitrin'))),
       h('div.satir.sar', {}, s.more && shown?.length > 0 && btn(t`Daha fazla göster`, () => find({ more: true }), { disabled: s.searching, 'data-k': 'moddaha' }), mod && s.hits && hand.button(s.q)),
       mod && s.hits && hand.hint()];
   }
@@ -235,13 +262,13 @@ export function createModern({ h, btn, act, say, nf, select, getV, render, openP
     if (page) return modPage(page, M, catNames(), st.tab !== 'paket' && have(st.tab).has(page.project) ? h('span.kucuk.iyi', {}, t`Kurulu`) : addButton(page, st.tab, 'ana buyuk'), { kind: st.tab });
     return h('div.raflar', { 'data-k': 'raflar-' + st.tab },
       h('div.haberler', {}, alerts(room, M), askBox(), room && (['shader', 'doku'].includes(st.tab) ? looksRoom(room) : roomCard(room, M)), box, st.tab === 'shader' && looksWarn('shader', M)),
-      bar(M, s), h('div.cipyeri', {}, chips(s)),
+      bar(M, s), mcLook() && [mcTopics(M), mcMore(M)], h('div.cipyeri', {}, chips(s)),
       h('div.raflaric', { 'data-k': `ic-${s.view}` }, !M.mc ? null : s.view === 'kesfet' ? discoverPage() : s.view === 'konular' ? topicsPage() : results(M, s)));
   }
   /** Sürüm başka bir yerden değişmiş ya da yeni öğrenilmiş olabilir (oda eşitlemesi, paket kurma, ilk açılış). */
   function body(M) {
     if (M.mc && md.key !== keyOf(M)) queueMicrotask(load);
-    return h('div.yenimod', {}, sidebar(M), content(M));
+    return h('div.yenimod', {}, !mcLook() && sidebar(M), content(M));
   }
   return { load, forget, search, kindBox, body, part: () => { const s = S(); return s ? `${s.view}|${s.topic ?? ''}` : ''; } };
 }

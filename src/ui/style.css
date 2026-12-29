@@ -1135,3 +1135,44 @@ input.yanlis { border-color: var(--kotu); }
 input[type=number].sp-adet { width: 84px; padding: 6px 10px; }
 .haber { display: grid; gap: 12px; }
 input[type=password] { width: 100%; background: var(--zemin); border: 1px solid var(--cizgi); border-radius: 9px; padding: 9px 13px; }
+
+/* Profil fotoğrafı */
+img.kafa { object-fit: cover; user-select: none; }
+.fotosec { display: grid; justify-items: center; gap: 16px; text-align: center; padding: 6px 0; }
+.kirp { width: 220px; height: 220px; border-radius: 24px; cursor: grab; touch-action: none; }
+.kirp:active { cursor: grabbing; }
+.yakin { display: flex; align-items: center; gap: 12px; color: var(--yazi-2); }
+input[type=range] { width: 200px; accent-color: var(--vurgu); }
+
+/* Tema kartları */
+.gorunumler { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.gorunum { display: grid; justify-items: center; gap: 2px; padding: 8px 8px 12px; border-radius: 14px; white-space: normal; text-align: center; line-height: 1.35; outline: 2px solid transparent; outline-offset: -2px; }
+.gorunum.secili { outline-color: var(--vurgu); }
+.gorunum:disabled { opacity: 1; }
+.gorunum:disabled > :not(.resmi) { color: var(--yazi-2); }
+.gorunum .resmi { width: 100%; margin-bottom: 8px; }
+.gorunum svg { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 9px; background: var(--zemin); }
+.gorunum.minecraft:disabled svg { filter: grayscale(.75) brightness(.7); }
+.gorunum svg .halka { fill: none; stroke: var(--cizgi); }
+.gorunum svg .ben { fill: var(--vurgu); }
+.gorunum svg .biri { fill: var(--iyi); }
+.gorunum svg .arti { fill: none; stroke: var(--cizgi); stroke-width: 4; stroke-linecap: round; }
+
+/* Rehberde Ayarlar düğmesini gösteren balon */
+.karart { position: fixed; inset: 0; z-index: 6; background: #000a; }
+.ayaryeri { position: relative; -webkit-app-region: no-drag; }
+.ayaryeri.isikta { z-index: 7; }
+.ayaryeri.isikta > button { background: var(--yuzey-2); color: var(--yazi); outline: 2px solid var(--vurgu); outline-offset: 3px; }
+.balon { position: absolute; right: -6px; top: calc(100% + 12px); width: 340px; padding: 62px 0 0; -webkit-app-region: no-drag; }
+.balon svg { position: absolute; right: 8px; top: 0; width: 64px; fill: none; stroke: var(--vurgu); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.balonic { display: grid; gap: 10px; justify-items: start; margin-right: 52px; padding: 20px 22px; border-radius: 16px; background: var(--yuzey); border: 1px solid var(--cizgi); box-shadow: 0 16px 40px var(--golge); }
+.balonic b { font-size: 17px; }
+.balonic .kucuk { color: var(--yazi-2); }
+
+/* Giriş izni */
+.kapanis > * { justify-self: center; }
+.nabiz.iri { width: 16px; height: 16px; margin-bottom: 6px; }
+.davet .kafa { margin-left: -6px; }
+.izinsor { padding: 0 4px; }
+.kisimenu { grid-column: 2 / -1; display: grid; gap: 10px; padding: 10px 0 4px; font-size: 14px; }
+@media (max-height: 740px) { .kirp { width: 160px; height: 160px; } .fotosec { gap: 10px; } }
