@@ -3,45 +3,29 @@ https://github.com/user-attachments/assets/2255db2f-6f5f-4f62-bcce-707004e8dd08
 > [!WARNING]
 > **This version is new and not stable.** It passed automated tests, but nobody has played with friends on it yet.
 >
-> The new server tools were tested with a stand-in server and small test worlds. Not tried yet: a real modded server, preparing the map ahead, making a big world smaller, going back after a bad mod update, reading recipes from a large modpack, and posting to a real Discord channel. Keep your own backup of worlds you care about.
+> The new server tools were tested with a stand-in server. Not tried yet: moving a stuck player, pausing mobs and cleaning up items on a real modded server. Keep your own backup of worlds you care about.
 
 To update from v0.5 or later, click **Update** on the home screen. If something breaks, choose **Settings → Report a problem** or [open an issue](https://github.com/soulforcode/nearlan/issues).
 
-## New: a bigger server panel
+## New: mods are checked before they are installed
 
-- **Overview, players, performance, world, backups and log.** See who is online, their items and position, how fast the server runs and what happened today. You can let a friend look without letting them delete anything.
-- **Give lost items back:** what a player carried is kept when they die, and you can return it with one click.
-- **Lag warning** with an easier setting for the server, and **the most crowded places** shown in red on the map.
-- **Frozen server:** if it stops responding, Nearlan tells you and offers to restart it.
-- **Who played how much:** play time, deaths and blocks broken, for this week or in total.
-- **Welcome kit:** choose the items friends get the first time they join.
-- **Prepare the map ahead:** the area around the world is created while nobody is playing.
-- **Make the world smaller:** finds far places where almost nobody spent time and shows them on the map. Nothing is deleted until you agree, and the world is backed up first.
+- **Mod scan:** mods with fewer than 500,000 downloads are checked for signs of malware on your PC before they are installed. This includes files you downloaded from CurseForge yourself and mods from a friend's list.
+- **A label on every mod:** **Safe** is a well-known mod that isn't scanned. **Undetected** means nothing known was found. If a file is suspicious, Nearlan says why and asks you. A malicious file is deleted.
+- Mods you already have are checked too.
+- **Clash warning:** Nearlan warns you when two mods do the same job, when an author says a mod doesn't work with another one, and about a few combinations known to crash servers.
 
-## New for mods
+This is a simple check, not an antivirus. **Undetected** is not a guarantee.
 
-- **Safer updates:** the server's world is backed up before mods are updated. If the server doesn't open with the new versions, the old ones come back on their own.
-- **Mod settings:** change them with switches and boxes instead of editing files. The previous settings are kept. Friends are asked before the same change is made on their PC.
-- **Recipe book:** type an item's name to see how it's made. Recipes are read from your own game and mod files.
-- **Unused mods:** lists mods whose blocks, items and creatures don't appear in the world. You decide what to turn off.
-- **Change log:** which mod was added, removed or updated, and when.
+## New in the server panel
 
-## New for everyone
-
-- **Marks on the map:** choose **Everyone** or **Only me**. Each person can have 10 marks that everyone sees.
-- **Screenshots:** take one in the game and Nearlan offers to send it to the room chat. Nothing is sent on its own.
-- **Discord channel:** Nearlan can post when your server opens. The room code and player names are never sent.
-- **Checked backups:** each backup shows whether it can really be opened.
-- **Storage page** in the settings shows what takes up space and cleans up what isn't needed.
-- **Save and shut down the PC** with one button, a simpler home screen, and progress while the server starts.
-
-## Fixed
-
-- If Windows shut down while the server's world was being saved, the leftover copy could stay on the disk and take up several GB.
+- **Stuck player:** if someone drops out again and again right after joining, Nearlan offers to move them to their bed or the world spawn. Items, level and bed stay the same.
+- **Stop lag before it starts:** when the server slows down, new mobs stop spawning until it recovers. This is on by default.
+- **Clean up items on the ground:** above 500 items, players are warned and the items are deleted after 1 minute. Items dropped by dead players are kept. This is off by default, because deleted items don't come back.
+- **Restart the server** with one button. Players see a message first.
 
 ## Install
 
-Download `Nearlan-beta-v0.9.4-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
+Download `Nearlan-beta-v0.9.5-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
 
 ## Good to know
 
