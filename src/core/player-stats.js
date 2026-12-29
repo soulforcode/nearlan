@@ -20,6 +20,15 @@ export async function allStats(world) {
   }
   return out;
 }
+/** Kim hangi canlıdan kaç tane öldürdü: { uuid: { 'mod:canli': n } } */
+export async function allKills(world) {
+  const out = {};
+  for (const d of ['players/stats', 'stats']) for (const f of (await fs.readdir(path.join(world, ...d.split('/'))).catch(() => [])).slice(0, 300)) {
+    const id = FILE.exec(f)?.[1];
+    if (id && !out[id]) try { out[id] = JSON.parse(await fs.readFile(path.join(world, ...d.split('/'), f), 'utf8')).stats?.['minecraft:killed'] ?? {}; } catch { /* yazılmakta olan dosya */ }
+  }
+  return out;
+}
 export const cleanDays = (l) => (Array.isArray(l) ? l : []).filter((x) => Number.isFinite(x?.at) && x.who && typeof x.who === 'object').slice(-KEEP);
 /** Son nottan bu yana bir gün geçtiyse yenisi eklenir. */
 export const withDay = (days, who, now) => (now - (days.at(-1)?.at ?? 0) < DAY - 3600000 ? days : [...days, { at: now, who }].slice(-KEEP));

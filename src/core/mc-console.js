@@ -10,6 +10,7 @@ const RULES = { esya: ['keep_inventory', 'keepInventory'], zarar: ['mob_griefing
 const DIM = { 'minecraft:overworld': 0, 'minecraft:the_nether': 1, 'minecraft:the_end': 2, 0: 0, '-1': 1, 1: 2 };
 export const LINE = /^\[[^\]]*\] \[[^\]]*\](?: \[[^\]]*\])?: (?:System chat: )?(.*)$/; // 26.4 sunucu yanıtlarının başına "System chat:" yazar
 const NUM = '(-?\\d[\\d.]*(?:E-?\\d+)?)d?', POS = new RegExp(`^\\[${NUM}, ?${NUM}, ?${NUM}\\]$`);
+const ROT = /^\[(-?\d[\d.]*(?:E-?\d+)?)f, ?-?\d[\d.]*(?:E-?\d+)?f\]$/;
 const NAME = /^\w{1,16}$/;
 const WINDOW = 3000;
 
@@ -89,6 +90,7 @@ export class McConsole extends EventEmitter {
     // 1.12 ve öncesinde "data" komutu yoktur; konumlar sorulamaz.
     if (/^(Unknown|Incorrect)\b.*(command|argument)|^Unknown game ?rule|<--\[HERE\]$/i.test(line)) { if (/execute as @a run data|^Unknown command\. Try/.test(line)) this.blind = true; return 'hata'; }
     if (/^(Found no elements matching|No (entity|player) was found)/i.test(line)) return 'data';
+    if (/^Showing new (action ?bar|title|subtitle)/i.test(line)) return 'title';
     if (/^(Saving the game|Saved the (game|world))/i.test(line)) return 'save';
     return null;
   }
@@ -107,6 +109,7 @@ export class McConsole extends EventEmitter {
   data(p, v) {
     let m;
     if ((m = POS.exec(v))) { const pos = m.slice(1, 4).map(Number); if (pos.every((n) => Math.abs(n) < 4e7)) { p.pos = pos.map(Math.floor); p.at = Date.now(); } return; }
+    if ((m = ROT.exec(v))) { p.yaw = Number(m[1]); return; }
     if (v.startsWith('{')) {
       const c = /pos: ?\[I; ?(-?\d+), ?(-?\d+), ?(-?\d+)\]/.exec(v), d = /dimension: ?"([\w:./-]+)"/.exec(v)?.[1];
       if (!c || !(d in DIM)) return;

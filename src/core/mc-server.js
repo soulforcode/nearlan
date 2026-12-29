@@ -203,7 +203,7 @@ export class McServer extends EventEmitter {
           const rules = await fs.readFile(path.join(world, 'level.dat')).then(readRules).catch(() => ({ difficulty: DIFFICULTY.includes(o.difficulty) ? o.difficulty : 'normal', gamemode: MODES.includes(o.mode) ? o.mode : 'survival', hardcore: false }));
           Object.assign(now, { gamemode: rules.gamemode, hardcore: rules.hardcore });
           await fs.writeFile(path.join(dir, 'server.properties'), properties(await fs.readFile(path.join(dir, 'server.properties'), 'utf8').catch(() => ''), {
-            'server-ip': bindIp, 'server-port': port, 'level-name': 'world', 'online-mode': m.online, 'enforce-secure-profile': false, 'max-players': 10, motd: `Nearlan: ${m.name}`, 'spawn-protection': 0, 'enable-rcon': false, 'enable-query': false, 'enable-jmx-monitoring': false, 'management-server-enabled': false,
+            'server-ip': bindIp, 'server-port': port, 'level-name': 'world', 'online-mode': m.online, 'enforce-secure-profile': false, 'max-players': 10, motd: `Nearlan: ${m.name}`, 'spawn-protection': 0, 'enable-rcon': false, 'enable-query': false, 'enable-jmx-monitoring': false, 'management-server-enabled': false, 'broadcast-console-to-ops': false,
             'white-list': false, 'allow-flight': true, 'sync-chunk-writes': false, ...distances(now.flow, m.mc), 'pause-when-empty-seconds': now.awake ? 0 : 60, difficulty: rules.difficulty, gamemode: rules.gamemode, hardcore: rules.hardcore, 'level-seed': m.fresh ? String(o.seed ?? '').slice(0, 40) : '',
           }));
           await fs.writeFile(path.join(dir, 'eula.txt'), 'eula=true\n'); // kişi Nearlan'da koşulları kabul etti

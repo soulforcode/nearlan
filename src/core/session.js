@@ -55,10 +55,10 @@ export class Session extends EventEmitter {
     this.former = new Set(); // odada görülen kişilerin kimlikleri: oda başkasına geçtiyse onlar haber verir
   }
   makeAgent() {
-    const { name, servers, getRecipes, createNetwork, mode, scanGames, internet, watchMs, modKey, getFace, hasLooks, peerId, liveMs, readLoad } = this.deps;
+    const { name, servers, getRecipes, createNetwork, mode, scanGames, internet, watchMs, modKey, modFit, getFace, hasLooks, peerId, liveMs, readLoad } = this.deps;
     // Herkes hem dinler hem oda sahibine giden tüneli bilir; oda el değiştirince ağın yeniden kurulması gerekmez.
     const startNet = () => ({ room: this.room, listenPort: this.port, peerPort: this.tunnel.address().port });
-    this.agent = new Agent({ name, servers, getRecipes, network: createNetwork(mode), startNet, scanGames, internet, watchMs, modKey, getFace, hasLooks, peerId, liveMs, readLoad });
+    this.agent = new Agent({ name, servers, getRecipes, network: createNetwork(mode), startNet, scanGames, internet, watchMs, modKey, modFit, getFace, hasLooks, peerId, liveMs, readLoad });
     this.agent.on('state', () => this.emit('state'));
     this.agent.on('log', (l) => this.emit('log', l));
     this.agent.on('chat', (l) => this.emit('chat', l));

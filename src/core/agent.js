@@ -30,9 +30,9 @@ export class Agent extends EventEmitter {
    * network: SimpleNetwork ya da FullNetwork, startNet: ağ başlatma değerleri
    * getRecipes: () => [{ recipe, sha, approved }], servers: ServerManager
    */
-  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, getFace = () => null, hasLooks = () => false, peerId = null, liveMs = 4000, readLoad }) {
+  constructor({ name, network, startNet, getRecipes, servers, scanGames = createScanner(), internet = pingInternet, watchMs = 1500, modKey = () => null, modFit = () => null, getFace = () => null, hasLooks = () => false, peerId = null, liveMs = 4000, readLoad }) {
     super();
-    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey, getFace, hasLooks, peerId });
+    Object.assign(this, { name, network, startNet, getRecipes, servers, scanGames, internet, watchMs, modKey, modFit, getFace, hasLooks, peerId });
     this.chat = [];
     this.live = null; // oda sahibinden gelen canlı tablo
     this.load = new Strain({ read: readLoad });
@@ -120,7 +120,7 @@ export class Agent extends EventEmitter {
   reportFace() { this.send({ t: 'yuz', yuz: this.getFace() }); }
 
   // ---- Minecraft modları ----
-  reportMods() { this.send({ t: 'modDurum', anahtar: this.modKey() }); }
+  reportMods() { this.send({ t: 'modDurum', anahtar: this.modKey(), hazir: this.modFit() }); }
   shareMods(list) { this.send({ t: 'modlar', paket: list }); }
 
   shareLooks(items) { this.send({ t: 'gorunum', paket: items }); }

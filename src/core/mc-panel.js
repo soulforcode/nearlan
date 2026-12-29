@@ -9,7 +9,7 @@ import { LINE } from './mc-console.js';
 import { bagsFromText, clearLine, giveLine, isItemId, itemArg, packItem, PLACES, readBags, sameItem, showItem, slotName, unpackItem } from './mc-items.js';
 import { writeAtomic } from './mods.js';
 import { PARTS, PlayerTrash, allPlayers, bed, facts, knownPlayers, readPlayer, spawn } from './player-data.js';
-import { allStats, cleanDays, sinceWeek, withDay } from './player-stats.js';
+import { allKills, allStats, cleanDays, sinceWeek, withDay } from './player-stats.js';
 import { Pregen } from './pregen.js';
 import { createReader } from './strain.js';
 import { SIDE } from './region.js';
@@ -62,9 +62,9 @@ export function cleanKit(j) {
 }
 
 export class McPanel extends EventEmitter {
-  constructor({ dataDir, mc, con, servers, map, time, worlds, lag = null, getAgent, fetchFrom, note = () => {}, now = Date.now, speedMs = SPEED_MS, bagMs = 30000, warmMs = 120000, backupMs = 30 * 60000, hangMs = 60000, cpu = createReader(), memory = memoryOf, setPref = async () => {}, notify = () => {}, scan = new WorldScan(), giftMs = 5000, sweepMs = 60000, words = {}, idleMs = undefined }) {
+  constructor({ dataDir, mc, con, servers, map, time, worlds, lag = null, getAgent, fetchFrom, note = () => {}, now = Date.now, speedMs = SPEED_MS, bagMs = 30000, warmMs = 120000, backupMs = 30 * 60000, hangMs = 60000, cpu = createReader(), memory = memoryOf, setPref = async () => {}, notify = () => {}, scan = new WorldScan(), giftMs = 5000, sweepMs = 60000, words = {}, idleMs = undefined, bosses = null, titles = async () => new Map(), bossMs = 5000 }) {
     super();
-    Object.assign(this, { root: path.join(dataDir, 'panel'), mc, con, servers, map, time, worlds, lag, getAgent, fetchFrom, note, now, speedMs, bagMs, warmMs, backupMs, hangMs, cpu, memory, setPref, notify, scan, giftMs, sweepMs, words: { temizlik: () => 'Yerdeki eşyalar 1 dakika sonra silinecek.', birazdan: () => 'Yerdeki eşyalar 10 saniye sonra silinecek.', ...words } });
+    Object.assign(this, { root: path.join(dataDir, 'panel'), mc, con, servers, map, time, worlds, lag, getAgent, fetchFrom, note, now, speedMs, bagMs, warmMs, backupMs, hangMs, cpu, memory, setPref, notify, scan, giftMs, sweepMs, bosses, titles, bossMs, bossMods: [], words: { temizlik: () => 'Yerdeki eşyalar 1 dakika sonra silinecek.', birazdan: () => 'Yerdeki eşyalar 10 saniye sonra silinecek.', ...words } });
     this.accessFile = path.join(this.root, 'erisim.json');
     this.trash = new PlayerTrash({ root: path.join(this.root, 'silinen'), now });
     this.access = new Map(); // peer → ad; oda dağılsa da aynı kişinin izni kalır
@@ -83,7 +83,7 @@ export class McPanel extends EventEmitter {
     this.beat.unref?.();
   }
   async load() { const j = await fs.readFile(this.accessFile, 'utf8').then(JSON.parse).catch(() => []); for (const x of Array.isArray(j) ? j.slice(0, 200) : []) if (typeof x?.peer === 'string' && typeof x.name === 'string') this.access.set(x.peer, x.name); }
-  stop() { clearInterval(this.beat); clearTimeout(this.saver); }
+  stop() { clearInterval(this.beat); clearTimeout(this.bossing); clearTimeout(this.saver); }
   fresh() { Object.assign(this, { live: false, since: 0, speeds: [], speedAt: 0, lastTime: null, bags: new Map(), bagAt: 0, looked: new Set(), diedAt: new Map(), stats: new Map(), events: [], log: [], deaths: [], alert: null, hung: null, heardAt: 0, extra: {}, extraAt: 0, sizeAt: 0, noSpeed: false, query: null, missed: 0, openAt: 0, backupAt: null, nextBackup: 0, backing: false, kit: cleanKit(null), days: [], shrink: null, care: { dogma: true, esya: false }, calm: null, calmMs: CALM_MS, quick: new Map(), kicked: new Map(), stuck: null, sweep: null, sweepLook: 0 }); this.pregen.reset(); }
   get sleeps() { return atLeast(this.version, '1.21.2'); }
   readFile(id) { return fs.readFile(path.join(this.root, `${id}.json`), 'utf8').then(JSON.parse).then((j) => j ?? {}).catch(() => ({})); }
@@ -107,12 +107,17 @@ export class McPanel extends EventEmitter {
     // Sunucu önlem sürerken kapandıysa kural dünyada kapalı kalmıştır.
     const held = await fs.readFile(this.calmFile(), 'utf8').then(JSON.parse).catch(() => null);
     if (['spawn_mobs', 'doMobSpawning'].includes(held?.rule)) { this.servers.sendCommand(`gamerule ${held.rule} true`); await fs.rm(this.calmFile(), { force: true }); }
+    clearTimeout(this.bossing);
+    this.bossMods = [];
+    this.bossing = setTimeout(() => this.findBosses().catch((e) => this.note(`boss: ${e.message}`)), this.bossMs); // önce sunucu rahatlasın
+    this.bossing.unref?.();
     this.kit = cleanKit(await fs.readFile(this.kitFile(), 'utf8').then(JSON.parse).catch(() => null));
     const cut = this.mc.now?.trimmed;
     if (cut) { await fs.rm(this.shrinkFile(this.id), { force: true }); this.event({ kind: 'kucultuldu', n: cut.n, size: cut.size }); }
     this.changed();
   }
   end() {
+    clearTimeout(this.bossing);
     if (!this.live) return;
     this.live = false;
     for (const q of [this.active, ...this.queue]) q?.done(null);
@@ -466,6 +471,20 @@ export class McPanel extends EventEmitter {
   }
 
   // ---- bakma ----
+  // ---- boss listesi ----
+  /** Sunucudaki modlarda boss yoksa sekme hiç görünmez. */
+  async findBosses() {
+    const id = this.id, dir = this.mc.now && path.join(this.mc.now.dir, 'mods');
+    if (!this.bosses || !dir) return;
+    const l = await this.bosses.list(dir), names = l.length ? await this.titles(dir) : new Map();
+    if (this.id !== id || !this.live) return;
+    this.bossMods = l.map(({ file, ids }) => ({ file, title: names.get(file) ?? file.replace(/\.jar$/i, ''), ids }));
+    if (l.length) this.changed();
+  }
+  async bossView() {
+    const kills = await allKills(path.join(this.mc.now.dir, 'world')), names = new Map((await knownPlayers(this.mc.now.dir)).map((p) => [p.id, p.name]));
+    return this.bossMods.map(({ file, title, ids }) => ({ file, title, list: ids.map((id) => ({ id, by: Object.entries(kills).flatMap(([u, k]) => (k[id] > 0 && names.has(u) ? [[names.get(u), Math.floor(k[id])]] : [])).sort((a, b) => b[1] - a[1]).slice(0, 10) })) }));
+  }
   me(who) { const R = this.getAgent()?.room, look = R && this.map.match(R); return look ? [...this.con.people.keys()].find((n) => look(n).id === who.id) ?? null : null; }
   /** Panelin bir sekmesi. who: { id, name, owner } */
   async look({ tab, name } = {}, who) {
@@ -475,7 +494,7 @@ export class McPanel extends EventEmitter {
     if (first) { this.extraAt = 0; this.tick().catch(() => {}); }
     const R = this.getAgent()?.room, match = R ? this.map.match(R) : () => ({ id: null, hidden: false }), { m, gb, flow, count } = this.mc.now, last = this.speeds.at(-1) ?? null, w = this.time?.of(this.worlds.entry(this.id)?.dir ?? '');
     const people = [...this.con.people.values()].map((p) => { const { id, hidden } = match(p.name); return { name: p.name, u: id, hidden, mode: p.mode, op: this.con.ops.includes(p.name), pos: hidden ? null : p.pos, d: hidden ? null : p.d, ...(this.stats.get(p.name) ?? { hp: null, food: null, xp: null }) }; });
-    const base = { owner: who.owner === true, world: m.name, mc: m.mc, type: m.type, up: this.now() - this.since, me: this.me(who), people, alert: this.alert, hung: this.hung && this.now() - this.hung.at, flow, stuck: this.stuck, calm: this.calm && this.now() - this.calm.at, sweep: this.sweep && Math.max(0, this.sweep.at - this.now()), blind: this.con.blind, backing: this.backing };
+    const base = { owner: who.owner === true, world: m.name, mc: m.mc, type: m.type, up: this.now() - this.since, me: this.me(who), people, alert: this.alert, hung: this.hung && this.now() - this.hung.at, flow, stuck: this.stuck, calm: this.calm && this.now() - this.calm.at, sweep: this.sweep && Math.max(0, this.sweep.at - this.now()), blind: this.con.blind, backing: this.backing, bosses: this.bossMods.length > 0 };
     const snaps = [...(w?.snaps ?? [])].reverse();
     if (tab === 'genel') return { ...base, speed: last, speeds: this.speeds.map((s) => [this.now() - s.at, s.tps, s.ms]), noSpeed: this.noSpeed, gb, mods: count ?? 0, sim: FLOWS[flow]?.sim ?? null, viewing: FLOWS[flow]?.view ?? null, ...this.extra, level: this.con.level, rules: this.con.rules, mode: this.mc.now.gamemode ?? null, hardcore: this.mc.now.hardcore === true, online: m.online, backup: snaps[0]?.at ?? null, next: w?.on ? this.nextBackup : null, events: this.events.slice(-30).reverse(), deaths: this.deaths.filter((d) => !d.given && this.now() - d.at < 3600000).map((d) => ({ at: d.at, name: d.name, n: d.items.length })) };
     if (tab === 'oyuncular') return { ...base, ranks: name ? null : await this.ranking().then(({ since, list }) => ({ since, list })).catch(() => null), known: (await knownPlayers(this.mc.now.dir)).filter((p) => !this.con.people.has(p.name)).map(({ name: n, at }) => ({ name: n, at })), one: name ? await this.person(String(name), match).catch((e) => ({ name: String(name), error: e.message })) : null, trash: who.owner ? (await this.trash.list(this.id)).map(({ at, name: n, parts }) => ({ at, name: n, parts })) : [] };
@@ -483,6 +502,7 @@ export class McPanel extends EventEmitter {
     if (tab === 'ayarlar') return { ...base, level: this.con.level, rules: this.con.rules, mode: this.mc.now.gamemode ?? null, hardcore: this.mc.now.hardcore === true, gb, ...(who.owner ? { kit: this.kit.items, pre: atLeast(this.version, '1.13.1') ? this.pregen.view() : null, shrink: this.shrink && { busy: this.shrink.busy, pct: this.shrink.pct, error: this.shrink.error, plan: this.shrink.plan }, snapOk: Boolean(this.worlds.entry(this.id)?.dir) } : {}) };
     if (tab === 'yedekler') return { ...base, on: w?.on ?? false, backups: snaps.slice(0, 40).map(({ at, why, size, ok }) => ({ at, why, size, ok: ok ?? null })), next: w?.on ? this.nextBackup : null, early: !this.worlds.entry(this.id)?.dir };
     if (tab === 'erisim') return { ...base, members: (R?.members ?? []).map((x) => ({ id: x.id, name: x.name, on: x.id === this.getAgent()?.self?.id ? null : this.access.has(x.peer), can: Boolean(x.peer) })), log: [...this.log].reverse().slice(0, 60) };
+    if (tab === 'bosslar') return { ...base, bossMods: await this.bossView() };
     if (tab === 'gunluk') return { ...base, lines: this.servers.log.slice(-300) };
     return base;
   }

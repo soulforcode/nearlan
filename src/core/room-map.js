@@ -18,6 +18,8 @@ export const cleanLabel = (s) => String(s ?? '').normalize('NFC').replace(/[\p{C
 const mcName = (s) => (/^\w{1,16}$/.test(s ?? '') ? s : null);
 const spot = (o) => { const d = int(o?.d, 3), x = int(o?.x), y = int(o?.y, 4096), z = int(o?.z); return d === null || d < 0 || x === null || z === null ? null : { d, x, y, z }; };
 
+/** Yol gösterilecek yer: { name, d, x, y, z } ya da null. */
+function target(o) { const p = spot(o), name = cleanLabel(o?.name); return p && p.d < 3 && name ? { name, ...p } : null; }
 export function cleanMarks(l) {
   return (Array.isArray(l) ? l : []).slice(0, MAX_MARKS).flatMap((m) => {
     const p = spot(m), name = cleanLabel(m?.name);
@@ -32,6 +34,7 @@ export function cleanMap(r) {
   return {
     id: r.id, kok: r.kok, no: int(r.no, 1e9) ?? 0, name: cleanWorldName(r.name), mc: typeof r.mc === 'string' && /^[\w .+-]{1,40}$/.test(r.mc) ? r.mc : null, day: int(r.day, 1e7), at: int(r.at, 1e14), age: int(r.age, 1e10), busy, live: r.live === true, blind: r.blind === true,
     tiles: r.tiles === null ? null : cleanTiles(r.tiles), marks: cleanMarks(r.marks),
+    yol: r.yol && typeof r.yol === 'object' ? { to: target(r.yol.to) } : null,
     people: (Array.isArray(r.people) ? r.people : []).slice(0, 40).flatMap((p) => { const n = mcName(p?.n); return n ? [{ n, u: typeof p.u === 'string' ? p.u.slice(0, 8) : null, hidden: p.hidden === true, pos: spot(p.pos), death: p.death && spot(p.death) ? { ...spot(p.death), age: int(p.death.age, 1e10) } : null }] : []; }),
   };
 }
@@ -43,9 +46,9 @@ export function isTile(b, small) {
 
 export class RoomMap extends EventEmitter {
   /** me(): { ad, gizli } bu bilgisayardaki kişinin oyundaki adı ve tercihi. fetchFrom(peer, istek, { dest, maxSize }) */
-  constructor({ dataDir, mc, con, worlds, getAgent, fetchFrom, me = () => ({ ad: null, gizli: false }), note = () => {}, map, saveMs = 60000, lookMs = 4000, settleMs = 1500, watchMs = 20000, tellMs = 3000 }) {
+  constructor({ dataDir, mc, con, worlds, getAgent, fetchFrom, me = () => ({ ad: null, gizli: false }), note = () => {}, guide = null, map, saveMs = 60000, lookMs = 4000, settleMs = 1500, watchMs = 20000, tellMs = 3000 }) {
     super();
-    Object.assign(this, { root: path.join(dataDir, 'harita'), mc, con, worlds, getAgent, fetchFrom, me, note, saveMs, lookMs, settleMs, watchMs });
+    Object.assign(this, { root: path.join(dataDir, 'harita'), mc, con, worlds, getAgent, fetchFrom, me, note, guide, saveMs, lookMs, settleMs, watchMs });
     this.map = map ?? new WorldMap({ dataDir, note });
     this.prefs = new Map(); // üye -> { ad, gizli }
     this.used = new Map(); // üye -> son işaretlerin saati
@@ -53,7 +56,7 @@ export class RoomMap extends EventEmitter {
     this.timer = setInterval(() => this.tell().catch(() => {}), tellMs);
     this.timer.unref?.();
   }
-  stop() { clearInterval(this.timer); clearInterval(this.ticker); this.map.stop(); }
+  stop() { clearInterval(this.timer); clearInterval(this.ticker); this.guide?.stop(); this.map.stop(); }
   get room() { const R = this.getAgent()?.room; return R?.kind === 'minecraft' ? R : null; }
   get self() { return this.getAgent()?.self?.id ?? null; }
 
@@ -129,11 +132,25 @@ export class RoomMap extends EventEmitter {
     };
     return look;
   }
+  /** Üyenin oyundaki adı ya da null. */
+  playerOf(id) { const look = this.match(this.room); return [...this.con.people.keys()].find((n) => look(n).id === id) ?? null; }
+  /** Oyunda yol gösterme: herkes yalnız kendisi için isteyebilir. */
+  lead(src, m, o) {
+    if (!src.live || !this.guide?.can) throw new Error('YOL_OLMAZ');
+    const n = this.playerOf(m.id), to = target(o);
+    if (!n) throw new Error('OYUNDA_YOK');
+    if (o?.is === 'dur') { this.guide.finish(n); return; }
+    if (!to) throw new Error('GECERSIZ');
+    if (Date.now() - (this.led?.get(m.id) ?? 0) < 300) throw new Error('ISARET_COK');
+    (this.led ??= new Map()).set(m.id, Date.now());
+    this.guide.start(n, to, { xaero: o.xaero === true });
+  }
   /** viewer: soran üye; kendi yerini gizlemiş olsa da görür. */
   async state(src, viewer, { id, no, kok } = {}) {
     const data = await this.load(src), R = this.room, look = this.match(R), now = Date.now(), root = this.map.index.kok, same = id === src.id && kok === root && no === this.map.index.no;
     return {
       id: src.id, kok: root, no: this.map.index.no, name: src.name, mc: src.mc, day: data.day, at: data.at, age: data.at ? now - data.at : null, busy: this.map.busy, live: src.live, blind: this.con.blind, tiles: same ? null : this.map.list(src.id), marks: data.marks,
+      yol: src.live && this.guide?.can ? { to: this.guide.of(this.playerOf(viewer)) } : null,
       people: src.live ? [...this.con.people.values()].map((p) => {
         const { id: u, hidden: hide, shown } = look(p.name), see = shown || (u !== null && u === viewer);
         return { n: p.name, u, hidden: hide, pos: see && p.pos ? { d: p.d, x: p.pos[0], y: p.pos[1], z: p.pos[2] } : null, death: see && p.death ? { ...p.death, age: p.death.at ? now - p.death.at : null } : null };
@@ -175,7 +192,7 @@ export class RoomMap extends EventEmitter {
       const file = this.map.file(src.id, d, x, z, req.k === true);
       return { file, size: (await fs.stat(file)).size, rate };
     }
-    if (req.t === 'haritaIsaret') await this.change(src, m, req); else { this.prefer(m, req); this.touch(); }
+    if (req.t === 'haritaYol') this.lead(src, m, req); else if (req.t === 'haritaIsaret') await this.change(src, m, req); else { this.prefer(m, req); this.touch(); }
     return this.reply(await this.state(src, m.id, req));
   }
   prefer(m, { ad, gizli }) { this.prefs.set(m.id, { ad: mcName(ad), gizli: gizli === true }); }
@@ -290,6 +307,12 @@ export class RoomMap extends EventEmitter {
     }
     await fs.mkdir(this.root, { recursive: true });
     await writeAtomic(path.join(this.root, `ozel-${id}.json`), JSON.stringify(this.secrets.marks));
+  }
+  /** Kendi ekranımızda yol gösterilsin ya da bırakılsın. */
+  async way(o) {
+    const src = await this.source(), { is, name, d, x, y, z, xaero } = o ?? {}, q = { is, name, d, x, y: y ?? undefined, z, xaero };
+    if (src) this.lead(src, this.room.members.find((m) => m.id === this.self), q); else this.got(await this.ask({ t: 'haritaYol', ...q }));
+    return this.see();
   }
   /** İşaret ekler ya da siler; dönüş ekranın yeni hâli. */
   async mark(o) {

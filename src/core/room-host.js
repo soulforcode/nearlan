@@ -12,6 +12,7 @@ import { cleanSample } from './live.js';
 import { cleanFace } from './face.js';
 import { cleanWorld, continues, isRev } from './world-info.js';
 import { cleanMcs, heirs, nextHost } from './mc-room.js';
+import { cleanFit } from './ready.js';
 
 export const PROTOCOL = 2;
 export const MAX_MEMBERS = 10;
@@ -315,9 +316,11 @@ export class RoomHost extends EventEmitter {
       }
       case 'modDurum': {
         const key = isKey(msg.anahtar) ? msg.anahtar : null;
-        if (m.modKey === key) return;
+        const fit = cleanFit(msg.hazir), other = JSON.stringify(fit) !== JSON.stringify(m.fit ?? null);
+        if (m.modKey === key && !other) return;
         m.modKey = key;
-        if (this.mods) this.changed();
+        m.fit = fit;
+        if (this.mods || other) this.changed();
         return;
       }
       case 'gorunum': {
@@ -598,6 +601,7 @@ export class RoomHost extends EventEmitter {
         id: m.id, name: m.name, face: m.face ?? null, ip: m.ip, owner: m.owner, online: m.online, ready: m.ready,
         net: m.net, mode: m.mode, netError: m.netError, netStep: m.netStep ?? null, path: m.owner ? null : m.path?.() ?? null,
         mods: this.mods ? m.modKey === this.mods.key : null,
+        fit: m.fit ?? null,
         looks: this.looks ? m.looksKey === this.looks.key : null,
         peer: m.peer, world: this.world ? m.worldRev === this.world.rev : null,
         standby: Boolean(m.standby), snapNo: this.mcs && m.snap?.oturum === this.mcs.oturum ? m.snap.no : null,

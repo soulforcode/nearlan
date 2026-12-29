@@ -35,7 +35,8 @@ export function readClass(b) {
     if (tag[i] === 8) texts.push(text(ref(i)));
     else if (tag[i] === 10 || tag[i] === 11) { const c = ref(i), n = ref(i, 2); if (tag[c] === 7 && tag[n] === 12) calls.add(`${text(ref(c))}.${text(ref(n))}${text(ref(n, 2))}`); } else if (tag[i] === 1 && b.readUInt16BE(at[i]) < 200) names.push(text(i));
   }
-  return { texts, calls, names, code: b.subarray(p) };
+  const cls = (o) => { if (p + 6 > b.length) return null; const i = b.readUInt16BE(p + o); return tag[i] === 7 ? text(ref(i)) : null; };
+  return { texts, calls, names, code: b.subarray(p), self: cls(2), up: cls(4), abstract: p + 2 <= b.length && (b.readUInt16BE(p) & 0x0600) !== 0 };
 }
 /** Harf harf dizilerek gizlenmiş yazılar: new String(new byte[]{104, 116, …}) */
 export function hiddenTexts(code) {
