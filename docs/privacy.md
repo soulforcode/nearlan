@@ -12,6 +12,8 @@ If you choose **Add from CurseForge** (GitHub version 0.9.1 and later, Microsoft
 
 The mod scan (GitHub version 0.9.5 and later) runs on your PC. Files and results aren't sent anywhere. The results are kept in `tarama.json` in the data folder.
 
+The boss list (version 0.9.6 and later) is read from the mod files and the world on the server's PC. The results are kept in `bosslar.json` in the data folder.
+
 ## What the people in your room see
 
 - The name you type and, if you choose one, your Minecraft face.
@@ -19,6 +21,8 @@ The mod scan (GitHub version 0.9.5 and later) runs on your PC. Files and results
 - The delay and speed of your connection, and basic information about your PC such as its memory, used to suggest who should host. While you run the server, the room also sees whether your PC is struggling (yes or no), but not why or which programs are open (GitHub version 0.9 and later, Microsoft Store version 1.1 and later).
 - Chat messages, and the files, worlds and mod lists you choose to share.
 - Your position on the world map, if you play on a server that shows it. You can hide it.
+- With **Show in game** on the map, the place you chose goes to the PC running the server, even if only you can see that mark.
+- Whether your mods match the room's list, and whether your game has enough memory for them.
 - If you play on a server that Nearlan runs, the person running it (and friends they allow) can see your items, position, play time and deaths on that server (GitHub version 0.9.4 and later).
 - Places you mark for everyone. Places marked **Only me** stay on your PC.
 - If you run a server and change a mod's settings, the changed settings, so friends can use the same ones.
