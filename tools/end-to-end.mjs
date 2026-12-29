@@ -18,6 +18,8 @@ const exe = path.resolve(ROOT, arg('exe', 'node_modules/electron/dist/electron.e
 const exe2 = path.resolve(ROOT, arg('exe2', exe)); // odaya girenler başka paketle açılabilir (GitHub ve Store sürümü bir arada)
 const modes = arg('kipler', 'basit,basit').split(',');
 const shots = arg('resim', null);
+/** --tema=minecraft: adımlar o görünüşle denenir. */
+const blocky = arg('tema') === 'minecraft';
 const onlyMods = process.argv.some((x) => x.startsWith('--modlar')), modType = process.argv.find((x) => x.startsWith('--modlar='))?.slice(9) ?? 'fabric', together = process.argv.includes('--birlikte'), fresh = process.argv.includes('--yeni'), freeze = process.argv.includes('--donma'), chaos = Number(arg('rastgele', 0)), mapping = process.argv.includes('--harita'), realMap = mapping && process.argv.includes('--gercek'), mcServer = freeze || mapping || chaos > 0 || process.argv.includes('--sunucu'), play = process.argv.includes('--oyun'), hidden = onlyMods || together || fresh || mcServer || play || process.argv.includes('--gizli');
 // Paketlenmiş uygulama sahte Minecraft sunucusunu tanımaz: gerçeğini indirir ve betik koşulları kişinin yerine kabul etmiş olurdu.
 if (mcServer && !(exe.endsWith('electron.exe') && exe2.endsWith('electron.exe'))) { console.log('Sunucu denemeleri paketlenmiş uygulamayla çalışmaz (gerçek Minecraft sunucusu iner).'); process.exit(2); }
@@ -112,6 +114,9 @@ class App {
       await fs.mkdir(this.mc, { recursive: true });
       await fs.writeFile(path.join(this.mc, 'launcher_profiles.json'), '{"profiles":{"benim":{"name":"Benim"}},"settings":{},"version":6}');
     }
+    // --tema=minecraft: aynı adımlar o görünüşle denenir.
+    const own = path.join(this.data, 'ayarlar.json');
+    if (blocky) await fs.access(own).catch(() => fs.writeFile(own, JSON.stringify({ skin: 'minecraft' })));
     this.env = env;
     this.proc = spawn(this.exe, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     for (const s of [this.proc.stdout, this.proc.stderr]) s.on('data', (d) => { this.out += d; });
@@ -136,7 +141,9 @@ class App {
     await this.cdp('Runtime.enable');
     // Dar ya da dikey ekranda pencere küçülür ve kısa yazılar görünür; deneme monitöre bağlı olmasın.
     await this.size();
-    await this.until("document.querySelector('[data-k=ad]')", 'karşılama');
+    await this.until("document.querySelector('[data-k=ad],[data-k=rehber-gec]')", 'karşılama');
+    // Giriş izinleri kendiliğinden kabul edilir; izni deneyen adımlar bunu window.elle ile durdurur.
+    await this.js("void setInterval(()=>window.elle||document.querySelector('[data-k=giris-evet]')?.click(),200)");
     if (await this.js("Boolean(document.querySelector('[data-k=rehber-gec]'))")) { await this.click('rehber-gec'); await this.until("document.querySelector('[data-k=odaac]')", 'rehber geçildi'); }
   }
   size(width = 1180, height = 800) { return this.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); }
@@ -164,7 +171,10 @@ class App {
     const p = spawn(exe, [...(exe.endsWith('electron.exe') ? [ROOT] : []), '--davet', '--', url], { env: this.env, stdio: 'ignore' });
     await Promise.race([new Promise((r) => p.once('exit', r)), sleep(15000).then(() => { p.kill(); throw new Error('ikinci kopya kapanmadı'); })]);
   }
-  click(k) { return this.until(`(()=>{const e=document.querySelector('[data-k="${k}"]');if(!e||e.disabled)return false;e.click();return true})()`, `"${k}" düğmesi`); }
+  click(k) {
+    if (blocky) k = { geri: 'evgit', modgeri: 'evgit', modlarimagit: 'sekme-modlarim' }[k] ?? k; // o görünüşte geri düğmesi yerine soldaki menü var
+    return this.until(`(()=>{const e=document.querySelector('[data-k="${k}"]');if(!e||e.disabled)return false;e.click();return true})()`, `"${k}" düğmesi`);
+  }
   type(k, v) { return this.js(`(()=>{const e=document.querySelector('[data-k="${k}"]');e.focus();e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}))})()`); }
   /** Moda basar; gereken başka modlar sorulursa onları da onaylar. Dönüş: sorulanlar. */
   async addMod(k) {
@@ -190,7 +200,10 @@ class App {
 /** Mod sayfasının iki görünümü de denenir: --gorunum=legacy eskisi, verilmezse modern. */
 const legacy = arg('gorunum', 'modern') === 'legacy', LIST = legacy ? '.modsonuc:not(.bekliyor)' : '.izgara ul:not(.bekliyor)';
 const oldLook = async () => { if (legacy) for (const x of [a, b]) await x.js("window.nearlan.yap('ayar',{ad:'modView',deger:'legacy'})"); };
-const openTab = (x, tab) => (legacy ? x.click('sekme-' + tab) : x.until(`(() => { const s = document.querySelector('[data-k=modsec]'); if (!s) return false; s.value = '${tab}'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`, 'sekme ' + tab));
+const openTab = async (x, tab) => {
+  if (blocky && ['paketim', 'dunya'].includes(tab)) { await x.click('sekme-modlarim'); return x.click('alt-' + tab); }
+  return legacy || blocky ? x.click('sekme-' + tab) : x.until(`(() => { const s = document.querySelector('[data-k=modsec]'); if (!s) return false; s.value = '${tab}'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`, 'sekme ' + tab);
+};
 
 /** Gerçek Modrinth ve Fabric ile: biri mod ekler ve paylaşır, diğeri görüp eşitler. */
 async function modScenario() {
@@ -324,10 +337,11 @@ async function togetherScenario() {
   await b.click('ayril');
   await b.click('onay-evet');
   await b.until("document.querySelector('[data-k=odaac]')", 'odadan çıktı');
+  await a.js('window.elle=true');
   await a.click('cagir-' + (await a.state()).friends.list[0].id);
   await b.click('davet-katil');
   await b.has('Hazır mısın?', 'davetle odaya giriş');
-  check('davetle kod yazmadan girdi', (await a.state()).session.room.members.length === 2);
+  check('davetle kod yazmadan ve izin beklemeden girdi', (await a.state()).session.room.members.length === 2);
   await a.click('ayril');
   await a.click('onay-kapat');
   await b.has('Oda sahibi odayı kapattı', 'oda kapandı');
@@ -350,11 +364,11 @@ async function freshScenario(code) {
   check('link sormadan odaya sokmadı', !(await b.state()).session);
   check('kod günlüğe yazılmadı', !(await fs.readFile(path.join(b.data, 'uygulama.log'), 'utf8').catch(() => '')).includes(code));
   await b.click('ayarlar');
-  await b.click('tema-kar');
-  await b.until("document.documentElement.dataset.tema==='kar'&&getComputedStyle(document.body).backgroundColor==='rgb(243, 246, 248)'", 'açık tema');
+  await b.click(blocky ? 'mctema-kar' : 'tema-kar');
+  await b.until(`document.documentElement.dataset.tema==='${blocky ? 'mc-kar' : 'kar'}'&&getComputedStyle(document.body).backgroundColor==='${blocky ? 'rgb(230, 238, 242)' : 'rgb(243, 246, 248)'}'`, 'açık tema');
   await b.click('link-katil');
   await b.has('Hazır mısın?', 'linkle odaya giriş');
-  check('davet linkiyle girdi, ayarlardayken oda ekranı geldi', !(await b.state()).link && (await settings(b)).theme === 'kar');
+  check('davet linkiyle girdi, ayarlardayken oda ekranı geldi', !(await b.state()).link && (await settings(b))[blocky ? 'mcTheme' : 'theme'] === 'kar');
   check('oda linki doğru', (await a.state()).session.link.endsWith('#' + code));
 
   await a.js("(()=>{const e=document.querySelector('[data-k=odasimge]');e.value='🐉';e.dispatchEvent(new Event('change'))})()");
@@ -617,6 +631,7 @@ async function toolTour(tab) {
   await b.click('dhkirmizik');
   });
   await part('haritayı hazırlama', async () => {
+  if (blocky) await b.click('spac'); // harita orada ayrı sayfa
   await tab(b, 'ayarlar');
   await b.click('sphazirac');
   await b.until("document.querySelector('[data-k=sphazirdur]')", 'hazırlama seçildi');
@@ -690,7 +705,7 @@ async function toolTour(tab) {
 
 /** Harita gerçek bağlantıyla sunucuyu açandan gelir; panel yalnız sunucu açıkken ve yalnız onu açanda görünür. */
 async function mapScenario() {
-  const panel = (x) => x.js("Boolean(document.querySelector('[data-k=spac]'))"), tab = async (x, k) => { await x.click('spt-' + k); await x.until(`document.querySelector('[data-k=spic-${k}] > :nth-child(2):not([role=status])')`, 'panel: ' + k, 20000); }, pixel = "(()=>{const c=document.querySelector('.dh canvas');return c&&c.width>300&&c.getContext('2d').getImageData(c.width>>1,c.height>>1,1,1).data[3]===255})()";
+  const panel = (x) => x.js("Boolean(document.querySelector('[data-k=spac]'))"), tab = async (x, k) => { await x.click('spt-' + k); await x.until(`document.querySelector('[data-k=spic-${k}] > :nth-child(${blocky ? 1 : 2}):not([role=status])')`, 'panel: ' + k, 20000); }, pixel = "(()=>{const c=document.querySelector('.dh canvas');return c&&c.width>300&&c.getContext('2d').getImageData(c.width>>1,c.height>>1,1,1).data[3]===255})()";
   const press = (x, dx, dy) => x.js(`(()=>{const c=document.querySelector('.dh canvas'),r=c.getBoundingClientRect(),o={bubbles:true,clientX:r.x+r.width/2+${dx},clientY:r.y+r.height/2+${dy},pointerId:1,button:0};c.setPointerCapture=()=>{};for(const t of ['pointerdown','pointermove','pointerup'])c.dispatchEvent(new PointerEvent(t,o))})()`);
   await putWorld(b);
   // Eşya resimleri de denensin: verilen oyun dosyasının kopyası
@@ -742,6 +757,7 @@ async function mapScenario() {
   if (arg('yalniz', null) === 'arac') await b.click('geri'); else await panelTour(tab);
   await toolTour(tab);
   await a.click('harita');
+  if (blocky) await a.click('dhliste');
   await a.until("document.querySelector('.oyuncu[data-ben]')", 'kendi yeri haritada', 60000);
   await a.until(pixel, 'karo çizildi', 30000);
   check('harita resmi sunucuyu açandan geldi', (await a.js("document.querySelector('.dhbas').innerText")).startsWith('Köy'));
@@ -779,6 +795,7 @@ async function mapScenario() {
   await a.until("document.querySelector('.yerimi[data-ozel]')", 'özel işaret');
   await a.shot('harita');
   await b.click('harita');
+  if (blocky) await b.click('dhliste');
   await b.until("[...document.querySelectorAll('.yerimi')].some(e=>e.innerText==='Maden')", 'işaret karşıda', 60000);
   await b.until("document.querySelector('.oyuncu:not([data-ben])')", 'arkadaşın yeri', 30000);
   check('işaret ve arkadaşın yeri karşıda görünüyor', true);
@@ -816,7 +833,7 @@ async function mapScenario() {
   await b.click('onay-evet');
   await a.has('Sunucu kapalı', 'sunucu kapanınca son harita', 60000);
   await a.until(pixel, 'kapalıyken de harita duruyor');
-  check('sunucu kapanınca panel kalktı, harita son hâliyle duruyor', !(await panel(b)));
+  check('sunucu kapanınca panel kalktı, harita son hâliyle duruyor', await b.until("!document.querySelector('[data-k=spac]')", 'panel kalktı', 10000).then(() => true, () => false));
   await a.click('geri');
   // Kaldığı yerden yeniden açılır, sonra "Kaydet ve bilgisayarı kapat" denenir; denemede bilgisayar kapanmaz.
   await b.until("document.querySelector('[data-k=mcdevam]')&&!document.querySelector('[data-k=mcac]').disabled", 'devam düğmesi', 60000);
@@ -826,8 +843,10 @@ async function mapScenario() {
   await b.until("window.nearlan.yap('durum').then(r=>r.value.localServer.status==='calisiyor')", 'yeniden açıldı', 60000);
   await b.click('kapatpc');
   await b.shot('ana-kapat-soru');
+  // Sahte sunucu bir saniyeden kısa sürede kapanır; pencere kısacık görünse de yakalansın.
+  await b.js("void new MutationObserver(()=>{if(document.querySelector('#pencere[open] [data-k=kpkapatma]'))window.kapanisGoruldu=true}).observe(document.body,{subtree:true,childList:true,attributes:true})");
   await b.click('onay-evet');
-  await b.until("document.querySelector('#pencere[open] [data-k=kpkapatma]')", 'kapanış penceresi', 5000);
+  await b.until('window.kapanisGoruldu===true', 'kapanış penceresi', 5000);
   await b.shot('ana-kapaniyor');
   await b.until("window.nearlan.yap('durum').then(r=>r.value.localServer.status==='kapali'&&!r.value.power)", 'kaydedildi', 60000);
   await b.until("!document.querySelector('#pencere[open]')", 'kapanış penceresi kalktı', 5000);
@@ -1433,11 +1452,29 @@ try {
   await b.click('katil');
   await b.has('Bu kod geçerli değil');
   check('yanlış kod anlaşılır hata verdi', true);
-  for (const x of apps.slice(1)) { await x.type('kod', code.toLowerCase()); await x.click('katil'); }
+  // Giriş izni: önce geri çevrilir, sonra kabul edilir.
+  await a.js('window.elle=true');
+  for (const answer of ['hayir', 'evet']) {
+    await b.type('kod', code.toLowerCase());
+    await b.click('katil');
+    await b.has('Giriş izni istendi', 'izin bekleme ekranı');
+    await a.has('odaya girmek istiyor', 'izin isteği');
+    check('izin gelmeden odaya girmedi', !(await b.state()).session && (await a.state()).session.room.members.length === 1);
+    if (answer === 'evet') { await a.shot('0a-izin-istegi'); await b.shot('0b-izin-bekleme'); }
+    await a.click('giris-' + answer);
+    if (answer === 'hayir') await b.has('Giriş isteğin kabul edilmedi.', 'ret haberi');
+  }
+  await b.has('Hazır mısın?', 'izinle giriş');
+  await a.js('window.elle=false');
+  for (const x of apps.slice(2)) { await x.type('kod', code.toLowerCase()); await x.click('katil'); }
   for (const x of apps.slice(1)) await x.has('Hazır mısın?', 'odaya giriş');
   check('kodla katıldı', (await a.state()).session.room.members.length === apps.length);
   // Dil: odadayken değişir, saklanır, diğerini etkilemez; odadan gelen yazı da çevrilir.
-  const pick = (c) => b.js(`(()=>{const e=document.querySelector('[data-k=dil]');e.value='${c}';e.dispatchEvent(new Event('change'))})()`);
+  const pick = async (c) => {
+    if (blocky) await b.click('ayarlar');
+    await b.until(`(()=>{const e=document.querySelector('[data-k=dil]');if(!e)return false;e.value='${c}';e.dispatchEvent(new Event('change'));return true})()`, 'dil seçimi');
+    if (blocky) await b.click('evgit');
+  };
   await pick('ja');
   await b.until("document.documentElement.lang==='ja-JP'&&document.querySelector('[data-k=ayril]').innerText==='部屋を出る'", 'Japonca ekran');
   check('dil saklandı, diğer üyeninki değişmedi', JSON.parse(await fs.readFile(path.join(b.data, 'ayarlar.json'), 'utf8')).lang === 'ja' && await a.js("document.querySelector('[data-k=ayril]').innerText") === 'Odadan ayrıl');
