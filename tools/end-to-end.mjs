@@ -559,7 +559,7 @@ async function toolTour(tab) {
   /** Bir bölüm kalırsa ötekiler yine denensin. */
   const part = async (name, f) => { try { await f(); check('yeni: ' + name, true); } catch (e) { check('yeni: ' + name, false, e.message.slice(0, 700)); for (const x of [a, b]) if (await x.js("Boolean(document.querySelector('#pencere[open]'))")) await x.click('pencere-kapat').catch(() => {}); } };
   await fs.mkdir(path.join(dir, 'world', 'stats'), { recursive: true });
-  for (const [i, u] of cache.entries()) await fs.writeFile(path.join(dir, 'world', 'stats', u.uuid + '.json'), JSON.stringify({ stats: { 'minecraft:custom': { 'minecraft:play_time': 90000 * (i + 2), 'minecraft:deaths': 3 + i, 'minecraft:mob_kills': 41 }, 'minecraft:mined': { 'minecraft:stone': 1240 } } }));
+  for (const [i, u] of cache.entries()) await fs.writeFile(path.join(dir, 'world', 'stats', u.uuid + '.json'), JSON.stringify({ stats: { 'minecraft:custom': { 'minecraft:play_time': 90000 * (i + 2), 'minecraft:deaths': 3 + i, 'minecraft:mob_kills': 41 }, 'minecraft:mined': { 'minecraft:stone': 1240 }, ...(i ? {} : { 'minecraft:killed': { 'bosslu:ignis': 2 } }) } }));
   await part('takılan oyuncu güvenli yere alındı', async () => {
   const say = (l) => b.js(`window.nearlan.yap('mcKomut', ${JSON.stringify(l)})`);
   for (let i = 0; i < 3; i++) { await say('gir Deniz 127.0.0.1'); await sleep(700); await say('dus Deniz'); await sleep(700); }
@@ -720,7 +720,14 @@ async function mapScenario() {
   await a.until("window.nearlan.yap('durum').then(r=>r.value.session.connect?.reachable===true)", 'sunucuya ulaşma', 90000);
   await b.until("document.querySelector('[data-k=spac]')", 'panel sekmesi');
   await b.shot('ana-acik');
+  // Boss listesi: sunucunun mod klasöründe boss'u olan bir mod
+  {
+    const dir = path.join(b.data, 'sunucular', 'minecraft', (await b.state()).mc.last.id);
+    await fs.mkdir(path.join(dir, 'mods'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'mods', 'bosslu.jar'), makeZip([['fabric.mod.json', JSON.stringify({ schemaVersion: 1, id: 'bosslu', name: 'Bosslu Mod', version: '1' })], ['assets/bosslu/lang/en_us.json', '{"entity.bosslu.ignis":"Ignis","entity.bosslu.deniz_devi":"Deniz Devi"}'], ['data/c/tags/entity_type/bosses.json', '{"values":["bosslu:ignis","bosslu:deniz_devi","minecraft:wither"]}']]));
+  }
   await b.click('spac');
+  check('boss sekmesi, boss bulunmadan görünmüyor', !(await b.js("Boolean(document.querySelector('[data-k=spt-bosslar]'))")));
   await tab(b, 'ayarlar');
   await b.until("document.querySelector('[data-k=pn-zorluk-normal].secili')", 'panel açıldı, zorluk okundu');
   check('sunucu açılınca panel yalnız onu açanda görünüyor', !(await panel(a)));
@@ -746,6 +753,24 @@ async function mapScenario() {
   await a.shot('yeni-isaret');
   await a.click('dhkaydet');
   await a.until("[...document.querySelectorAll('.yerimi')].some(e=>e.innerText==='Maden')", 'işaret eklendi');
+  // Yol tarifi: işaret seçilir, oyunda gösterilir; yalnız isteyen oyuncunun ekranına yazılır.
+  const mark = "[...document.querySelectorAll('.yerimi')].find(e=>e.innerText==='Maden')";
+  if (!(await a.js("Boolean(document.querySelector('.dhkart'))"))) await a.js(`(${mark}.closest('button')??${mark}).click()`);
+  await a.click('dhyolg');
+  await a.until("document.querySelector('[data-k=dhyolda]')", 'yol gösteriliyor', 15000);
+  await a.shot('yol-tarifi');
+  const seen = path.join(b.data, 'sunucular', 'minecraft', (await b.state()).mc.last.id, 'baslik.txt'), lines = async () => fs.readFile(seen, 'utf8').catch(() => '');
+  for (let i = 0; i < 40 && !(await lines()).includes('Maden'); i++) await sleep(250);
+  check('yol yalnız isteyenin ekranına yazıldı', /^Defne \S Maden · \d+ m$/m.test(await lines()) && !(await lines()).includes('Deniz '), (await lines()).trim().split('\n').at(-1));
+  await a.click('dhyolbirak');
+  await a.until("!document.querySelector('[data-k=dhyolda]')", 'yol bırakıldı', 15000);
+  await a.js("document.querySelector('.dh canvas').parentElement&&0");
+  await press(a, 150, 120); // kart kapanır
+  await press(a, 150, 120); // boş yer seçilir
+  await a.until("document.querySelector('[data-k=dhburasi]')", 'boş yer kartı', 10000);
+  await a.shot('yol-bosyer');
+  await press(a, -160, 130);
+  check('boş yere tıklayınca yol tarifi kartı', !(await a.js("Boolean(document.querySelector('.dhkart'))")));
   await a.click('dhisaretle');
   await press(a, -120, 60);
   await a.type('dhad', 'Gizli yer');
@@ -762,6 +787,13 @@ async function mapScenario() {
   await b.has('Konumunu gizliyor', 'gizlendi', 30000);
   check('konumunu gizleyen haritadan kalktı, kendisi görmeyi sürdürüyor', !(await b.js("Boolean(document.querySelector('.oyuncu:not([data-ben])'))")) && await a.js("Boolean(document.querySelector('.oyuncu[data-ben]'))"));
   await b.click('spac');
+  await b.until("document.querySelector('[data-k=spt-bosslar]')", 'boss sekmesi', 40000);
+  await b.click('spt-bosslar');
+  await b.click('spba-bosslu.jar');
+  await b.until("[...document.querySelectorAll('.sp-bosslar li')].length===2", 'boss listesi', 15000);
+  await sleep(500);
+  { const x = await b.js("document.querySelector('.sp-bosslar').innerText"); check('boss listesi: öldürülen ve öldüren', x.includes('Bosslu Mod') && x.includes('1 / 2') && x.includes('Defne (2)') && x.includes('Yenilmedi') && !/wither/i.test(x), x.replaceAll('\n', ' ')); }
+  await b.shot('bosslar');
   check('zorluk komutu günlükteydi', (await b.state()).localServer.log.includes('> difficulty hard'));
   await b.click('spybas');
   await b.click('onay-evet');
