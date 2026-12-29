@@ -21,7 +21,7 @@ import { MyPacks } from '../core/my-packs.js';
 import { OLD_MAX_MODS, shareKey } from '../core/mod-list.js';
 import { LookManager, SHADER_MODS, isLook, looksKey } from '../core/looks.js';
 import { TimeMachine } from '../core/time-machine.js';
-import { CrashDoctor } from '../core/crash.js';
+import { CrashDoctor, indexMods } from '../core/crash.js';
 import { ModCheck, ModFinder } from '../core/mod-finder.js';
 import { SCHEME, codeFrom, codeInArgs, inviteLink } from '../core/invite.js';
 import { Discord } from '../core/discord.js';
@@ -40,6 +40,9 @@ import { EULA, McServer, cleanPrefs, freePort } from '../core/mc-server.js';
 import { SafeShutdown } from '../core/shutdown.js';
 import { McPanel } from '../core/mc-panel.js';
 import { ModGuard } from '../core/mod-scan.js';
+import { McGuide } from '../core/mc-guide.js';
+import { BossBook } from '../core/boss-book.js';
+import { Ready } from '../core/ready.js';
 import { McLag } from '../core/mc-lag.js';
 import { ChatPics, Shots, isPic, picType } from '../core/chat-pics.js';
 import { ItemIcons, iconJars } from '../core/item-icons.js';
@@ -177,10 +180,11 @@ const icons = new ItemIcons({ assets: () => path.join(mods.dir, 'assets'), jars:
     fetchFrom: (peer, R, dest, onProgress) => friends.node.fetch(peer, { t: 'dunya', id: R.id, rev: R.rev }, { dest, maxSize: Math.min(R.size, MAX_WORLD), onProgress }) });
   const handover = new McHandover({ dataDir, mc, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), consent: () => settings.standby === true && settings.eula === true,
     everyMs: Number(process.env.NEARLAN_YEDEK_MS) || undefined, fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o) });
-  const map = new RoomMap({ dataDir, mc, con, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), me: () => ({ ad: settings.mapName ?? settings.faceName, gizli: settings.mapHide === true }), fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o) });
+  const guide = new McGuide({ con });
+  const map = new RoomMap({ dataDir, mc, con, worlds, guide, getAgent: () => session?.agent ?? null, note: (l) => note(l), me: () => ({ ad: settings.mapName ?? settings.faceName, gizli: settings.mapHide === true }), fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o) });
   const lag = new McLag({ dataDir, mc, servers, note: (l) => note(l) });
   const quick = Number(process.env.NEARLAN_PANEL_MS) || 0; // yalnız denemede: ölçümler sık yapılır, uyarı beklemez
-const panel = new McPanel({ ...(quick ? { speedMs: quick, bagMs: 2 * quick, warmMs: 5000 } : {}), dataDir, lag, mc, con, servers, map, time, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o),
+const panel = new McPanel({ ...(quick ? { speedMs: quick, bagMs: 2 * quick, warmMs: 5000, bossMs: 20000 } : {}), dataDir, bosses: new BossBook({ dataDir, note: (l) => note(l) }), titles: async (dir) => new Map((await indexMods(dir, hand.jars)).filter((j) => j.name).map((j) => [j.file, j.name])), lag, mc, con, servers, map, time, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o),
     setPref: (o) => actions.mcAyar(o), words: { temizlik: () => t`Yerdeki eşyalar 1 dakika sonra silinecek. Lazım olanları topla.`, birazdan: () => t`Yerdeki eşyalar 10 saniye sonra silinecek.` },
     notify: (kind, name) => (kind === 'takildi' ? attention(t`${name} oyuna giremiyor`, t`Girer girmez düşüyor. Güvenli yere almak için Nearlan'ı aç.`) : kind === 'dondu' ? attention(t`Sunucu donmuş olabilir`, t`Bir süredir yanıt vermiyor. Yeniden başlatmak için Nearlan'ı aç.`) : attention(t`Sunucu yavaşladı`, t`Nedenini Sunucu Paneli'nden görebilirsin.`)) });
   // ---- mod araçları ----
@@ -273,7 +277,7 @@ function view() {
         found: a?.found ?? [], watching: a?.watching ?? null,
         chat: a?.chat ?? [], live: a?.live ?? null, strain: a?.strain ?? null, files: files.view(), modCards: modShare.view(), mine: [...files.mine.keys()], world: worldSync.status,
       },
-      mods: mods.view(), hand: hand.view(), packs: packs.view(),
+      fit: ready.view(), mods: mods.view(), hand: hand.view(), packs: packs.view(),
       localServer: { status: servers.status, log: servers.log.slice(-300) },
     };
   }
@@ -303,10 +307,14 @@ function view() {
   crash.on('crash', (c) => { note(`çökme: ${c.kind} ${c.suspects.map((x) => x.file).join(', ')}`); attention(t`Minecraft çöktü`, c.lost ? t`Bir mod eksik. Tamamlamak için Nearlan'ı aç.` : c.suspects.length ? t`Nedeni büyük olasılıkla ${c.suspects[0].title}. Kapatmak için Nearlan'ı aç.` : t`Nedenini görmek için Nearlan'ı aç.`); });
   looks.on('change', () => session?.agent?.reportLooks());
   friends.on('alert', (name) => attention('Nearlan', name && t`${name} seni odasına çağırıyor.`));
+  const ready = new Ready({ mods, official: () => choose(launchers, settings.launcher)?.id === 'resmi' });
+  const lookReady = () => ready.look().catch((e) => note(`hazir: ${e.message}`));
+  ready.on('change', () => { push(); session?.agent?.reportMods(); });
   let modKey = null, modHand = '';
   mods.on('change', () => {
     push();
     const a = session?.agent, key = mods.key(), byHand = [...mods.handOn].join('|');
+    if (!mods.busy) lookReady();
     if (mods.busy || (key === modKey && byHand === modHand)) return;
     // Listeyi paylaşan kişi modlarını değiştirirse odadaki liste de yenilenir.
     const sharing = a?.room?.mods && a.room.mods.by === a.self?.id && a.room.mods.key === modKey;
@@ -383,7 +391,7 @@ function view() {
       if (!(await engineReady(engineDir, { noDriver: inStore }))) await prepareEngine();
       const s = new Session({
         name: settings.name, mode: settings.mode, servers, createNetwork, describePath, relayUrls: settings.relayUrls,
-        getRecipes: () => recipes, modKey: () => mods.key(), getFace: () => cleanFace(settings.face), hasLooks: (items) => looks.covers(items), peerId: friends.node?.id, hostOptions: { kind: settings.kind, icon: settings.icon },
+        getRecipes: () => recipes, modKey: () => mods.key(), modFit: () => ready.view(), getFace: () => cleanFace(settings.face), hasLooks: (items) => looks.covers(items), peerId: friends.node?.id, hostOptions: { kind: settings.kind, icon: settings.icon },
         createBridge: (kind, o) => (kind === 'host' ? new HostBridge(o) : new ClientBridge(o)),
         tell: (peer, m) => friends.node.connect(peer).then(() => friends.node.send(peer, m)),
       });
@@ -448,7 +456,7 @@ function view() {
     DUNYA_KAYNAK_YOK: 'Dünyanın bu hâli şu an odadaki kimseden alınamıyor.',
     PAKET_BOZUK: 'Bu mod paketi okunamadı ya da güvenli görünmüyor, hiçbir şey kurulmadı.', PAKET_YUKLEYICI: 'Bu mod paketinin Fabric, Forge ya da NeoForge için uygun bir sürümü yok.', PAKET_VAR: 'Önce kurulu mod paketini kaldır.',
     LAUNCHER_ACILMADI: 'Launcher açılamadı. Bir kez kendin aç ya da başka bir launcher seç.', LAUNCHER_OLMAZ: 'Bu dosya açılamaz. Launcher\'ın .exe, .jar ya da kısayol dosyasını seç.',
-    OYUNCU_YOK: 'Bu oyuncu artık oyunda değil.', HARITA_YOK: 'Haritanın bu kısmı şu an alınamıyor.', ISARET_COK: 'Çok fazla yer işaretlendi. Eskilerden birkaçını sil.', ISARET_SINIR: 'Herkesin gördüğü en çok 10 yer işaretleyebilirsin. Eskilerden birini sil ya da "Sadece ben göreyim"i seç.',
+    OYUNCU_YOK: 'Bu oyuncu artık oyunda değil.', OYUNDA_YOK: 'Oyunda göstermek için önce sunucuya gir.', YOL_OLMAZ: 'Bu Minecraft sürümünde oyunda yol gösterilemiyor.', HARITA_YOK: 'Haritanın bu kısmı şu an alınamıyor.', ISARET_COK: 'Çok fazla yer işaretlendi. Eskilerden birkaçını sil.', ISARET_SINIR: 'Herkesin gördüğü en çok 10 yer işaretleyebilirsin. Eskilerden birini sil ya da "Sadece ben göreyim"i seç.',
     HABER_ADRES: 'Bu bir Discord webhook adresi değil ya da silinmiş. Discord\'dan yeniden kopyala.', HABER_GITMEDI: 'Discord\'a ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', HABER_SAKLANMADI: 'Adres bu bilgisayarda güvenle saklanamadı, bu yüzden kaydedilmedi.',
     AYAR_YOK: 'Bu ayar dosyası bulunamadı.', AYAR_OKUNAMADI: 'Bu ayar dosyası okunamadı.', AYAR_DEGISTI: 'Bu ayarlar az önce değişti. Yeniden açıp bak.', AYAR_DEGER: 'Bu değer bu ayara yazılamaz.', AYAR_JSON: 'Yazıda bir hata var, bu hâliyle mod açılmaz. Kaydedilmedi.', TARAMA_DURDU: null, TARAMA_DUNYA: 'Bakılacak bir dünya bulunamadı. Önce sunucuyu bir kez açıp kapat.', ISARET_BASKASININ: 'Bu yeri yalnızca işaretleyen, oda sahibi ya da sunucuyu açan silebilir.', GECERSIZ: 'Geçersiz istek.',
     DEVIR_YOK: 'Sunucuyu devralmaya hazır kimse yok.',
@@ -709,7 +717,7 @@ function view() {
     /** id: kişinin listeden seçtiği. Hangisinin açılacağı belli değilse null döner, ekranda sorulur. */
     launcherAc: async (id) => {
       const list = await lookForLaunchers();
-      if (typeof id === 'string' && list.some((l) => l.id === id)) { settings.launcher = id; await saveSettings(); push(); }
+      if (typeof id === 'string' && list.some((l) => l.id === id)) { settings.launcher = id; await saveSettings(); push(); lookReady(); }
       const l = choose(list, settings.launcher);
       if (!l) return { ask: true };
       await openLauncher(l);
@@ -788,6 +796,10 @@ function view() {
     haritaBak: (have) => map.see(have ?? {}),
     haritaKaro: (o) => map.tile(o ?? {}),
     haritaIsaret: (o) => map.mark(o ?? {}),
+    haritaYol: async (o) => {
+      const xaero = o?.is !== 'dur' && (await indexMods(mods.modsDir, hand.jars)).some((j) => ['xaerominimap', 'xaerominimapfair', 'xaerobetterpvp'].some((k) => j.ids.has(k)));
+      return { ...await map.way({ ...o, xaero }), xaero };
+    },
     /** Oyundaki ad ve konumu gizleme; ikisi de yalnızca sunucuyu açana gider. */
     haritaAyar: async (o) => {
       if ('ad' in (o ?? {})) settings.mapName = /^\w{1,16}$/.test(o.ad ?? '') ? o.ad : null;
@@ -941,6 +953,7 @@ function view() {
       a.reportMods();
       return a.shareMods(list);
     },
+    hazirDuzelt: async () => { await ready.fix(); return true; },
     modOnizle: () => { const l = need().agent.room?.mods; if (!l) throw new Error('Odada paylaşılan mod listesi yok.'); return mods.preview(l); },
     modEsitle: (key) => {
       const l = need().agent.room?.mods;
@@ -1096,6 +1109,7 @@ function view() {
     check.later();
     await stats.load().catch((e) => note(`istatistik: ${e.message}`));
     await lookForLaunchers().catch((e) => note(`launcher: ${e.message}`));
+    lookReady();
     await friends.load().catch((e) => note(`arkadaşlar: ${e.message}`));
     friends.node?.on('message', (id, m) => { session?.peerMessage(id, m)?.catch?.((e) => note(`oda: ${e.message}`)); });
     mc.recover().then((n) => { if (n) note(`kurtarılan dünya: ${n}`); }, (e) => note(`kurtarma: ${e.message}`));
