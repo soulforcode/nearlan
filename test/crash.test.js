@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { ModManager } from '../src/core/mods.js';
 import { CrashDoctor, explainCrash, findCrash, indexMods, screenMods } from '../src/core/crash.js';
+import { betterMemory, drivers, helpFor, openSwitches } from '../src/core/crash-help.js';
 import { makeZip, tmp } from './helpers.js';
 
 const sha = (b) => createHash('sha512').update(b).digest('hex');
@@ -68,6 +69,88 @@ test('çökme: eksik mod, sürüm uyuşmazlığı, bellek, Java ve ekran kartı 
   assert.deepEqual(x(report('java.lang.OutOfMemoryError: Java heap space\n\tat com.ornek.harita.Ana.a(Ana.java:1)')), ['bellek', null, []]);
   assert.equal(x('java.lang.UnsupportedClassVersionError: x has been compiled by a more recent version of the Java Runtime')[0], 'java');
   assert.equal(x('# A fatal error has been detected\n# Problematic frame:\n# C  [atio6axx.dll+0x1a2b3c]\n')[0], 'ekran');
+});
+
+const native = (dll, stack = '') => `#\n# A fatal error has been detected by the Java Runtime Environment:\n#\n#  EXCEPTION_ACCESS_VIOLATION (0xc0000005) at pc=0x00007ffd, pid=1, tid=2\n#\n# Problematic frame:\n# C  [${dll}+0x1a2b3c]\n#\n\n---------------  S U M M A R Y ------------\n\nCommand Line: -Xmx8G -Dx=y net.Main\n\nJava frames:\n${stack}\n`;
+test('çökme: ekran kartı, bellek, bozuk ayar, araya giren program ve disk ayrı ayrı tanınır', () => {
+  const x = (t) => { const { kind, why, gpu, flywheel, guest, gb, cfg } = explainCrash(t, []); return JSON.parse(JSON.stringify({ kind, why, gpu, flywheel, guest, gb, cfg })); };
+  assert.deepEqual(x(native('atio6axx.dll', 'j  dev.engine_room.flywheel.backend.engine.indirect.IndirectDrawManager.render()V+10')), { kind: 'ekran', why: 'surucu', gpu: 'AMD', flywheel: true });
+  assert.deepEqual(x(native('nvoglv64.dll')), { kind: 'ekran', why: 'surucu', gpu: 'NVIDIA', flywheel: false });
+  assert.deepEqual(x(native('ig9icd64.dll')), { kind: 'ekran', why: 'surucu', gpu: 'Intel', flywheel: false });
+  assert.deepEqual(x(native('NahimicOSD.dll')), { kind: 'program', guest: 'Nahimic' });
+  assert.equal(x(native('ntdll.dll')).kind, 'bilinmiyor');
+  assert.deepEqual(x(report('java.lang.IllegalStateException: GLFW error 65542: WGL: The driver does not appear to support OpenGL')), { kind: 'ekran', why: 'acilmadi' });
+  assert.deepEqual(x('# There is insufficient memory for the Java Runtime Environment to continue.\n# Native memory allocation (mmap) failed\nCommand Line: -Xmx10G net.Main'), { kind: 'bellek', why: 'pc', gb: 10 });
+  assert.deepEqual(x(`${report('java.lang.OutOfMemoryError: Java heap space')}\tJVM Flags: 3 total; -Xss1M -Xmx2048M -XX:+UseG1GC\n`), { kind: 'bellek', why: 'heap', gb: 2 });
+  assert.deepEqual(x(report('java.io.IOException: There is not enough space on the disk')), { kind: 'disk' });
+  const bad = (type, f = 'create-client.toml') => x(report(`net.minecraftforge.fml.config.ConfigFileTypeHandler$ConfigLoadingException: Failed loading config file ${f} of type ${type} for modid create\nCaused by: com.electronwill.nightconfig.core.io.ParsingException: Not enough data available`));
+  assert.deepEqual(bad('CLIENT'), { kind: 'ayar', cfg: { file: 'create-client.toml', rel: 'config/create-client.toml' } });
+  assert.equal(bad('SERVER').cfg.rel, null);
+  assert.equal(bad('CLIENT', '../../saves/x.toml').cfg.rel, null); // klasörün dışına çıkılmaz
+});
+test('çökme: takılan canlının ve makinenin yeri söylenir', () => {
+  const at = (s) => explainCrash(`---- Minecraft Crash Report ----\nDescription: Ticking entity\n\njava.lang.NullPointerException: x\n\n${s}\n\n-- Affected level --\nDetails:\n\tAll players: 1\n`, []).place;
+  assert.deepEqual(at("-- Entity being ticked --\nDetails:\n\tEntity Type: alexsmobs:crow (com.x.Crow)\n\tEntity's Exact location: -12,50, 64,00, 100,20"), { what: 'alexsmobs:crow', x: -12, y: 64, z: 100 });
+  assert.deepEqual(at('-- Block entity being ticked --\nDetails:\n\tName: create:belt // com.x.Belt\n\tBlock location: World: (12,64,-5), Section: (at 1,2,3 in 4,5,6)'), { what: 'create:belt', x: 12, y: 64, z: -5 });
+  assert.equal(at('-- Head --'), null);
+});
+test('çökme: bellek önerisi bilgisayarı boğmaz, sürücü bilgisi okunur', async () => {
+  assert.equal(betterMemory({ why: 'heap', have: 2, total: 16, mods: 200 }), 8);
+  assert.equal(betterMemory({ why: 'heap', have: 4, total: 32, mods: 10 }), 6);
+  assert.equal(betterMemory({ why: 'heap', have: 8, total: 16, mods: 400 }), null);
+  assert.equal(betterMemory({ why: 'pc', have: 10, total: 16, mods: 400 }), 8);
+  assert.equal(betterMemory({ why: 'pc', have: 4, total: 16, mods: 400 }), null);
+  assert.deepEqual(await drivers(async (k) => (k.endsWith('0000') ? '\r\n    DriverDesc    REG_SZ    AMD Radeon RX 1\r\n    ProviderName    REG_SZ    Advanced Micro Devices, Inc.\r\n    DriverDate    REG_SZ    3-7-2025\r\n' : '')), [{ name: 'AMD Radeon RX 1', maker: 'AMD', at: Date.UTC(2025, 2, 7) }]);
+});
+test('çökme: Create çizimi, shader ve bozuk ayar tek tıkla düzelir, kapatılanlar geri açılır', async () => {
+  const { dir } = await folder(), base = await tmp('cokmeyardim'), cfg = (n) => path.join(dir, 'config', n), S = { mods: [], hand: [], installed: [] };
+  await fs.mkdir(path.join(dir, 'config'));
+  const fly = '#Select the backend to use. Set to "DEFAULT" to let Flywheel decide.\nbackend = "DEFAULT"\nlimitUpdates = true\n', iris = '#x\nshaderPack=Güzel.zip\nenableShaders=true\n';
+  await fs.writeFile(cfg('flywheel-client.toml'), fly);
+  await fs.writeFile(cfg('oculus.properties'), iris);
+  const mods = { dir, modsDir: path.join(dir, 'mods'), state: S, info: { foreign: [] }, scan: async () => {}, log: { list: [], view: () => [] } }, d = new CrashDoctor({ dataDir: base, mods, every: 1e6, quiet: 0, help: { ask: async () => '', total: 16 } });
+  await d.load();
+  let n = 0;
+  const crash = async (name, text) => { const f = path.join(dir, name); await fs.writeFile(f, text); const at = new Date(Date.now() - 9000 + 1000 * n++); await fs.utimes(f, at, at); return d.check(); };
+  // Raporun başındaki neden, dosya çok büyük olsa da okunur.
+  const a = await crash('hs_err_pid1.log', native('atio6axx.dll') + 'x'.repeat(3 * 1024 * 1024));
+  assert.deepEqual([a.kind, a.help.switches.map((x) => x.id)], ['ekran', ['flywheel', 'shader']]);
+  const none = await helpFor({ kind: 'ekran', why: 'acilmadi' }, { dir, ask: async () => '' }), full = await helpFor({ kind: 'ekran', why: 'vram' }, { dir, ask: async () => '' });
+  assert.deepEqual([none.switches, full.switches.map((x) => x.id)], [undefined, ['shader']]);
+  await d.tweak('flywheel');
+  assert.equal(await fs.readFile(cfg('flywheel-client.toml'), 'utf8'), fly.replace('= "DEFAULT"', '= "flywheel:off"'));
+  await d.tweak('shader');
+  assert.equal(await fs.readFile(cfg('oculus.properties'), 'utf8'), iris.replace('true', 'false'));
+  assert.deepEqual(await openSwitches(dir), []);
+  await assert.rejects(d.tweak('shader'), /COKME_ESKI/);
+  const e = new CrashDoctor({ dataDir: base, mods, every: 1e6 });
+  await e.load();
+  assert.deepEqual(e.view().off.map((o) => o.tweak), ['shader', 'flywheel']);
+  await e.turnOn('ozellik:flywheel');
+  assert.equal(await fs.readFile(cfg('flywheel-client.toml'), 'utf8'), fly);
+  // Kişi arada kendisi değiştirdiyse onun seçimi kalır.
+  await fs.writeFile(cfg('oculus.properties'), iris.replace('Güzel', 'Başka'));
+  await e.turnOn('ozellik:shader');
+  assert.match(await fs.readFile(cfg('oculus.properties'), 'utf8'), /Başka[^]*enableShaders=true/);
+  // Eski Create ve Fabric biçimleri
+  await fs.writeFile(cfg('flywheel-client.toml'), '#Allowed Values: OFF, BATCHING, INSTANCING\nbackend = "INSTANCING"\n');
+  await fs.writeFile(cfg('flywheel.json'), '{ "backend": "flywheel:indirect" }');
+  assert.deepEqual((await openSwitches(dir)).filter((x) => x.id === 'flywheel').map((x) => x.off), ['OFF', 'flywheel:off']);
+  // Bozuk ayar dosyası silinmez, kenara alınır.
+  await fs.writeFile(cfg('bozuk-client.toml'), '\0\0');
+  await crash('crash-reports/crash-9.txt', report('x.ConfigLoadingException: Failed loading config file bozuk-client.toml of type CLIENT for modid m'));
+  await d.aside();
+  assert.ok((await fs.readdir(path.join(dir, 'config'))).includes('bozuk-client.toml.bozuk'));
+  await assert.rejects(d.aside(), /COKME_ESKI/);
+  // Neden belli değilse son eklenenler söylenir, onlar da kapatılabilir.
+  S.hand = [{ file: 'harita-2.jar', title: 'Güzel Harita' }];
+  mods.log.view = () => [{ at: Date.now() - 60000, list: [['ekle', 'Güzel Harita', null, '2'], ['cikar', 'Işık', '1', null]] }];
+  mods.disableFile = async (f) => { mods.gone = f; };
+  const u = await crash('crash-reports/crash-10.txt', report('java.lang.IllegalStateException: x'));
+  assert.deepEqual([u.kind, u.recent.map((x) => x.file)], ['bilinmiyor', ['harita-2.jar']]);
+  await d.turnOff('harita-2.jar');
+  assert.equal(mods.gone, 'harita-2.jar');
+  d.stop(); e.stop();
 });
 
 test('çökme: yalnızca yeni rapor bulunur, sıradan günlük çökme sayılmaz', async () => {

@@ -431,6 +431,23 @@ test('zaman makinesi: eskiler seyreltilir, yer sınırı aşılmaz, paylaşılan
   assert.equal(await tm.measure(), v.bytes, 'hesaplanan yer gerçekle aynı');
   await tm.restore(v.worlds[0].key, v.worlds[0].snaps.at(-1).at);
 });
+test('zaman makinesi: kalan bir yedeğin listesi okunamıyorsa hiçbir parça silinmez', async () => {
+  const { tm, play, worlds, text } = await machine();
+  await play('bir');
+  await worlds.scan();
+  await tm.protect('Köy', true);
+  await play('iki');
+  await tm.tick();
+  const w = tm.list[0], old = w.snaps[0], { read } = tm, busy = () => Promise.reject(Object.assign(new Error('meşgul'), { code: 'EBUSY' }));
+  await tm.checking;
+  tm.read = (x, at) => (at === w.snaps.at(-1).at ? busy() : read.call(tm, x, at));
+  await tm.thin(w.dir, 1);
+  tm.read = read;
+  assert.ok(!w.snaps.includes(old));
+  await play('uc');
+  await tm.restore(w.key, w.snaps[0].at);
+  assert.equal(await text(), 'iki');
+});
 
 // ---- temalar ----
 test('temalar: her temada yazılar okunur, pencere çerçevesi aynı renkte', async () => {

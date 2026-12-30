@@ -13,6 +13,7 @@ import { fakeHub, fakePeers, level, makePlayer, makeZip, ROOT, until } from './h
 const h = (a, b) => createHash(a).update(b).digest('hex');
 const V = ['26.5', '26.4.1', '26.3', '1.20.1'];
 
+const twin = (id, cls) => makeZip([['fabric.mod.json', JSON.stringify({ id, name: id })], [cls, Buffer.concat([Buffer.from('cafebabe00000041000201', 'hex'), Buffer.from([0, 19]), Buffer.from('scheduledRandomTickson')])]]);
 export function net() {
   const files = new Map(), put = (url, body) => { files.set(url, Buffer.from(body)); return url; };
   const versions = V.map((id) => {
@@ -21,7 +22,7 @@ export function net() {
     put(url, body);
     return { id, type: 'release', url, sha1: h('sha1', body) };
   });
-  const jars = { ekranci: makeZip([['fabric.mod.json', '{"id":"ekranci","name":"Ekrancı"}']]), pencere: makeZip([['fabric.mod.json', '{"id":"pencere","name":"Pencere"}']]), isteyen: makeZip([['fabric.mod.json', '{"id":"isteyen","name":"İsteyen"}']]), cakisan: makeZip([['fabric.mod.json', '{"id":"cakisan","name":"Çakışan"}']]), takilan: makeZip([['fabric.mod.json', '{"id":"takilan","name":"Takılan"}'], ['com/takilan/Ana.class', 'x']]), cokert: makeZip([['fabric.mod.json', '{"id":"cokert","name":"Çökerten"}'], ['com/cokert/Ana.class', 'x']]), ekran: makeZip([['fabric.mod.json', '{"id":"ekran","environment":"client"}']]), iyi: makeZip([['fabric.mod.json', '{"id":"iyi","name":"İyi"}']]), harita: makeZip([['fabric.mod.json', '{"id":"harita"}']]) };
+  const jars = { corgi: twin('corgilib', 'corgitaco/corgilib/mixin/chunk/MixinChunkAccess.class'), agac: twin('ohthetreesyoullgrow', 'dev/corgitaco/ohthetreesyoullgrow/mixin/chunk/MixinChunkAccess.class'), bloklu: makeZip([['fabric.mod.json', '{"id":"bloklu","name":"Bloklu"}'], ['assets/bloklu/blockstates/tas.json', '{}']]), ekranci: makeZip([['fabric.mod.json', '{"id":"ekranci","name":"Ekrancı"}']]), pencere: makeZip([['fabric.mod.json', '{"id":"pencere","name":"Pencere"}']]), isteyen: makeZip([['fabric.mod.json', '{"id":"isteyen","name":"İsteyen"}']]), cakisan: makeZip([['fabric.mod.json', '{"id":"cakisan","name":"Çakışan"}']]), takilan: makeZip([['fabric.mod.json', '{"id":"takilan","name":"Takılan"}'], ['com/takilan/Ana.class', 'x']]), cokert: makeZip([['fabric.mod.json', '{"id":"cokert","name":"Çökerten"}'], ['com/cokert/Ana.class', 'x']]), ekran: makeZip([['fabric.mod.json', '{"id":"ekran","environment":"client"}']]), iyi: makeZip([['fabric.mod.json', '{"id":"iyi","name":"İyi"}']]), harita: makeZip([['fabric.mod.json', '{"id":"harita"}']]) };
   const mods = Object.entries(jars).map(([p, body]) => ({ id: `v${p}`.padEnd(8, '0'), project_id: p.padEnd(8, '0'), name: p, version_number: '1', version_type: 'release', loaders: ['fabric'], game_versions: ['26.4.1'], dependencies: [], files: [{ primary: true, filename: `${p}.jar`, url: put(`https://cdn.modrinth.com/${p}`, body), size: body.length, hashes: { sha512: h('sha512', body) } }] }));
   const recycler = makeZip([['fabric.mod.json', '{"id":"featurerecycler","name":"Feature Recycler"}']]);
   const fix = { ...mods[0], id: 'recycle1', project_id: 'IAzu52kG', files: [{ primary: true, filename: 'recycler.jar', url: put('https://cdn.modrinth.com/recycler', recycler), size: recycler.length, hashes: { sha512: h('sha512', recycler) } }] };

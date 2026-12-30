@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Snapshots, applyPatch, changedBlocks, safeName } from '../src/core/snapshots.js';
+import { files } from '../src/core/worlds.js';
 import { answers } from '../src/core/agent.js';
 import { crowd, gamer } from './mc-helpers.js';
 import { makePlayer, sleep, tmp, until } from './helpers.js';
@@ -183,4 +184,32 @@ test('ara yedek: tam o sırada silinen dosya yedeği bozmaz, okunamayan dünya b
   fs.readdir = async (d, ...a) => { if (String(d) === path.join(src, 'world')) throw Object.assign(new Error('meşgul'), { code: 'EPERM' }); return real.readdir(d, ...a); };
   await assert.rejects(s.take(), /meşgul/);
   assert.equal(s.no, 1);
+  // Klasör birden yok olursa da boş dünya gönderilmez; eldeki kopya durur ve klasör dönünce yedek sürer.
+  fs.readdir = real.readdir;
+  await fs.rename(path.join(src, 'world'), path.join(src, 'kayip'));
+  for (let i = 0; i < 2; i++) await assert.rejects(s.take(), /YEDEK_BOZUK/);
+  await assert.rejects(s.full(), /YOK/);
+  assert.deepEqual([s.no, await real.readFile(path.join(s.copy, 'world', 'level.dat'), 'utf8')], [1, 'yeni hâl']);
+  await fs.rename(path.join(src, 'kayip'), path.join(src, 'world'));
+  assert.equal((await s.take()).no, 2);
+  assert.equal(await applyPatch(dst, (await s.full()).file, { from: null }), 2);
+  assert.equal(await real.readFile(at(dst, 'level.dat'), 'utf8'), 'yeni hâl');
+  // Yeni açılan dünya başta boştur; bu bir sorun sayılmaz.
+  const fresh = await tmp('yeni-dunya'), n = new Snapshots(fresh);
+  await n.init(0);
+  await fs.mkdir(path.join(fresh, 'world'));
+  await fs.writeFile(at(fresh, 'level.dat'), 'ilk');
+  assert.equal((await n.take()).no, 1);
+});
+test('dosya listesi: gezerken silinen alt klasör bütün dünyayı yok göstermez', async (t) => {
+  const dir = await tmp('gezi'), { readdir } = fs;
+  t.after(() => { fs.readdir = readdir; });
+  await fs.writeFile(path.join(dir, 'level.dat'), 'x');
+  const gone = () => { throw Object.assign(new Error('yok'), { code: 'ENOENT' }); };
+  let n = 0;
+  fs.readdir = async (...a) => (++n < 3 ? gone() : readdir(...a));
+  assert.deepEqual((await files(dir)).map((f) => f.name), ['level.dat']);
+  fs.readdir = async () => gone();
+  await assert.rejects(files(dir), { code: 'EBUSY' }); // sürekli değişiyorsa "meşgul", "yok" değil
+  await assert.rejects(files(path.join(dir, 'olmayan')), { code: 'ENOENT' });
 });

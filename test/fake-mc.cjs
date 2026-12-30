@@ -24,7 +24,7 @@ if (fs.existsSync('mods') && fs.readdirSync('mods').includes('isteyen.jar') && !
   console.error("Incompatible mods found!\n\t - Mod 'İsteyen' (isteyen) 1 requires any version of harita, which is missing!");
   process.exit(1);
 }
-for (const id of ['ekranci', 'pencere']) if (fs.existsSync('mods') && fs.readdirSync('mods').includes(`${id}.jar`)) {
+for (const id of ['ekranci', 'pencere', 'bloklu']) if (fs.existsSync('mods') && fs.readdirSync('mods').includes(`${id}.jar`)) {
   fs.appendFileSync(path.join(process.cwd(), '..', 'cokmeler.txt'), `${id}\n`);
   console.error(`java.lang.RuntimeException: Could not execute entrypoint stage 'main' due to errors, provided by '${id}'!\nCaused by: java.lang.RuntimeException: Cannot load class net.minecraft.client.gui.screens.Screen in environment type SERVER\n\tat com.${id}.Ana.main(Ana.java:1)`);
   process.exit(1);
@@ -110,6 +110,7 @@ process.stdin.on('data', (d) => {
     if (l === 'stop') { say('Stopping the server'); save(); fs.closeSync(lock); process.exit(0); }
     if (l === 'oyna') { count++; if (saving) save(); say(`oynandi ${count}`); }
     if (l === 'cok') process.exit(9);
+    if (l === 'bellek') { console.error('java.lang.OutOfMemoryError: Java heap space'); save(); process.exit(1); }
     if (l === 'asil') console.error('[12:00:00] [Server thread/ERROR]: This crash report has been saved to: x.txt');
     if (l === 'konus') say('<Ada> This crash report has been saved to: burada');
     if (l === 'yavas') for (const ms of [2300, 2700, 2500]) console.log(`[12:00:00] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running ${ms}ms or ${ms / 50} ticks behind`);

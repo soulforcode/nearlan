@@ -3,12 +3,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { cleanMcs } from '../src/core/mc-room.js';
 import { cleanPrefs, maxRam, memoryFor, properties } from '../src/core/mc-server.js';
 import { guessOnline, offlineId } from '../src/core/mc-players.js';
 import { readLevel, readRules } from '../src/core/level-dat.js';
 import { mcPlayer } from './mc-helpers.js';
+import { readMod } from '../src/core/crash.js';
 import { hashFile } from '../src/core/download.js';
 import { writeZip } from '../src/core/zip-write.js';
 import { ModFinder } from '../src/core/mod-finder.js';
@@ -113,6 +115,8 @@ test('sunucu: paketin kendi modlarından sunucuda çalışmayanlar konmaz, bir m
   assert.deepEqual(await place(), ['arama.jar', 'ayni.jar', 'silah.jar', 'temel.jar']);
   assert.deepEqual(await place({ fetcher: async (u) => { if (u.includes('temel000')) return []; throw new Error('MOD_BAGLANTI'); } }), ['arama.jar', 'ayni.jar', 'menu.jar', 'silah.jar', 'temel.jar'], 'bakılamazsa hepsi konur');
   assert.deepEqual(await place({ only: new Set(['arama.jar']) }), ['ayni.jar', 'temel.jar'], 'sunucuyu durduranı isteyen de konmaz');
+  await fs.writeFile(path.join(modsDir, 'silah.jar'), makeZip([['META-INF/mods.toml', toml('silah', 'Silahlar', 'arama')], ['data/silah/loot_tables/blocks/masa.json', '{}']]));
+  assert.deepEqual(await place({ only: new Set(['arama.jar']) }), ['arama.jar', 'ayni.jar', 'silah.jar', 'temel.jar'], 'isteyeni dünyaya blok ekliyorsa ikisi de konur');
 });
 
 test('sunucu: yalnız oyuncuda çalışan modlar sunucuyu durdurursa kendiliğinden çıkarılıp yeniden açılır ve hatırlanır', async () => {
@@ -130,6 +134,12 @@ test('sunucu: yalnız oyuncuda çalışan modlar sunucuyu durdurursa kendiliğin
   await b.start({ kind: 'yeni', name: 'Kasaba' });
   assert.equal(await seen(), 'ekranci\npencere\n', 'ikinci seferde çökmeden açılır');
   await b.servers.stop();
+  // Dünyaya blok ekleyen mod kendiliğinden çıkarılmaz: dünyadaki blokları silinirdi. Kişiye sorulur.
+  b.session.agent.shareMods(b.N.share('iyi', 'bloklu'));
+  await until(() => b.state.mods?.count === 2 || b.state.mods?.mods?.length === 2, 'bloklu liste');
+  await assert.rejects(b.start({ kind: 'yeni', name: 'Tarla' }), /ERKEN_KAPANDI/);
+  assert.deepEqual(S.problem.suspects.map((x) => [x.file, x.content]), [['bloklu.jar', true]]);
+  assert.ok(!S.only.has('bloklu.jar'));
   await close();
 });
 
@@ -259,6 +269,41 @@ test('sunucu: Forge aynı sürüm için ikinci kez kurulmaz', async () => {
   assert.equal(await fs.readFile(path.join(b, ...win), 'utf8'), 'x', 'ilk dünya silinse de durur');
 });
 
+test('sunucu: CorgiLib hatası sunucudaki kopyada ve dünyada düzelir, kişinin modu ve dünyanın aslı oynanana kadar değişmez; açıkken biten bellek söylenir', async () => {
+  const { b, close } = await room(), S = b.server, notes = [], entry = Buffer.concat([...'XYZ'].map((c) => Buffer.concat([Buffer.from([3, 0, 1]), Buffer.from(c), Buffer.from([0, 0, 0, 7])])).concat(Buffer.from([0])));
+  const chunk = (n) => { const c = Buffer.alloc(4); c.writeInt32BE(n); return Buffer.concat([Buffer.from([10, 0, 0, 10, 0, 8]), Buffer.from('corgilib'), Buffer.from([9, 0, 25]), Buffer.from('scheduled_random_ticks_v2'), Buffer.from([10]), c, ...Array(n).fill(entry), Buffer.from([0, 0])]); };
+  const region = path.join(b.saves, 'Ev', 'region', 'r.5.5.mca'), z = zlib.deflateSync(chunk(5000)), buf = Buffer.alloc(3 * 4096);
+  buf.writeUInt32BE(0x00000201, 0);
+  buf.writeUInt32BE(z.length + 1, 8192);
+  buf[8196] = 2;
+  z.copy(buf, 8197);
+  await fs.mkdir(path.dirname(region), { recursive: true });
+  await fs.writeFile(region, buf);
+  const read = async (f) => { const x = await fs.readFile(f); return zlib.inflateSync(x.subarray(8197, 8196 + x.readUInt32BE(8192))); };
+  S.note = (l) => notes.push(l);
+  await b.worlds.scan();
+  b.session.agent.shareMods(b.N.share('iyi', 'corgi', 'agac'));
+  await b.start({ kind: 'kayit', folder: 'Ev' });
+  const dir = S.now.dir, jar = await readMod(path.join(dir, 'mods', 'corgi.jar'));
+  assert.ok(jar.ids.has('corgilib'));
+  assert.equal(notes.filter((l) => l.startsWith('corgilib')).length, 2);
+  assert.ok((await read(path.join(dir, 'world', 'region', 'r.5.5.mca'))).equals(chunk(1)));
+  assert.ok((await fs.readFile(region)).equals(buf));
+  S.command('oyna');
+  S.command('bellek');
+  await until(() => !S.active, 'kapandı');
+  assert.deepEqual([S.problem.kind, S.problem.late], ['bellek', true]);
+  assert.ok((await read(region)).equals(chunk(1)));
+  // Bu bilgisayarda temizlenmiş dünyaya yeniden bakılmaz.
+  await b.start({ kind: 'oda' });
+  assert.equal(S.problem, null);
+  assert.equal(notes.filter((l) => /tekrar silindi/.test(l)).length, 1);
+  assert.equal(notes.filter((l) => /kopyasi duzeltildi/.test(l)).length, 2);
+  await b.servers.stop();
+  await until(() => !S.active, 'kapandı 2');
+  assert.equal(S.problem, null);
+  await close();
+});
 test('sunucu: yeni dünya, yalnız oyuncuda çalışan mod atlanır, çöken mod bulunup sunucuda kapatılır', async () => {
   const { a, b, close } = await room();
   b.session.agent.shareMods(b.N.share('iyi', 'ekran', 'harita', 'cokert'));
