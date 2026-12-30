@@ -1,34 +1,36 @@
 https://github.com/user-attachments/assets/0e7af842-46af-4570-97e4-90825c3daee8
 
-This version adds maps, and Nearlan now recognizes much more than mods from CurseForge.
+This version installs complete CurseForge modpacks, without downloading missing mods one by one.
 
 **This is a stable version, and the full release is close.** If something bothers you, tell us now.
 
 **Already have Nearlan?** Click **Update** on the home screen. Everyone in the room should have the same version. If something breaks, choose **Settings → Report a problem** or [open an issue](https://github.com/soulforcode/nearlan/issues).
 
-## New: maps
+## New: get your pack from the CurseForge app
 
-- Choose **Maps** in the Mods menu, then pick a type such as adventure, parkour, puzzle or skyblock, or search by name. CurseForge opens in your browser.
-- Download the map there. Nearlan finds the file, checks it and adds it to your Minecraft worlds when you say yes.
-- Your downloaded maps are in one list. Removing one moves it to the Recycle Bin.
+- CurseForge doesn't let other apps download every mod in a pack. Nearlan now tells you this before it opens the site, and shows the three steps.
+- Install the pack in the free CurseForge app. Then choose **Mods → Modpacks → Get my CurseForge pack** in Nearlan.
+- Nearlan copies the mods, in the pack's own versions, together with the pack's settings. The pack in the CurseForge app isn't changed.
+- Playing with friends? Each of you should install the same pack this way, because a pack's settings aren't sent through the room.
 
-## New: choose what the server opens
+## New: remove many mods at once
 
-- When you start the server, Nearlan asks: **My own world**, **Downloaded map** or **New world**.
-- Many maps are made to be played without mods. **Open without mods** does that without touching your mod list. If the map is for another Minecraft version than your mods, it is already ticked.
+- In **My mods**, click **Select several**, tick the mods or **Select all**, and remove them together.
+- Mods that other mods still need stay, and Nearlan tells you which ones.
 
-## New: more from CurseForge
+## Fixed
 
-- Besides mods, Nearlan now recognizes **modpacks, shaders, resource packs and maps** you download from CurseForge.
-- For a modpack, it installs the mods it finds on Modrinth, in the newest versions that match, together with the pack's settings files. It lists the ones it couldn't find, so you can download them yourself.
+- For a CurseForge pack's zip, Nearlan now finds more of its mods on Modrinth and no longer lists the same mod twice.
+- Files that some packs keep in their `tacz` and `customnpcs` folders, such as guns, are now installed too.
+- Half-finished downloads no longer stay in the mods folder.
 
 ## Install
 
-Download `Nearlan-beta-v0.9.9-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
+Download `Nearlan-beta-v0.9.10-windows.zip`, extract everything and open **Nearlan.exe**. If you have an older version, close it first. Your settings stay. The [user guide](https://github.com/soulforcode/nearlan/blob/main/docs/guide/en.md) is available in 11 languages.
 
 ## Good to know
 
-- Maps and CurseForge packs were tested with sample files and a stand-in server. A pack's mods can be newer than the ones its author chose, and a pack may not start until you add the missing ones. Packs for the Quilt loader and data packs aren't supported.
+- Copying from the CurseForge app was tested with one real pack of 414 mods, but that pack hasn't been started in the game yet. Maps were tested with sample files and a stand-in server. Packs for the Quilt loader and data packs aren't supported.
 - The directions inside the game and the Xaero waypoint were tested with a stand-in server, not in a real game yet.
 - Windows SmartScreen or your antivirus may warn you, because the app isn't signed. Don't turn off your antivirus.
 - 64-bit Windows only. Tested on Windows 11.
