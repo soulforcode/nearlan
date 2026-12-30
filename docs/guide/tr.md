@@ -112,6 +112,10 @@ Odanın üstündeki **Harita**, Minecraft sunucusu açıkken dünyayı yukarıda
 
 Nearlan açıkken çökme raporunu okur ve büyük olasılıkla neden olan modu gösterir. **Bu modu kapat** hiçbir şeyi silmez, modu aynı yerden geri açabilirsin. Tahmin yanlış olabilir. Yine çökerse yeni rapora bak.
 
+Ekran kartı hatası ya da yetmeyen bellek gibi çökmelerde kart ne yapabileceğini sırayla yazar. Düğmesi olan adımı Nearlan senin yerine yapar. Kapattığın shader'ı ve Create'in hızlı çizimini **Modlar** bölümünden geri açabilirsin. **Odaya sor** nedeni sohbete yazar, raporu göndermez.
+
+Modlarını değiştirmeden önce oyun sorunsuz çalışıyorduysa kart seni o listeye döndürebilir. Oyun çökmüyor ama takılıyorsa **Modlar → Modlarım → Oyunum takılıyor** düğmesine bas.
+
 ## Dünya zaman makinesi
 
 **Modlar ve dünyalar → Dünya yedekleri** bölümünde dünyanın yanındaki **Koru** kutusunu işaretle. Nearlan dünyayı her oyundan çıkışında ve uzun oyunlarda 20 dakikada bir yedekler. Geri dönmek için oyunda dünyadan çık ve istediğin tarihin yanındaki **Bu ana dön** düğmesine bas. Şimdiki hâli önce saklanır.

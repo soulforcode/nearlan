@@ -112,6 +112,10 @@ You don't have to open the world in the game. Nearlan can run the official Minec
 
 Nearlan reads the crash report while it's open and shows the mod that most likely caused it. **Turn this mod off** doesn't delete anything, and you can turn the mod back on in the same place. The guess can be wrong. If it still crashes, look at the new report.
 
+For other crashes, such as a graphics driver error or not enough memory, the card lists what you can try. Where there's a button, Nearlan does it for you. Shaders and Create's fast drawing can be turned back on in **Mods**. **Ask the room** writes the reason in the chat, but doesn't send the report.
+
+If the game ran well before you changed your mods, the card can take you back to that list. If the game lags instead of crashing, open **Mods → My mods → My game is lagging**.
+
 ## World time machine
 
 In **Mods and worlds → World backups**, tick **Protect** next to a world. Nearlan backs it up each time you leave the game, and every 20 minutes during long sessions. To go back, leave the world in the game and press **Go back to this** next to a date. The current state is saved first.
