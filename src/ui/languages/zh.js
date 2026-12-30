@@ -2158,4 +2158,5 @@ export default {
   'Seçilen modlar kaldırılıyor': '正在移除所选模组',
   'Kopyalanıyor: {0}': '正在复制：{0}',
   'CurseForge paketi okunuyor': '正在读取 CurseForge 整合包',
+  '— yalnız oyuncuda çalıştığı için sunucuya konmadı: {0} —': '— 只在玩家端有效，因此没有放入服务器的模组：{0} —',
 };

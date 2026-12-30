@@ -2158,4 +2158,5 @@ export default {
   'Seçilen modlar kaldırılıyor': 'Удаление выбранных модов',
   'Kopyalanıyor: {0}': 'Копирование: {0}',
   'CurseForge paketi okunuyor': 'Чтение сборки CurseForge',
+  '— yalnız oyuncuda çalıştığı için sunucuya konmadı: {0} —': '— не добавлены на сервер, так как работают только у игрока: {0} —',
 };

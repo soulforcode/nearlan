@@ -2158,4 +2158,5 @@ export default {
   'Seçilen modlar kaldırılıyor': '選択したModを削除しています',
   'Kopyalanıyor: {0}': 'コピー中: {0}',
   'CurseForge paketi okunuyor': 'CurseForgeのパックを読み込んでいます',
+  '— yalnız oyuncuda çalıştığı için sunucuya konmadı: {0} —': '— プレイヤー側でしか動かないため、サーバーに入れなかったMod：{0} —',
 };
