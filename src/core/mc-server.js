@@ -34,7 +34,7 @@ const DIFFICULTY = ['peaceful', 'easy', 'normal', 'hard'], MODES = ['survival', 
 const PROGRAM = /^(libraries|versions|\.fabric|[^/]+\.jar|run\.(bat|sh)|user_jvm_args\.txt|nearlan-yukleyici\.txt|nearlan\.json|README\.txt)$/i;
 const wipe = (p) => fs.rm(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 /** Mod paketinin sunucuda da geçerli olan ayar klasörleri. */
-const PACK_DIRS = /^(config|defaultconfigs|kubejs|scripts|global_packs|datapacks)\//i;
+const PACK_DIRS = /^(config|defaultconfigs|kubejs|scripts|global_packs|datapacks|tacz|customnpcs)\//i;
 
 /** Bilgisayarın RAM'ine ve mod sayısına göre sunucunun belleği (GB). */
 export function memoryFor(totalGb, mods = 0, freeGb = totalGb) {

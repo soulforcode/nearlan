@@ -7,7 +7,9 @@ import { isLoaderVersion, isMcVersion } from './mod-list.js';
 
 const FROM = /^https:\/\/cdn\.modrinth\.com\/data\/([A-Za-z0-9]{8})\/versions\/([A-Za-z0-9]{8})\/[^/]+$/;
 const LOADER_KEYS = { fabric: 'fabric-loader', neoforge: 'neoforge', forge: 'forge' };
-const DIRS = new Set(['config', 'defaultconfigs', 'kubejs', 'scripts', 'resourcepacks', 'shaderpacks', 'datapacks', 'global_packs', 'global_resource_packs', 'global_data_packs', 'openloader', 'patchouli_books']);
+const DIRS = new Set(['config', 'defaultconfigs', 'kubejs', 'scripts', 'resourcepacks', 'shaderpacks', 'datapacks', 'global_packs', 'global_resource_packs', 'global_data_packs', 'openloader', 'patchouli_books', 'tacz', 'customnpcs']);
+/** Paketlerden alınan klasörler; modlar ayrıca alınır. */
+export const packDir = (name) => DIRS.has(name.toLowerCase());
 const NEVER = /\.(exe|msi|msix|appx|bat|cmd|com|scr|pif|ps1|psm1|vbs|vbe|jse|wsf|wsh|hta|lnk|url|reg|dll|cpl|jar|class|so|dylib|sh|py)$/i;
 const MAX_TOTAL = 1024 ** 3;
 

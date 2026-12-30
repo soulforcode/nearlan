@@ -20,16 +20,25 @@ export function curseUrl({ kind = 'mod', q = '', slug = null, page = null } = {}
   return `${SITE}search?${new URLSearchParams({ class: cls, ...at, search: String(q ?? '').trim().slice(0, 80) })}`;
 }
 
+/** Ayraç içindeki ekler atılır, iç içe olsa da: "FerriteCore ((Neo)Forge)" → "FerriteCore" */
+export function bare(s) {
+  let t = String(s ?? ''), old;
+  do { old = t; t = t.replace(/\([^()]*\)|\[[^[\]]*\]/g, ' '); } while (t !== old);
+  return t.replace(/\s+/g, ' ').trim();
+}
 /** Karşılaştırmak için: "Jade 🔍 [Forge]" ile "Jade" aynıdır. */
-export const norm = (s) => String(s ?? '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\b(neoforge|forge|fabric|quilt|edition|mod)\b/g, ' ').replace(/[^\p{L}\p{N}]+/gu, '');
+export const norm = (s) => bare(s).toLowerCase().replace(/\b(neoforge|forge|fabric|quilt|edition|mod)\b/g, ' ').replace(/[^\p{L}\p{N}]+/gu, '');
 /** Aynı ada sahip başka bir mod kurulmasın: kısa adresi tutsa da yazılı adı da benzemeli. */
 export function sameMod(c, m) {
-  const a = norm(c.title), b = norm(m.title);
+  const a = norm(c.title), b = norm(m.title), short = Math.min(a.length, b.length);
   if (!a || !b) return false;
-  return a === b || (String(c.slug).toLowerCase() === String(m.slug).toLowerCase() && Math.min(a.length, b.length) >= 3 && (a.startsWith(b) || b.startsWith(a)));
+  if (a === b) return true;
+  // "TACZ: Durability" ile "[TACZ] Durability" gibi: başı ya da uzunsa sonu tutmalı
+  return String(c.slug).toLowerCase() === String(m.slug).toLowerCase() && short >= 3 && (a.startsWith(b) || b.startsWith(a) || (short >= 6 && (a.endsWith(b) || b.endsWith(a))));
 }
 
-const word = (s) => s.replace(/<[^>]*>/g, '').replace(/&#(\d+);/g, (_, n) => (n < 0x110000 ? String.fromCodePoint(Number(n)) : '')).replace(/&(lt|gt|quot|apos|nbsp|amp);/g, (_, k) => ({ lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', amp: '&' })[k]);
+const sign = (n) => (n < 0x110000 ? String.fromCodePoint(n) : '');
+const word = (s) => s.replace(/<[^>]*>/g, '').replace(/&#(\d{1,8});/g, (_, n) => sign(Number(n))).replace(/&#x([\da-f]{1,7});/gi, (_, n) => sign(parseInt(n, 16))).replace(/&(lt|gt|quot|apos|nbsp|amp);/g, (_, k) => ({ lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', amp: '&' })[k]);
 /** Paketin içindeki modlist.html: [{ kind, slug, title }] */
 export function readModlist(html) {
   const out = new Map();
@@ -56,5 +65,6 @@ export function readCurse(x, html = '') {
 /** Paketten hâlâ eksik olanlar. Sonradan eklenen modlar listeden düşer. */
 export function restLeft(rest, { mods = [], hand = [] }) {
   const names = new Set([...mods, ...hand].map((m) => norm(m.title))), ids = new Set(hand.map((m) => norm(m.id)));
-  return (Array.isArray(rest) ? rest : []).filter((r) => r && SLUG.test(r.slug) && CLASS[r.kind] && !(r.kind === 'mod' && (names.has(norm(r.title)) || ids.has(norm(r.slug)) || ids.has(norm(r.title))))).map(({ kind, slug, title }) => ({ kind, slug, title: curseTitle(title) }));
+  // v0.9.9 adları "Xaero&#x27;s" diye saklamıştı
+  return (Array.isArray(rest) ? rest : []).map((r) => (r && typeof r.title === 'string' ? { ...r, title: word(r.title) } : r)).filter((r) => r && SLUG.test(r.slug) && CLASS[r.kind] && !(r.kind === 'mod' && (names.has(norm(r.title)) || ids.has(norm(r.slug)) || ids.has(norm(r.title))))).map(({ kind, slug, title }) => ({ kind, slug, title: curseTitle(title) }));
 }

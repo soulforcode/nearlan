@@ -4,12 +4,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { hashFile, unzip } from './download.js';
 import { sumOf } from './disk.js';
-import { norm, sameMod } from './curse-names.js';
+import { bare, norm, sameMod } from './curse-names.js';
 import { readModFile } from './mod-file.js';
 import { overridePath } from './modpack.js';
 import { MODRINTH, safeJar } from './mods.js';
 
-const SEARCHES = 150, PARALLEL = 5;
+const SEARCHES = 400, PARALLEL = 5;
 
 export class CursePacks {
   /** calm: Modrinth "çok istek" deyince beklenecek süre (ms) */
@@ -36,11 +36,11 @@ export class CursePacks {
     for (const c of list) { const p = by.get(c.slug); if (fits(p) && sameMod(c, p)) found.push([c, p]); else left.push(c); }
     const facets = JSON.stringify([['project_type:mod'], [`categories:${type}`], [`versions:${mc}`]]);
     const got = await this.each(left.slice(0, SEARCHES), async (c) => {
-      const r = await fetcher(`${MODRINTH}search?${new URLSearchParams({ query: c.title.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').trim().slice(0, 80), facets, limit: '6' })}`);
+      const r = await fetcher(`${MODRINTH}search?${new URLSearchParams({ query: (bare(c.title) || c.title).slice(0, 80), facets, limit: '6' })}`);
       return (r?.hits ?? []).find((h) => sameMod(c, h));
     }, step);
     const used = new Set(found.map(([, p]) => p.id)), rest = [];
-    left.forEach((c, i) => { const p = got[i]; if (p && !used.has(p.project_id)) { used.add(p.project_id); found.push([c, { ...p, id: p.project_id }]); } else rest.push(c); });
+    left.forEach((c, i) => { const p = got[i]; if (!p) rest.push(c); else if (!used.has(p.project_id)) { used.add(p.project_id); found.push([c, { ...p, id: p.project_id }]); } });
     return { found, rest };
   }
   /** Paketin kendi içinden gelen modlar ve ayarlar. Çalıştırılabilir dosya ve bilinmeyen klasör alınmaz. */
@@ -70,7 +70,8 @@ export class CursePacks {
       const got = await this.each(found, async ([c, p]) => ({ c, p, v: await mods.newest(p.id, it.mc, it.type) }), (p) => mods.step(say, 40 + 50 * p)), base = [];
       for (const { c, p, v } of got) {
         if (inside.has(norm(c.title)) || inside.has(norm(p.slug))) continue; // paket bunu kendi içinde getiriyor
-        try { if (!v || base.some((m) => m.project === v.project_id)) throw new Error('MOD_BOZUK'); base.push(mods.toMod(v, p.title, false, it.type)); } catch { rest.push(c); }
+        if (v && base.some((m) => m.project === v.project_id)) continue; // başka adla zaten alındı
+        try { if (!v) throw new Error('MOD_BOZUK'); base.push(mods.toMod(v, p.title, false, it.type)); } catch { rest.push(c); }
       }
       if (!base.length) throw new Error('PAKET_LISTESIZ');
       const have = new Set(base.map((m) => m.project)), need = [...new Set(base.flatMap((m) => m.needs))].filter((p) => !have.has(p));
