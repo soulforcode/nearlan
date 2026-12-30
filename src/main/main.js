@@ -303,7 +303,7 @@ function view() {
   let pushTimer = null;
   /** Pencere görünmüyorken (oyun oynanırken) ekran boşuna hazırlanmaz; açılınca son hâl gönderilir. */
   const seen = () => Boolean(process.env.NEARLAN_GIZLI) || (win.isVisible() && !win.isMinimized());
-  let pushAt = 0, stale = false;
+  let pushAt = 0, stale = false, sent = '', sentAt = 0;
   const later = (ms) => {
     const at = Date.now() + ms;
     if (pushTimer && pushAt <= at) return;
@@ -314,7 +314,11 @@ function view() {
       if (!win || win.isDestroyed()) return;
       if (!seen()) { stale = true; return; }
       stale = false;
-      win.webContents.send('durum', view());
+      // Değişen bir şey yoksa ekran yeniden kurulmaz; "5 dk önce" gibi yazılar için arada bir yine gönderilir.
+      const v = view(), key = JSON.stringify(v);
+      if (key === sent && Date.now() - sentAt < 15000) return;
+      [sent, sentAt] = [key, Date.now()];
+      win.webContents.send('durum', v);
     }, ms);
   };
   const push = () => later(40);
