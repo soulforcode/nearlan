@@ -291,6 +291,7 @@
   .vitrinson button, .ufak > button { padding: 5px 12px 9px 10px; font-size: var(--p); }
   .iskelet.vitrin { height: 268px; }
   .konukart { font: 400 14px/1.4 "Segoe UI", sans-serif; }
+  .haritatur .konukart > .ikon, .haritalar .simgesiz { color: var(--acc); }
   .gorsel { background: var(--y2); }
   .modsol { gap: 20px; padding: 16px 8px 48px 28px; }
   .modlar { grid-template-columns: 316px minmax(0, 1fr); }

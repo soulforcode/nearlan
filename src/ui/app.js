@@ -180,9 +180,9 @@ const modTools = createModTools(shared), guard = shared.guard = createModGuard(s
 const worldMap = createMap({ ...shared, morph }), panel = createServerPanel({ ...shared, pickItem: modTools.openRecipes, map: worldMap, openMap: () => openMap(), sizeOf, twoSizes: (a, b) => twoSizes(a, b), openPanel });
 const pictures = createPictures({ ...shared, dialog: document.getElementById('buyuk'), size: sizeOf }), storage = createStorage(shared);
 const crash = createCrash({ ...shared, searchMod: (q) => { openPage('modlar'); mods.search(q); }, byHand: (q) => { if (ui.page !== 'modlar') openPage('modlar'); act('elleBekle', q); } });
-const mcServer = createMcServer({ ...shared, crash, bold });
+const mcServer = createMcServer({ ...shared, crash, bold, findMaps: () => { openPage('modlar'); mods.open('harita'); } });
 const play = createPlay(shared);
-const mods = createMods({ ...shared, offList: crash.offList, missing: crash.missing, tools: modTools, playButton: play.button });
+const mods = createMods({ ...shared, offList: crash.offList, missing: crash.missing, tools: modTools, playButton: play.button, openOnServer: (folder) => { mcServer.pickMap(folder); ui.page = null; ui.pageFrom = null; render(); scrollTo(0, 0); } });
 const joinLink = () => {
   if (!(form.name ?? V.settings.name).trim()) { say(t`Önce adını yaz.`); ui.page = null; render(); document.querySelector('[data-k=ad]')?.focus(); return; }
   act('linkKatil', { name: form.name ?? V.settings.name, mode: form.mode ?? V.settings.mode }, 'giris');
@@ -471,6 +471,7 @@ function serverStep(S, R) {
           S.connect.address.startsWith('http') && btn(t`Aç`, () => act('adresAc'), { cls: 'ana', 'data-k': 'adresa' })),
         S.connect.udp ? h('p.kucuk.soluk', {}, t`Bu sunucu UDP kullanıyor; ulaşılıp ulaşılmadığı ancak oyunda anlaşılır.`) : S.connect.reachable === true ? h('p.kucuk.iyi', {}, t`Bu bilgisayardan sunucuya ulaşılıyor.`)
           : S.connect.reachable === false ? h('p.kucuk.kotu', {}, t`Sunucuya ulaşılamadı. Biraz bekleyip dene; olmazsa sunucu yeniden açılsın.`) : h('p.kucuk.soluk', {}, t`Bağlantı deneniyor…`));
+      if (isMc() && R.mcs?.active && R.mcs.type === 'vanilla' && (R.mods || V.mods.key)) kids.push(h('p.uyari.kucuk', { 'data-k': 'modsuzgir' }, t`Bu sunucu modsuz. Oyunu Minecraft ${R.mcs.mc} sürümüyle, modsuz aç.`));
     } else kids.push(h('p.soluk', {}, S.net === 'hazir' ? t`Adres hazırlanıyor…` : t`Bağlanmak için önce “Hazırım”a bas.`));
     if (S.isHost && V.mc.active) kids.push(mcServer.closing());
   } else if (running) {

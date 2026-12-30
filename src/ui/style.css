@@ -469,7 +469,7 @@ div.alan { display: grid; gap: 8px; }
 
 /* Sekmeler, ayarlar, istatistik, dünya yedekleri */
 .ust > [data-k=modgeri] { flex: none !important; }
-@media (max-width: 1240px) { .sekmeler .ikon { display: none; } } /* yedi sekmenin adı kesilmeden sığsın */
+@media (max-width: 1460px) { .sekmeler .ikon { display: none; } } /* sekiz sekmenin adı kesilmeden sığsın */
 .sekmeler { display: flex; gap: 2px; min-width: 0; -webkit-app-region: no-drag; }
 .sekmeler button { box-shadow: none; color: var(--yazi-2); padding: 7px 11px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sekmeler button.secili { background: var(--yuzey-2); color: var(--yazi); }
@@ -907,6 +907,23 @@ button.temizle { margin-left: auto; padding: 3px 8px; font-weight: 400; text-dec
 .konukart > .ikon { margin: 0 !important; color: var(--vurgu); }
 .konuad { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
 .konuad b { font-weight: 600; }
+/* Haritalar */
+.konular ul.haritatur { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.haritatur .konukart { min-height: 58px; }
+.haritaara { flex-wrap: wrap; }
+.haritaara input { flex: 1 1 240px; min-width: 0; }
+.modkartlar.haritalar { grid-template-columns: minmax(0, 1fr); }
+.haritalar .simgesiz { color: var(--vurgu); }
+.haritalar b { overflow-wrap: anywhere; }
+.modkartlar li.haritasor { grid-template-columns: minmax(0, 1fr); }
+.haritasor p { white-space: normal; }
+.dunyasor { font-size: 16px; }
+.haritasecim { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.haritasecim > label { flex: 1 1 260px; min-width: 0; }
+.haritasecim > button { min-height: 44px; }
+.paketkalan .modliste { max-height: 320px; overflow-y: auto; }
+.paketkalan .modliste li { padding: 6px 0; }
+@media (max-width: 940px) { .konular ul.haritatur { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .konuresim { display: flex; flex: none; min-width: 66px; justify-content: end; }
 .konuresim img { width: 28px; height: 28px; border-radius: 8px; margin-left: -8px; border: 2px solid var(--yuzey); object-fit: cover; background: var(--yuzey-2); }
 .baskayerde { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 14px; padding: 18px 20px; display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 16px; align-items: center; }

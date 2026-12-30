@@ -26,7 +26,7 @@ export function createModern({ mcLook, h, btn, act, say, nf, select, getV, rende
   const groupNames = () => ({ dunya: t`Dünya`, canli: t`Canlılar ve savaş`, oynanis: t`Oynanış`, insa: t`İnşa`, yardimci: t`Yardımcılar` });
   const sortNames = () => ({ ilgi: t`En uygun sonuç`, indirme: t`En çok indirilen`, begeni: t`En çok beğenilen`, guncel: t`Yeni güncellenen`, yeni: t`Yeni çıkan` });
   const whoNames = () => ({ '': t`Fark etmez`, ben: t`Yalnızca bende`, herkes: t`Odadaki herkeste` });
-  const kindNames = () => ({ mod: t`Modlar`, paket: t`Mod paketleri`, shader: t`Shader`, doku: t`Doku paketleri`, modlarim: t`Modlarım`, paketim: t`Mod paketlerim`, dunya: t`Dünya yedekleri` });
+  const kindNames = () => ({ mod: t`Modlar`, paket: t`Mod paketleri`, shader: t`Shader`, doku: t`Doku paketleri`, harita: t`Haritalar`, modlarim: t`Modlarım`, paketim: t`Mod paketlerim`, dunya: t`Dünya yedekleri` });
   /** Sıralama seçilmediyse aramada en uygun, listede en çok indirilen önce gelir. */
   const sortNow = (s) => s.sort ?? (s.q.trim() && !(isMod() && s.topic) ? 'ilgi' : 'indirme');
   const top = () => { const x = document.querySelector('.raflar'); if (x) x.scrollTop = 0; };
@@ -127,10 +127,10 @@ export function createModern({ mcLook, h, btn, act, say, nf, select, getV, rende
   /** Klavye ve odak tarayıcının kendi seçim kutusundan gelir; yalnızca görünüşü bizimdir. */
   const combo = (label, face, items, value, on, key, cls = '') => h('select.acilan', { class: cls, 'aria-label': label, title: label, 'data-k': key, onchange: (e) => on(e.target.value) }, h('button', { type: 'button' }, face, icon('asagi', 16)),
     items.map((x) => (x ? h('option', { value: x[0], selected: x[0] === value }, x[2] && icon(x[2]), h('span', {}, x[1])) : h('hr'))));
-  const TAB_PICS = { mod: 'mod', paket: 'paket', shader: 'gunes', doku: 'resim', modlarim: 'liste', paketim: 'paketim', dunya: 'saat' };
+  const TAB_PICS = { mod: 'mod', paket: 'paket', shader: 'gunes', doku: 'resim', harita: 'harita', modlarim: 'liste', paketim: 'paketim', dunya: 'saat' };
   function kindBox(go) {
     const names = kindNames(), item = (k) => [k, names[k], TAB_PICS[k]];
-    return combo(t`Ne arıyorsun?`, [icon(TAB_PICS[st.tab]), h('b', {}, names[st.tab])], [...['mod', 'paket', 'shader', 'doku'].map(item), null, ...['modlarim', 'paketim', 'dunya'].map(item)], st.tab, go, 'modsec', 'cesit');
+    return combo(t`Ne arıyorsun?`, [icon(TAB_PICS[st.tab]), h('b', {}, names[st.tab])], [...['mod', 'paket', 'shader', 'doku', 'harita'].map(item), null, ...['modlarim', 'paketim', 'dunya'].map(item)], st.tab, go, 'modsec', 'cesit');
   }
 
   // ---- sol sütun ----
@@ -149,7 +149,7 @@ export function createModern({ mcLook, h, btn, act, say, nf, select, getV, rende
         h('li', {}, btn([icon('indir'), h('span', {}, t`CurseForge'dan ekle`)], () => hand.open(s.q), { title: t`CurseForge tarayıcında açılır, indirdiğin modu Nearlan bulur.`, busy: 'elleBekle', 'data-k': 'curseforge' }))),
         h('h3.suzbaslik', {}, t`Kategoriler`), h('ul.katlar', {}, Object.keys(GROUPS).map(group)),
         h('h3.suzbaslik', {}, t`Filtreler`, active > 0 && [h('span.rozet', {}, nf(active)), btn(t`Hepsini temizle`, clear, { cls: 'yazi kucuk temizle', 'data-k': 'suztemiz' })]), filters(M, s)]
-        : [h('h3.suzbaslik', {}, t`Kategoriler`), h('ul.katlar', {}, item(!s.topic, TAB_PICS[st.tab], t`Tümü`, () => show('hepsi'), 'hepsi'), Object.keys(CATEGORIES[st.tab]).map((k) => item(s.topic === k, null, names[k], () => show('konu', k), 'konu-' + k))),
+        : [h('h3.suzbaslik', {}, t`Kategoriler`), h('ul.katlar', {}, item(!s.topic, TAB_PICS[st.tab], t`Tümü`, () => show('hepsi'), 'hepsi'), Object.keys(CATEGORIES[st.tab]).map((k) => item(s.topic === k, null, names[k], () => show('konu', k), 'konu-' + k)), h('li', {}, hand.more(s.q))),
           st.tab === 'doku' && !M.pack && section('surum', t`Minecraft sürümü`, M.mc, versions(M)), st.tab !== 'paket' && looksList(st.tab)]),
       h('div.solalt', {}, busyBar(M.busy ?? K.busy), (mod || st.tab === 'paket') ? playable(M) && btn([icon('soru'), t`Nasıl oynarım?`], () => howTo(() => steps(getV().mods)), { cls: 'yazi', 'data-k': 'nasil' }) : btn([icon('soru'), t`Oyunda nasıl açarım?`], () => { const kind = st.tab; howTo(() => looksSteps(kind, getV().mods)); }, { cls: 'yazi', 'data-k': 'nasil' })));
   }
@@ -182,7 +182,7 @@ export function createModern({ mcLook, h, btn, act, say, nf, select, getV, rende
   /** Seyrek gereken işler ve seçimler; açılınca tek sıra olur. */
   function mcMore(M) {
     const s = S(), K = getV().looks, mod = isMod(), off = Boolean(M.busy), field = (text, x) => h('label.alan', {}, h('span', {}, text), x);
-    const tools = [mod && s.view !== 'kesfet' && btn(t`Keşfet`, () => show('kesfet'), { cls: 'yazi', 'data-k': 'kesfet' }), mod && s.view !== 'hepsi' && btn(t`Bütün modlar`, () => show('hepsi'), { cls: 'yazi', 'data-k': 'hepsi' }), mod && btn(t`CurseForge'dan ekle`, () => hand.open(s.q), { cls: 'yazi', title: t`CurseForge tarayıcında açılır, indirdiğin modu Nearlan bulur.`, busy: 'elleBekle', 'data-k': 'curseforge' }),
+    const tools = [mod && s.view !== 'kesfet' && btn(t`Keşfet`, () => show('kesfet'), { cls: 'yazi', 'data-k': 'kesfet' }), mod && s.view !== 'hepsi' && btn(t`Bütün modlar`, () => show('hepsi'), { cls: 'yazi', 'data-k': 'hepsi' }), mod && btn(t`CurseForge'dan ekle`, () => hand.open(s.q), { cls: 'yazi', title: t`CurseForge tarayıcında açılır, indirdiğin modu Nearlan bulur.`, busy: 'elleBekle', 'data-k': 'curseforge' }), !mod && hand.more(s.q, 'yazi'),
       mod || st.tab === 'paket' ? playable(M) && btn(t`Nasıl oynarım?`, () => howTo(() => steps(getV().mods)), { cls: 'yazi', 'data-k': 'nasil' }) : btn(t`Oyunda nasıl açarım?`, () => { const kind = st.tab; howTo(() => looksSteps(kind, getV().mods)); }, { cls: 'yazi', 'data-k': 'nasil' })];
     return [md.filters && mod && h('div.mcsuzgec', { 'data-k': 'mcsuzgec' }, M.pack ? h('div', {}, h('p.kucuk.soluk', {}, t`${M.pack.title} paketi kurulu. Sürümü değiştirmek için önce paketi kaldır.`), removePack())
       : [field(t`Mod yükleyici`, select(LOADERS.map(([k, x]) => { const n = md.loaders[M.mc]?.[k]; return [k, n === undefined ? x : `${x} (${nf(n)})`]; }), M.type, (k) => changeVersion(M.mc, k), off || !M.versions, 'yukleyici')), field(t`Oyun sürümü`, versions(M))],
