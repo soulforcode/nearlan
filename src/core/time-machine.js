@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { deflateRaw, inflateRaw } from 'node:zlib';
-import { moveFile } from './disk.js';
+import { moveFile, writeAtomic } from './disk.js';
 import { readLevel } from './level-dat.js';
 import { cleanWorldName } from './world-info.js';
 import { files, isOpen, printOf } from './worlds.js';
@@ -43,9 +43,7 @@ export class TimeMachine extends EventEmitter {
     this.bytes = await this.measure();
   }
   async save() {
-    await fs.mkdir(this.root, { recursive: true });
-    await fs.writeFile(`${this.file}.yeni`, JSON.stringify(this.list));
-    await moveFile(`${this.file}.yeni`, this.file);
+    await writeAtomic(this.file, JSON.stringify(this.list)); // elektrik kesilse de liste, dolayısıyla yedekler kaybolmaz
   }
   blob(h) { return path.join(this.root, 'parca', h.slice(0, 2), h); }
   manifest(w, at) { return path.join(this.root, w.key, `${at}.json`); }
@@ -162,6 +160,16 @@ export class TimeMachine extends EventEmitter {
     }
     throw new Error('DUNYA_ACIK');
   }
+  /** Dosya meşgulse kısa aralıklarla yeniden dener; olmayan ya da bozuk liste boş sayılır. */
+  async sureRead(w, at) {
+    for (let i = 1; ; i++) {
+      try { return await this.read(w, at); } catch (e) {
+        if (e.code === 'ENOENT' || e instanceof SyntaxError) return [];
+        if (i === 5) throw e;
+        await new Promise((r) => setTimeout(r, 40 * i * i));
+      }
+    }
+  }
   read(w, at) { return fs.readFile(this.manifest(w, at), 'utf8').then(JSON.parse); }
   async put(file) {
     const b = await fs.readFile(file), h = createHash('sha256').update(b).digest('hex'), dest = this.blob(h);
@@ -190,11 +198,12 @@ export class TimeMachine extends EventEmitter {
   /** Yedekleri ve artık hiçbir yedeğin kullanmadığı parçaları siler. */
   async sweep(gone) {
     const used = new Set();
-    for (const w of this.list) for (const s of w.snaps) for (const f of await this.read(w, s.at).catch(() => [])) used.add(f.h);
+    let sure = true; // kalan bir yedeğin listesi o an okunamıyorsa (virüs taraması gibi) hiçbir parça silinmez: ona ait olabilir
+    for (const w of this.list) for (const s of w.snaps) for (const f of await this.sureRead(w, s.at).catch(() => { sure = false; return []; })) used.add(f.h);
     for (const [w, s] of gone) {
       const l = await this.read(w, s.at).catch(() => []);
       await fs.rm(this.manifest(w, s.at), { force: true });
-      for (const { h } of l) if (!used.has(h)) { used.add(h); const n = (await fs.stat(this.blob(h)).catch(() => null))?.size ?? 0; await fs.rm(this.blob(h), { force: true }); this.bytes -= n; }
+      if (sure) for (const { h } of l) if (!used.has(h)) { used.add(h); const n = (await fs.stat(this.blob(h)).catch(() => null))?.size ?? 0; await fs.rm(this.blob(h), { force: true }); this.bytes -= n; }
     }
   }
   /** Dünyanın yalnız son n yedeği kalır. */

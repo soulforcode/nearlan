@@ -86,6 +86,7 @@ export class ServerManager extends EventEmitter {
   async run({ name, ready, failed = null, readyWait, stop, stopWait, prepare, finish, failure = null }) {
     if (!['kapali', 'hata'].includes(this.status)) throw new Error('SUNUCU_ACIK');
     this.log = [];
+    this.crashed = false; // açıldıktan sonra kendiliğinden kapandı mı
     this.recipe = { id: null, ad: name, kayitlar: [], portlar: [], hazir: { metin: ready, olmadi: failed, bekle: readyWait }, durdur: { komut: stop, bekle: stopWait }, calistir: { dahili: true }, ayrik: true };
     this.finish = finish;
     this.abort = new AbortController();
@@ -231,6 +232,7 @@ export class ServerManager extends EventEmitter {
           return;
         }
         if (this.status === 'calisiyor') {
+          this.crashed = true;
           this.addLog(`— sunucu beklenmedik şekilde kapandı (kod ${code}) —`);
           const say = () => this.set('hata', 'Sunucu beklenmedik şekilde kapandı. Ayrıntı günlükte.');
           if (!this.finish) return say();

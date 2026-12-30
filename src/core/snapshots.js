@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { several } from './disk.js';
 import { files } from './worlds.js';
 import { MAX_PATCH } from './mc-room.js';
 
@@ -25,7 +26,7 @@ async function tree(dir) {
   for (const n of SIDE) { const full = path.join(dir, n), s = await fs.stat(full).catch(() => null); if (s?.isFile()) out.push({ name: n, full, size: s.size, mtime: Math.round(s.mtimeMs) }); }
   return out.filter((f) => safeName(f.name));
 }
-const at = (dir, name) => path.join(dir, ...name.split('/'));
+const at = (dir, name) => path.join(dir, ...name.split('/')), inWorld = (n) => n.startsWith('world/');
 async function put(file, data) { await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, data); }
 
 /** Listelendikten sonra silinen dosya hata değildir. */
@@ -66,9 +67,17 @@ export class Snapshots {
     this.no = this.first = no;
     await this.base();
   }
-  async base() {
+  /** Dosyaların listesi. Var olan dünya birden yok olduysa bu bir silme değil, sorundur; taşıyanlardaki dünya silinmesin. */
+  async look() {
+    const all = await tree(this.dir), here = all.some((f) => inWorld(f.name));
+    if (!here && this.had) throw new Error('YEDEK_BOZUK');
+    this.had = here;
+    return all;
+  }
+  async base(all) {
+    all ??= await this.look();
     this.index.clear();
-    for (const f of await tree(this.dir)) { await fs.mkdir(path.dirname(at(this.copy, f.name)), { recursive: true }); if (!(await fs.copyFile(f.full, at(this.copy, f.name)).then(() => true, gone))) continue; this.index.set(f.name, `${f.size}|${f.mtime}`); }
+    await several(all, 8, async (f) => { await fs.mkdir(path.dirname(at(this.copy, f.name)), { recursive: true }); if (await fs.copyFile(f.full, at(this.copy, f.name)).then(() => true, gone)) this.index.set(f.name, `${f.size}|${f.mtime}`); });
   }
   file(no) { return path.join(this.home, `${no}.yama`); }
   view() { return { no: this.no, ilk: this.first, at: this.at, yamalar: this.patches }; }
@@ -86,8 +95,9 @@ export class Snapshots {
   }
   /** Yarım kalan yedekten sonra: kopya baştan alınır, taşıyanlar bütün dünyayı yeniden ister. */
   async again() {
+    const all = await this.look(); // dünya hâlâ okunamıyorsa elimizdeki kopya silinmez
     await fs.rm(this.copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    await this.base();
+    await this.base(all);
     for (const p of this.patches.splice(0)) await fs.rm(this.file(p.no), { force: true });
     this.no += 1;
     this.first = this.no;
@@ -97,7 +107,7 @@ export class Snapshots {
   }
   async write(no, w) {
     const list = [], seen = new Set();
-    for (const f of await tree(this.dir)) {
+    for (const f of await this.look()) {
       seen.add(f.name);
       const key = `${f.size}|${f.mtime}`;
       if (this.index.get(f.name) === key) continue;
@@ -126,6 +136,7 @@ export class Snapshots {
     this.fulls ??= new Map();
     if (!this.fulls.has(no)) {
       const job = (async () => {
+        if (this.broken) throw new Error('YOK'); // kopya yarım; bir sonraki yedekte tamamlanır
         const w = await new Writer(out).open(), list = [];
         for (const f of await tree(this.copy)) { const b = await fs.readFile(f.full); await w.write(b); list.push({ n: f.name, s: b.length, r: changedBlocks(b, null), h: sha(b) }); }
         return { ...(await w.end({ v: 1, no, full: true, files: list, del: [] })), file: out };

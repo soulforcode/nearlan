@@ -24,9 +24,12 @@ export class WorldSync extends EventEmitter {
   async step() {
     const a = this.getAgent(), room = this.room();
     if (!room) { this.sent = this.told = null; this.set(null); return; }
-    const R = room.world, st = await this.worlds.status(R), L = this.worlds.entry(R.id);
     // Nearlan'ın çalıştırdığı sunucu açıkken dünyanın güncel hâli sunucudadır; saves içindeki kopya paylaşılmaz.
     const other = this.busyHere() || ACTIVE.includes(room.server.status) && room.server.memberId !== a.self?.id;
+    // Oyun sürerken binlerce dosyaya birkaç saniyede bir bakılmaz.
+    const R = room.world, L = this.worlds.entry(R.id), key = `${R.rev}|${L?.rev}`, fresh = other && this.seen?.key === key && Date.now() - this.seen.at < 30000;
+    const st = fresh ? this.seen.st : await this.worlds.status(R);
+    if (!fresh) this.seen = other ? { key, st, at: Date.now() } : null;
     this.set({ rev: R.rev, ...st, other, error: this.error ?? null });
     const have = this.worlds.has(R) ? R.rev : null, told = `${a.self?.id}/${have}`;
     const me = room.members.find((m) => m.id === a.self?.id);
@@ -35,8 +38,8 @@ export class WorldSync extends EventEmitter {
     try {
       if ((st.state === 'degisti' || st.state === 'ileri') && !other) {
         // Oyun dünyayı yazmayı bitirmiş olsun: iki bakışta da aynı olmalı.
-        const key = `${R.rev}/${st.state}`;
-        if (st.changed && this.quiet !== key) { this.quiet = key; return; }
+        const now = `${R.rev}/${st.state}`;
+        if (st.changed && this.quiet !== now) { this.quiet = now; return; }
         this.quiet = null;
         const pack = await this.worlds.share({ id: R.id });
         if (this.room()?.world.rev === R.rev && this.sent !== pack.rev) { this.sent = pack.rev; this.getAgent().shareWorld(pack); }

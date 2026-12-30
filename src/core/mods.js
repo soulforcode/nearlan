@@ -196,6 +196,7 @@ export class ModManager extends EventEmitter {
     const mine = new Set([...this.state.installed, ...this.state.hand].map((m) => m.file.toLowerCase()));
     const files = await fs.readdir(this.modsDir).catch(() => []), low = new Set(files.map((f) => f.toLowerCase()));
     this.handOn = new Set(this.state.hand.map((h) => h.file).filter((f) => low.has(f.toLowerCase())));
+    this.off = new Set([...low].filter((f) => f.endsWith(OFF)).map((f) => f.slice(0, -OFF.length)));
     this.info = { found: has.some(Boolean), launcher: has[0] || has[1] || has[2], local, foreign: files.filter((f) => /\.jar$/i.test(f) && !mine.has(f.toLowerCase())).slice(0, 300) };
   }
   async setDir(dir) {

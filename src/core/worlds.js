@@ -20,9 +20,19 @@ export function folderName(name) {
   const n = cleanWorldName(name).replace(/[\\/:*?"<>|]/g, '_').replace(/[. ]+$/, '').replace(/^\.+/, '');
   return !n || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n) ? `Dunya ${n}`.trim() : n;
 }
+/** Klasörün içindekiler. Gezerken silinen bir alt klasör, dünyanın kendisi yokmuş gibi görünmesin diye yeniden denenir. */
+async function everything(dir) {
+  for (let i = 1; ; i++) {
+    try { return await fs.readdir(dir, { recursive: true, withFileTypes: true }); } catch (e) {
+      if (e.code !== 'ENOENT' || !(await exists(dir))) throw e;
+      if (i === 5) throw Object.assign(new Error('DUNYA_ACIK', { cause: e }), { code: 'EBUSY' });
+      await new Promise((r) => setTimeout(r, 50 * i));
+    }
+  }
+}
 export async function files(dir) {
   const out = [];
-  for (const e of await fs.readdir(dir, { recursive: true, withFileTypes: true })) {
+  for (const e of await everything(dir)) {
     if (!e.isFile()) continue; // bağlantılar izlenmez
     const full = path.join(e.parentPath, e.name), rel = path.relative(dir, full).replaceAll('\\', '/');
     if (SKIP.has(rel)) continue;

@@ -8,14 +8,14 @@ import { regions } from './world-map.js';
 
 const MAX_CHUNK = 64 * 1024 * 1024;
 /** Bölgedeki parçaların açılmış verisi: see(veri, sıra) false dönerse durur. */
-export function eachChunk(buf, external, see) {
+export function eachChunk(buf, external, see, max = MAX_CHUNK) {
   if (buf.length < 8192) return;
   for (let i = 0; i < 1024; i++) {
     const at = buf.readUIntBE(i * 4, 3) * 4096;
     if (!at || at + 5 > buf.length) continue;
     let raw = null;
     try {
-      const len = buf.readUInt32BE(at), type = buf[at + 4], src = type & 128 ? external(i) : buf.subarray(at + 5, at + 4 + len), o = { maxOutputLength: MAX_CHUNK };
+      const len = buf.readUInt32BE(at), type = buf[at + 4], src = type & 128 ? external(i) : buf.subarray(at + 5, at + 4 + len), o = { maxOutputLength: max };
       if (src) raw = (type & 127) === 1 ? zlib.gunzipSync(src, o) : (type & 127) === 2 ? zlib.inflateSync(src, o) : (type & 127) === 3 ? src : null;
     } catch { /* bozuk ya da yazılmakta olan parça */ }
     if (see(raw, i) === false) return;
