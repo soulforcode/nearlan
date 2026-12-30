@@ -786,7 +786,12 @@ async function mapScenario() {
   await b.shot('ana-devam');
   await b.click('mcbaska');
   await b.click('mchesap');
-  await b.js("(()=>{const e=document.querySelector('[data-k=mcdunya]');for(const v of ['yeni',e.options[0].value]){e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))}})()");
+  await b.click('dunyasec-harita');
+  await b.until("document.querySelector('[data-k=haritabul]')&&!document.querySelector('[data-k=mcac]')", 'harita yokken harita bulmaya yönlendiriliyor');
+  await b.click('dunyasec-yeni');
+  await b.until("document.querySelector('[data-k=mcad]')", 'yeni dünya soruları');
+  await b.click('dunyasec-benim');
+  await b.until("document.querySelector('[data-k=mcdunya]')", 'kendi dünyalarına dönüldü');
   await b.until("document.querySelector('[data-k=mcac]')?.disabled===false", 'dünyaya yeniden bakıldı');
   await sleep(500);
   check('kapatılan hesap kutusu dünya bilgisi yenilenince de kapalı', (await b.js("document.querySelector('[data-k=mchesap]').checked")) === false);
