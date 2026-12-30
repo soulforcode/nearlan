@@ -15,6 +15,9 @@ import { OWN_ID, describeOwn } from '../core/own-server.js';
 import { ModManager, exists } from '../core/mods.js';
 import { writeAtomic } from '../core/disk.js';
 import { HandMods } from '../core/hand-mods.js';
+import { CursePacks } from '../core/curse-pack.js';
+import { curseUrl } from '../core/curse-names.js';
+import { MapStore } from '../core/maps.js';
 import { ModShare } from '../core/mod-share.js';
 import { ModBrowse } from '../core/mod-browse.js';
 import { MyPacks } from '../core/my-packs.js';
@@ -112,8 +115,11 @@ function start() {
 
   const packs = new MyPacks({ dataDir, mods });
   const browse = new ModBrowse({ mods });
-  const hand = new HandMods({ mods, downloads: () => (!app.isPackaged && process.env.NEARLAN_INDIRILENLER) || app.getPath('downloads') });
+  const cursePacks = new CursePacks({ mods });
+  const hand = new HandMods({ mods, has: (sha512) => looks.has(sha512), put: { harita: (it) => maps.add(it), shader: (it) => looks.addFile(it), doku: (it) => looks.addFile(it) }, downloads: () => (!app.isPackaged && process.env.NEARLAN_INDIRILENLER) || app.getPath('downloads') });
   const worlds = new WorldManager({ dataDir, savesDir: () => path.join(mods.dir, 'saves') });
+  // Gizli denemeler kişinin Geri Dönüşüm Kutusu'nu doldurmasın.
+  const maps = new MapStore({ worlds, found: () => mods.info.found, ...(process.env.NEARLAN_GIZLI ? {} : { trash: (d) => shell.trashItem(d) }) });
   const looks = new LookManager({ dataDir, mods });
   const time = new TimeMachine({ dataDir, worlds });
   const designs = new Designs({ dataDir });
@@ -463,7 +469,7 @@ function view() {
     ARAYUZ_BOZUK: 'Bu arayüz okunamadı.', ARAYUZ_YOK: 'Bu arayüz artık yok.', ARAYUZ_GITTI: 'Bu arayüzün resmi alınamadı. Gönderen kişinin odada olması gerekiyor.', ARAYUZ_COK: 'En fazla 40 arayüz saklanabilir. Önce kullanmadığın birini sil.',
     MOD_BAGLANTI: 'Mod sitesine ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', MOD_YOGUN: 'Mod sitesi şu an çok yoğun. Bir dakika sonra yeniden dene.',
     MOD_SURUM_YOK: 'Bu modun seçili Minecraft sürümü ve yükleyici için dosyası yok.', MOD_BOZUK: 'Bu modun dosya bilgisi güvenli görünmüyor, kurulmadı.', MOD_COK: 'Mod sayısı sınırı aşıldı.', MOD_ZARARLI: 'İnen modda zararlı yazılım izi bulundu. Kurulmadı ve silindi.', MOD_ISTENMEDI: 'Mod kurulmadı.',
-    ELLE_MOD_DEGIL: 'Bu dosya bir Minecraft modu değil ya da yarım inmiş.', ELLE_YOK: 'Dosya İndirilenler klasöründe bulunamadı. Yeniden indir.', ELLE_VAR: 'Bu mod zaten kurulu.', ELLE_UYMAZ: 'Bu dosya seçili sürüme uymuyor. Siteden uygun olanı indir.',
+    ELLE_MOD_DEGIL: 'Bu dosya mod, harita, mod paketi, shader ya da doku paketi değil ya da yarım inmiş.', HARITA_BOZUK: 'Bu harita okunamadı ya da güvenli görünmüyor, hiçbir şey eklenmedi.', GORUNUM_VAR: 'Bu paket zaten kurulu.', PAKET_LISTESIZ: 'Bu paketteki modlar Modrinth\'te bulunamadı. Bu paketi CurseForge\'un kendi uygulamasıyla kurabilirsin.', ELLE_YOK: 'Dosya İndirilenler klasöründe bulunamadı. Yeniden indir.', ELLE_VAR: 'Bu mod zaten kurulu.', ELLE_UYMAZ: 'Bu dosya seçili sürüme uymuyor. Siteden uygun olanı indir.',
     PANEL_YOK: 'Bu panele girmek için sunucuyu açan kişinin sana izin vermesi gerekiyor.', PANEL_SAHIP: 'Bunu yalnız sunucuyu açan kişi yapabilir.', PANEL_KAPALI: 'Sunucu şu an açık değil.', ISTEK_GECERSIZ: 'Bu istek yapılamadı. Yeniden dene.',
     OYUNCU_CIKMADI: 'Oyuncu oyundan çıkmadığı için kaydına dokunulmadı. Çıktıktan sonra yeniden dene.', OYUNDA_DEGILSIN: 'Bunun için senin de oyunda olman gerekiyor.', ESYA_DEGISTI: 'Eşyanın yeri değişmiş, dokunulmadı. Listeye yeniden bak.', ESYA_YERI: 'Bu yerdeki eşyaya uzaktan dokunulamıyor.',
     OLUM_YOK: 'Bu ölümün eşyaları artık kayıtlı değil.', OLUM_VERILDI: 'Bu eşyalar zaten geri verildi.', NBT_YAZILAMAZ: 'Bu eşyanın bilgisi tam okunamadı, bu yüzden verilemiyor.', DUNYA_ODADA: 'Bu dünya odada paylaşılıyor. Önce odadan kaldır.', RESIM_BOZUK: 'Resim açılamadı.', YEDEK_ERKEN: 'Yeni dünyanın ilk yedeği, sunucu ilk kez kapanınca alınır.', KONUM_YOK: 'Dünyanın başlangıç noktası okunamadı, konum silinmedi.', NBT_BOZUK: 'Oyuncunun kaydı okunamadı.',
@@ -494,6 +500,7 @@ function view() {
     GUNCELLEME_YOK: 'Zaten son sürümü kullanıyorsun.', GUNCELLEME_BAKILAMADI: 'Yeni sürüme bakılamadı. İnternet bağlantını kontrol et.', GUNCELLEME_YAZILAMIYOR: 'Nearlan kendi klasörüne yazamıyor. Yeni sürümü elle indir.', GUNCELLEME_BOZUK: 'İndirilen sürüm doğrulanamadı, kurulmadı.',
   };
   /** Mod paketinin içindeki shader ve doku paketleri de kurulur; Modrinth'ten kaldırılmış olanlar atlanır. */
+  const cursePack = (key) => { const it = hand.found.find((f) => f.key === String(key) && f.what === 'paket'); if (!it) throw new Error('ELLE_YOK'); return it; };
   const withLooks = async (r) => { for (let i = 0; i < (r?.looks.length ?? 0); i += 40) await looks.sync(r.looks.slice(i, i + 40), { skipMissing: true }); };
   function readPng(bytes) {
     const img = nativeImage.createFromBuffer(bytes), { width, height } = img.getSize();
@@ -783,23 +790,23 @@ function view() {
     cikar: (id) => needOwner().kick(id),
     sunucuAc: (o) => need().agent.startServer({ consent: o?.consent === true, own: o?.own ?? null, program: typeof o?.program === 'string' ? o.program : null }),
     mcSurumler: async () => { await mc.versions(); push(); },
-    mcPlan: (o) => { const R = need().agent.room; return mc.plan({ kind: o?.kind, folder: o?.folder, world: R?.world, roomMods: R?.mods }); },
+    mcPlan: (o) => { const R = need().agent.room; return mc.plan({ kind: o?.kind, folder: o?.folder, plain: o?.plain === true, world: R?.world, roomMods: R?.mods }); },
     mcAc: async (o) => {
       const { agent } = need();
       if (o?.eula !== true) throw new Error('ONAY_GEREKLI');
       if (settings.eula !== true) { settings.eula = true; await saveSettings(); }
-      const pick = { kind: ['yeni', 'kayit', 'oda'].includes(o.kind) ? o.kind : 'oda', folder: o.folder, name: o.name, mode: o.mode, difficulty: o.difficulty, mc: o.mc, online: o.online !== false, upgrade: o.upgrade === true, eula: true };
+      const pick = { kind: ['yeni', 'kayit', 'oda'].includes(o.kind) ? o.kind : 'oda', folder: o.folder, name: o.name, mode: o.mode, difficulty: o.difficulty, mc: o.mc, online: o.online !== false, upgrade: o.upgrade === true, plain: o.plain === true, eula: true };
       await agent.startManaged(freePort, (n) => mc.start(pick, { ...n, room: agent.room, take: (R) => worldSync.take(R) }));
-      if (mc.now?.m) { const { id, name, mc: v } = mc.now.m; settings.lastWorld = { id, name, mc: v, mods: mc.now.count ?? 0, online: o.online !== false, at: Date.now() }; await saveSettings(); push(); }
+      if (mc.now?.m) { const { id, name, mc: v } = mc.now.m; settings.lastWorld = { id, name, mc: v, mods: mc.now.count ?? 0, online: o.online !== false, plain: o.plain === true, at: Date.now() }; await saveSettings(); push(); }
     },
     /** Ayar değişince: aynı dünya kaydedilip yeniden açılır. */
     mcYeniden: async () => {
       if (!mc.now?.m || servers.status !== 'calisiyor') throw new Error('PANEL_KAPALI');
-      const { online } = mc.now.m;
+      const { online } = mc.now.m, { plain } = mc.now;
       if (con.people.size && panel.canSweep && !panel.hung) { panel.tell(t`Sunucu yeniden başlatılıyor. Birazdan yeniden girebilirsin.`); await new Promise((r) => setTimeout(r, 4000)); }
       await need().agent.stopServer();
       while (mc.active) await new Promise((r) => setTimeout(r, 100));
-      await actions.mcAc({ kind: 'oda', online, eula: settings.eula === true });
+      await actions.mcAc({ kind: 'oda', online, plain, eula: settings.eula === true });
     },
     /** Sunucunun RAM'i ve görüş mesafesi; bu bilgisayarda açılacak bütün sunucularda geçerlidir. */
     mcAyar: async (o) => {
@@ -967,6 +974,7 @@ function view() {
     paketKaldir: () => mods.removePack(),
     gorunumEkle: ({ kind, project }) => looks.add(kind, String(project)),
     gorunumSil: (project) => looks.remove(project),
+    gorunumElleSil: (o) => looks.removeFile(o?.kind, String(o?.file)),
     gorunumKlasor: async (kind) => {
       if (!isLook(kind)) throw new Error('Geçersiz istek.');
       await mods.scan();
@@ -1000,15 +1008,20 @@ function view() {
     modSil: (id) => mods.remove(id),
     modSurum: (o) => mods.setVersion(o?.mc, { type: o?.type, force: o?.force === true }),
     modTara: () => mods.adopt(),
-    /** CurseForge kişinin kendi tarayıcısında açılır; indirmeyi o yapar, Nearlan yeni inen dosyayı bekler. */
-    elleBekle: async (query) => {
-      await hand.start();
-      const { mc, type } = mods.state, q = { class: 'mc-mods', ...(mc ? { version: mc, gameVersionTypeId: { forge: 1, fabric: 4, neoforge: 6 }[type] } : {}), search: String(query ?? '').slice(0, 80) };
-      if (!process.env.NEARLAN_GIZLI) await shell.openExternal(`https://www.curseforge.com/minecraft/search?${new URLSearchParams(q)}`);
+    /** CurseForge kişinin kendi tarayıcısında açılır; indirmeyi o yapar, Nearlan yeni inen dosyayı bekler. o: aranan yazı ya da { kind, q, slug, page } */
+    elleBekle: async (o) => {
+      const want = o && typeof o === 'object' ? { kind: ['mod', 'paket', 'shader', 'doku', 'harita'].includes(o.kind) ? o.kind : 'mod', q: o.q, slug: o.slug, page: o.page } : { kind: 'mod', q: o };
+      await hand.start(want.kind);
+      if (!process.env.NEARLAN_GIZLI) await shell.openExternal(curseUrl(want, mods.state));
     },
+    /** CurseForge mod paketi: önce içine bakılır, kişi onaylayınca kurulur. */
+    cfPaketBak: (key) => cursePacks.look(cursePack(key)),
+    cfPaketKur: async (key) => { await cursePacks.install(cursePack(key)); hand.skip(String(key)); },
+    cfKalanGec: () => mods.dropRest(),
+    haritaSil: (folder) => maps.remove(String(folder)),
     elleDur: () => hand.stop(),
     elleSec: async () => {
-      const r = await dialog.showOpenDialog(win, { title: t`İndirdiğin mod dosyasını seç`, defaultPath: hand.downloads(), filters: [{ name: 'Minecraft', extensions: ['jar'] }], properties: ['openFile'] });
+      const r = await dialog.showOpenDialog(win, { title: t`İndirdiğin dosyayı seç`, defaultPath: hand.downloads(), filters: [{ name: 'Minecraft', extensions: ['jar', 'zip'] }], properties: ['openFile'] });
       if (!r.canceled && r.filePaths[0]) await hand.pick(r.filePaths[0]);
     },
     elleEkle: (o) => hand.add(String(o?.key), o?.force === true),
@@ -1201,6 +1214,7 @@ function view() {
     await packs.load();
     modKey = mods.key();
     await worlds.load().catch((e) => note(`dünyalar: ${e.message}`));
+    await maps.load();
     await looks.load().catch((e) => note(`görünüm: ${e.message}`));
     await panel.load();
     await lag.load();
