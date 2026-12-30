@@ -192,6 +192,10 @@ progress::-webkit-progress-value { background: var(--vurgu); border-radius: 3px;
 .cokme .modliste li { flex-wrap: wrap; }
 .cokme .modliste .doldur { flex: 1 1 190px; }
 .cokme button { white-space: normal; max-width: 100%; }
+.cokme + .cokme { margin-top: 16px; }
+.yapilacak { margin: 0; padding: 0 0 0 22px; display: grid; gap: 10px; }
+.yapilacak button { margin: 4px 0 4px 10px; vertical-align: middle; }
+.yapilacak .kucuk { margin-left: 8px; }
 .cokme .modliste li { border-color: color-mix(in srgb, var(--uyari-yazi) 25%, transparent); }
 .onay { display: grid; gap: 12px; }
 

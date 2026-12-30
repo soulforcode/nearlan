@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 const MANY = 60, WAIT = 250;
 const st = { log: null, files: null, q: '', file: null, edits: new Map(), raw: false, text: '', fq: '', unused: null, folder: '', find: '', hits: null, total: 0, recipe: null, trail: [], pick: null, seq: 0 };
 
-export function createModTools({ h, btn, act, say, nf, select, bold, getV, render, openPane, closePane, confirmRow, ask, confirmed }) {
+export function createModTools({ h, btn, act, say, nf, select, bold, getV, render, openPane, closePane, confirmRow, ask, confirmed, openSlow }) {
   const head = (title, text) => h('header', {}, h('h2', { id: 'pencere-baslik' }, title), text && h('p.kucuk.soluk', {}, text));
   const foot = (...more) => h('div.satir.sar.sonda', {}, ...more, btn(t`Kapat`, closePane, { 'data-k': 'pencere-kapat' }));
   const wait = (text) => h('p.soluk', { role: 'status' }, text);
@@ -131,6 +131,6 @@ export function createModTools({ h, btn, act, say, nf, select, bold, getV, rende
   }
 
   /** Modlarım sayfasının araç satırı. */
-  const row = () => h('nav.araclar', { 'aria-label': t`Mod araçları` }, [['ayar', t`Mod ayarları`, openConfig, 'ayar'], ['sandik', t`Tarif kitabı`, () => openRecipes(), 'tarif'], ['goz', t`Kullanılmayan modlar`, openUnused, 'kullanim'], ['saat', t`Değişiklik günlüğü`, openLog, 'gunluk']].map(([i, x, go, k]) => btn([icon(i, 18), x], go, { cls: 'yazi', 'data-k': 'arac-' + k })));
+  const row = () => h('nav.araclar', { 'aria-label': t`Mod araçları` }, [['ayar', t`Mod ayarları`, openConfig, 'ayar'], ['sandik', t`Tarif kitabı`, () => openRecipes(), 'tarif'], ['goz', t`Kullanılmayan modlar`, openUnused, 'kullanim'], ['saat', t`Değişiklik günlüğü`, openLog, 'gunluk'], ['yardim', t`Oyunum takılıyor`, () => openSlow(), 'takilma']].map(([i, x, go, k]) => btn([icon(i, 18), x], go, { cls: 'yazi', 'data-k': 'arac-' + k })));
   return { row, update, note, trial, offer, openRecipes };
 }

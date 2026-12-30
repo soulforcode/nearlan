@@ -503,5 +503,5 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
   }
   /** Geçişler için: ekranın bölümü ve o bölümde açık olan sayfa. */
   const scene = () => `${st.tab}|${st.tab === 'paketim' ? st.mine.id : ''}`, part = () => st.pages[st.tab]?.project ?? (modern() ? M2.part() : null);
-  return { open, search, screen, notice, scene, part, viewCards };
+  return { open, search, screen, notice, scene, part, viewCards, addMod };
 }
