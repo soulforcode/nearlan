@@ -15,6 +15,7 @@ import { OWN_ID, describeOwn } from '../core/own-server.js';
 import { ModManager, exists } from '../core/mods.js';
 import { writeAtomic } from '../core/disk.js';
 import { HandMods } from '../core/hand-mods.js';
+import { CurseApp } from '../core/curse-app.js';
 import { CursePacks } from '../core/curse-pack.js';
 import { curseUrl } from '../core/curse-names.js';
 import { MapStore } from '../core/maps.js';
@@ -116,6 +117,7 @@ function start() {
   const packs = new MyPacks({ dataDir, mods });
   const browse = new ModBrowse({ mods });
   const cursePacks = new CursePacks({ mods });
+  const curseApp = new CurseApp({ mods, ask: (job) => cursePacks.ask(job), roots: !app.isPackaged && process.env.NEARLAN_CURSE ? [process.env.NEARLAN_CURSE] : [path.join(app.getPath('home'), 'curseforge', 'minecraft', 'Instances'), path.join(app.getPath('documents'), 'Curse', 'Minecraft', 'Instances')] });
   const hand = new HandMods({ mods, has: (sha512) => looks.has(sha512), put: { harita: (it) => maps.add(it), shader: (it) => looks.addFile(it), doku: (it) => looks.addFile(it) }, downloads: () => (!app.isPackaged && process.env.NEARLAN_INDIRILENLER) || app.getPath('downloads') });
   const worlds = new WorldManager({ dataDir, savesDir: () => path.join(mods.dir, 'saves') });
   // Gizli denemeler kişinin Geri Dönüşüm Kutusu'nu doldurmasın.
@@ -469,7 +471,7 @@ function view() {
     ARAYUZ_BOZUK: 'Bu arayüz okunamadı.', ARAYUZ_YOK: 'Bu arayüz artık yok.', ARAYUZ_GITTI: 'Bu arayüzün resmi alınamadı. Gönderen kişinin odada olması gerekiyor.', ARAYUZ_COK: 'En fazla 40 arayüz saklanabilir. Önce kullanmadığın birini sil.',
     MOD_BAGLANTI: 'Mod sitesine ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', MOD_YOGUN: 'Mod sitesi şu an çok yoğun. Bir dakika sonra yeniden dene.',
     MOD_SURUM_YOK: 'Bu modun seçili Minecraft sürümü ve yükleyici için dosyası yok.', MOD_BOZUK: 'Bu modun dosya bilgisi güvenli görünmüyor, kurulmadı.', MOD_COK: 'Mod sayısı sınırı aşıldı.', MOD_ZARARLI: 'İnen modda zararlı yazılım izi bulundu. Kurulmadı ve silindi.', MOD_ISTENMEDI: 'Mod kurulmadı.',
-    ELLE_MOD_DEGIL: 'Bu dosya mod, harita, mod paketi, shader ya da doku paketi değil ya da yarım inmiş.', HARITA_BOZUK: 'Bu harita okunamadı ya da güvenli görünmüyor, hiçbir şey eklenmedi.', GORUNUM_VAR: 'Bu paket zaten kurulu.', PAKET_LISTESIZ: 'Bu paketteki modlar Modrinth\'te bulunamadı. Bu paketi CurseForge\'un kendi uygulamasıyla kurabilirsin.', ELLE_YOK: 'Dosya İndirilenler klasöründe bulunamadı. Yeniden indir.', ELLE_VAR: 'Bu mod zaten kurulu.', ELLE_UYMAZ: 'Bu dosya seçili sürüme uymuyor. Siteden uygun olanı indir.',
+    ELLE_MOD_DEGIL: 'Bu dosya mod, harita, mod paketi, shader ya da doku paketi değil ya da yarım inmiş.', HARITA_BOZUK: 'Bu harita okunamadı ya da güvenli görünmüyor, hiçbir şey eklenmedi.', GORUNUM_VAR: 'Bu paket zaten kurulu.', CF_KLASOR_YOK: 'Bu klasörde CurseForge uygulamasıyla kurulmuş bir paket bulunamadı.', CF_BOS: 'Bu pakette henüz mod yok. CurseForge uygulaması indirmeyi bitirince yeniden dene.', PAKET_LISTESIZ: 'Bu paketteki modlar Modrinth\'te bulunamadı. Bu paketi CurseForge\'un kendi uygulamasıyla kurabilirsin.', ELLE_YOK: 'Dosya İndirilenler klasöründe bulunamadı. Yeniden indir.', ELLE_VAR: 'Bu mod zaten kurulu.', ELLE_UYMAZ: 'Bu dosya seçili sürüme uymuyor. Siteden uygun olanı indir.',
     PANEL_YOK: 'Bu panele girmek için sunucuyu açan kişinin sana izin vermesi gerekiyor.', PANEL_SAHIP: 'Bunu yalnız sunucuyu açan kişi yapabilir.', PANEL_KAPALI: 'Sunucu şu an açık değil.', ISTEK_GECERSIZ: 'Bu istek yapılamadı. Yeniden dene.',
     OYUNCU_CIKMADI: 'Oyuncu oyundan çıkmadığı için kaydına dokunulmadı. Çıktıktan sonra yeniden dene.', OYUNDA_DEGILSIN: 'Bunun için senin de oyunda olman gerekiyor.', ESYA_DEGISTI: 'Eşyanın yeri değişmiş, dokunulmadı. Listeye yeniden bak.', ESYA_YERI: 'Bu yerdeki eşyaya uzaktan dokunulamıyor.',
     OLUM_YOK: 'Bu ölümün eşyaları artık kayıtlı değil.', OLUM_VERILDI: 'Bu eşyalar zaten geri verildi.', NBT_YAZILAMAZ: 'Bu eşyanın bilgisi tam okunamadı, bu yüzden verilemiyor.', DUNYA_ODADA: 'Bu dünya odada paylaşılıyor. Önce odadan kaldır.', RESIM_BOZUK: 'Resim açılamadı.', YEDEK_ERKEN: 'Yeni dünyanın ilk yedeği, sunucu ilk kez kapanınca alınır.', KONUM_YOK: 'Dünyanın başlangıç noktası okunamadı, konum silinmedi.', NBT_BOZUK: 'Oyuncunun kaydı okunamadı.',
@@ -1006,6 +1008,7 @@ function view() {
     modGerek: (o) => mods.needs(String(o?.project), o?.pack ? packs.get(o.pack) : undefined),
     modEkle: (id) => mods.add(id),
     modSil: (id) => mods.remove(id),
+    modTopluSil: (o) => { const l = (x) => (Array.isArray(x) ? x : []).filter((s) => typeof s === 'string').slice(0, 1000); return mods.removeMany({ projects: l(o?.projects), files: l(o?.files) }); },
     modSurum: (o) => mods.setVersion(o?.mc, { type: o?.type, force: o?.force === true }),
     modTara: () => mods.adopt(),
     /** CurseForge kişinin kendi tarayıcısında açılır; indirmeyi o yapar, Nearlan yeni inen dosyayı bekler. o: aranan yazı ya da { kind, q, slug, page } */
@@ -1015,8 +1018,16 @@ function view() {
       if (!process.env.NEARLAN_GIZLI) await shell.openExternal(curseUrl(want, mods.state));
     },
     /** CurseForge mod paketi: önce içine bakılır, kişi onaylayınca kurulur. */
-    cfPaketBak: (key) => cursePacks.look(cursePack(key)),
-    cfPaketKur: async (key) => { await cursePacks.install(cursePack(key)); hand.skip(String(key)); },
+    cfPaketBak: (key) => (curseApp.has(key) ? curseApp.look(key) : cursePacks.look(cursePack(key))),
+    /** CurseForge'un kendi uygulamasıyla kurulmuş paketler. */
+    cfUygulama: () => curseApp.list(),
+    cfUygulamaSec: async () => {
+      const r = await dialog.showOpenDialog(win, { title: t`CurseForge paketinin klasörünü seç`, defaultPath: app.getPath('home'), properties: ['openDirectory', 'showHiddenFiles'] });
+      if (r.canceled || !r.filePaths[0]) return null;
+      await curseApp.pick(r.filePaths[0]);
+      return curseApp.list();
+    },
+    cfPaketKur: async (key) => { if (curseApp.has(key)) { await curseApp.install(key); return; } await cursePacks.install(cursePack(key)); hand.skip(String(key)); },
     cfKalanGec: () => mods.dropRest(),
     haritaSil: (folder) => maps.remove(String(folder)),
     elleDur: () => hand.stop(),
