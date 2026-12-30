@@ -55,6 +55,10 @@ test('paket listesi güvenilmez sayılır, aynı adlı başka mod eşleşmez', (
   assert.ok(sameMod(m('jade', 'Jade 🔍'), m('jade', 'Jade')));
   assert.ok(!sameMod(m('waystones', 'Waystones'), m('waystones', 'Teleport Stones')), 'adres tutsa da ad farklı');
   assert.ok(!sameMod(m('a', 'Forge'), m('b', 'Fabric')), 'boş kalan adlar eşleşmez');
+  assert.ok(sameMod(m('ferritecore', 'FerriteCore ((Neo)Forge)'), m('ferrite-core', 'FerriteCore')), 'iç içe ayraç');
+  assert.ok(sameMod(m('tacz-durability', 'TACZ: Durability (Guns)'), m('tacz-durability', '[TACZ] Durability')), 'adres aynı, adın sonu tutuyor');
+  assert.equal(readModlist('<li><a href="https://www.curseforge.com/minecraft/mc-mods/xaeros-minimap">Xaero&#x27;s Minimap (by xaero96)</a></li>')[0].title, "Xaero's Minimap");
+  assert.deepEqual(restLeft([{ kind: 'mod', slug: 'farmers-delight', title: 'Farmer&#x27;s Delight' }], { mods: [{ title: "Farmer's Delight" }] }), [], 'eski kayıttaki ad da tanınır');
   const rest = [{ kind: 'mod', slug: 'jade', title: 'Jade' }, { kind: 'mod', slug: 'ulak', title: 'Ulak' }, { kind: 'mod', slug: '../x', title: 'K' }];
   assert.deepEqual(restLeft(rest, { hand: [{ id: 'jade', title: 'Jade' }] }).map((r) => r.slug), ['ulak']);
 });
