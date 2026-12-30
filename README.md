@@ -43,7 +43,7 @@ See where your friends are, mark places and get directions, even through the Net
 <td width="50%" valign="top">
 <img src="docs/images/mods.png" alt="The Mods page with categories such as World, Creatures and combat, Gameplay and Building.">
 <h3>The same mods for everyone</h3>
-Find mods, modpacks, shaders and resource packs, then share your list. Friends install what's missing with one click. Works with Fabric, NeoForge and Forge.
+Find mods, modpacks, shaders, resource packs and maps, then share your mod list. Friends install what's missing with one click. Works with Fabric, NeoForge and Forge.
 </td>
 </tr>
 <tr>
@@ -73,6 +73,7 @@ Pick a ready-made look or make one with a live preview. Use a picture or a short
 **Mods**
 - 24 categories, sorting and filters, with pictures and a description for each mod.
 - If a mod is only on CurseForge, you download it in your browser and Nearlan finds the file, checks it and asks before adding it. You can send those mods to the room from the chat.
+- The same goes for maps, modpacks, shaders and resource packs from CurseForge.
 - Updates with a way back: if the server doesn't open with the new versions, the old ones return.
 - Reads crash reports and turns off the mod that most likely caused the crash. Finds missing mods on Modrinth.
 - Checks lesser-known mods for signs of malware, and warns about mods that are known to clash.
@@ -80,6 +81,7 @@ Pick a ready-made look or make one with a live preview. Use a picture or a short
 
 **Server and world**
 - A shared world that anyone in the room can host next.
+- Open your own world, a map you downloaded or a new world. Maps can run without mods.
 - A welcome kit for newcomers, crowded places, who played how much, and the bosses your mods add.
 - Prepares the map while nobody plays, and removes far places nobody uses.
 - Helps a player who is stuck in a portal or a wall.
@@ -109,7 +111,8 @@ Pick a ready-made look or make one with a live preview. Use a picture or a short
 - **Friends, files and worlds:** each installation has its own iroh identity (`src/core/peer.js`). Only friends and people in the same room can connect to it, and only items shared with the room are served.
 - **Shared world:** every version carries its history, so Nearlan can tell a newer copy from two copies that were played separately (`src/core/world-info.js`). The previous state is always backed up before a world is replaced.
 - **Mods:** the room shares only mod identifiers. Everyone downloads the files from Modrinth and checks them with SHA-512. A mod you downloaded from CurseForge isn't synced; the room sees only its file name (`src/core/hand-mods.js`). It is sent only if you choose to send it from the chat, straight from your PC, and the receiver's Nearlan checks its SHA-512, mod loader and Minecraft version before adding it (`src/core/mod-share.js`). Mods with fewer than 500,000 downloads are also checked for signs of malware on your PC (`src/core/mod-scan.js`). This is a simple check and doesn't replace an antivirus. A missing mod is matched by the mod ID inside the file, not by its name, and nothing is installed until you click (`src/core/mod-finder.js`). The official Forge and NeoForge installers are checked with SHA-256 and run in a temporary folder.
-- **Modpacks:** only the settings files and mods in known folders of a pack are used, and programs and scripts are skipped (`src/core/modpack.js`). A settings file you already have is backed up before it is replaced.
+- **Modpacks:** only the settings files and mods in known folders of a pack are used, and programs and scripts are skipped (`src/core/modpack.js`). A settings file you already have is backed up before it is replaced. For a CurseForge pack, Nearlan reads the pack's own mod list, installs the newest matching versions from Modrinth and lists what it couldn't find (`src/core/curse-pack.js`).
+- **Maps:** only the world's own files are taken out of a downloaded zip, and programs and scripts are skipped (`src/core/found-zip.js`, `src/core/maps.js`). The server plays on a copy.
 - **One-click Minecraft server:** the official server comes from Mojang and is checked with the SHA-1 Mojang publishes. If the PC has no suitable Java, the one Minecraft Launcher uses is downloaded from Mojang and every file is checked the same way. The server runs on a copy of the world and listens only on the room's network (`src/core/mc-server.js`).
 - **Moving the server:** while people play, only the changed 4 KB blocks of the world go to up to two people who agreed to continue it (`src/core/snapshots.js`). When the host is gone, the next person starts from the last backup, and the old host's server stops as soon as it sees the room again (`src/core/mc-handover.js`).
 - **Moving the room:** the room's identity comes from its code, so another member can continue it at the same address (`src/core/session.js`).
