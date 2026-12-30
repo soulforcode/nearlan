@@ -73,22 +73,64 @@ test('sunucu: "sunucuda gerekmez" yazan kitaplığı başka bir mod istiyorsa o 
   const { McServer } = await import('../src/core/mc-server.js'), base = await tmp('gerek'), modsDir = path.join(base, 'mods'), dir = path.join(base, 'sunucu');
   await fs.mkdir(modsDir, { recursive: true });
   const toml = (id, ...deps) => `modLoader="javafml"\n[[mods]]\nmodId="${id}"\n` + deps.map(([d, side, must = true]) => `[[dependencies.${id}]]\nmodId="${d}"\nmandatory=${must}\n${side ? `side="${side}"\n` : ''}`).join('');
-  const jars = { balik: toml('balik', ['forge', 'BOTH'], ['ipucu'], ['minimap', 'CLIENT'], ['fare', 'BOTH', false]), ipucu: toml('ipucu', ['sekme', 'BOTH']), sekme: toml('sekme'), minimap: toml('minimap'), fare: toml('fare') }, mods = [];
+  const jars = { balik: toml('balik', ['forge', 'BOTH'], ['ipucu'], ['minimap', 'CLIENT'], ['fare', 'BOTH', false]), ipucu: toml('ipucu', ['sekme', 'BOTH']), sekme: toml('sekme'), minimap: toml('minimap'), fare: toml('fare'), isik: `clientSideOnly=true\n${toml('isik')}`, kukla: toml('kukla', ['minecraft', 'CLIENT']) }, mods = [];
   for (const [k, body] of Object.entries(jars)) {
     const file = path.join(modsDir, `${k}.jar`);
     await fs.writeFile(file, makeZip([['META-INF/mods.toml', body]]));
     mods.push({ project: k, file: `${k}.jar`, sha512: await hashFile(file, 'sha512') });
   }
   const place = async (loader, skip = []) => {
-    const self = { mods: { state: { installed: [], hand: [], extra: [], placed: [] }, handOn: new Set(), modsDir, key: () => null, lookup: async () => ({ mods }) }, skip: new Set(skip), readFixes: async () => new Set(), fetcher: async () => mods.map((x) => ({ id: x.project, server_side: x.project === 'balik' ? 'required' : 'unsupported' })) };
+    const self = { mods: { state: { installed: [], hand: [], extra: [], placed: [] }, handOn: new Set(), modsDir, key: () => null, lookup: async () => ({ mods }) }, skip: new Set(skip), readFixes: async () => new Set(), fetcher: async () => mods.map((x) => ({ id: x.project, server_side: ['balik', 'isik', 'kukla'].includes(x.project) ? 'required' : 'unsupported' })) };
     const n = await McServer.prototype.placeMods.call(self, dir, { mc: '1.20.1', loader: `${loader}-47.4.0`, mods: [], other: [] }, () => {}), got = (await fs.readdir(path.join(dir, 'mods'))).sort();
     assert.equal(n, got.length);
     return got;
   };
-  assert.deepEqual(await place('forge'), ['balik.jar', 'ipucu.jar', 'sekme.jar']); // zincirleme; oyuncuya özel ve isteğe bağlı olanlar konmaz
-  assert.deepEqual(await place('neoforge'), ['balik.jar', 'ipucu.jar', 'sekme.jar']);
-  assert.deepEqual(await place('forge', ['ipucu']), []); // kişinin sunucuda kapattığı geri gelmez, onu isteyen de konmaz
-  assert.deepEqual(await place('forge', ['balik']), []); // isteyen yoksa kitaplık da konmaz
+  assert.deepEqual(await place('forge'), ['balik.jar', 'ipucu.jar', 'kukla.jar', 'sekme.jar']); // zincirleme; oyuncuya özel ve isteğe bağlı olanlar konmaz, oyunu yanlışlıkla "CLIENT" isteyen konur
+  assert.deepEqual(await place('neoforge'), ['balik.jar', 'ipucu.jar', 'kukla.jar', 'sekme.jar']);
+  assert.deepEqual(await place('forge', ['ipucu']), ['kukla.jar']); // kişinin sunucuda kapattığı geri gelmez, onu isteyen de konmaz
+  assert.deepEqual(await place('forge', ['balik']), ['kukla.jar']); // isteyen yoksa kitaplık da konmaz
+});
+
+test('sunucu: paketin kendi modlarından sunucuda çalışmayanlar konmaz, bir mod isterse konur', async () => {
+  const { McServer } = await import('../src/core/mc-server.js'), { shareKey } = await import('../src/core/mod-list.js'), base = await tmp('paketici'), modsDir = path.join(base, 'mods'), dir = path.join(base, 'sunucu');
+  await fs.mkdir(modsDir, { recursive: true });
+  const toml = (id, title, need) => `modLoader="javafml"\n[[mods]]\nmodId="${id}"\ndisplayName="${title}"\n${need ? `[[dependencies.${id}]]\nmodId="${need}"\nmandatory=true\nside="BOTH"\n` : ''}`;
+  const jars = { silah: toml('silah', 'Silahlar'), arama: toml('arama', 'Arama Kutusu'), menu: toml('menu', 'Güzel Menü'), ayni: toml('ayni', 'Bambaşka Mod') };
+  const write = async (k, body) => fs.writeFile(path.join(modsDir, `${k}.jar`), makeZip([['META-INF/mods.toml', body]]));
+  for (const [k, body] of Object.entries(jars)) await write(k, body);
+  await write('temel', toml('temel', 'Temel'));
+  const listed = [{ project: 'temel000', version: 'temel001', file: 'temel.jar', url: 'x', size: 1, sha512: await hashFile(path.join(modsDir, 'temel.jar'), 'sha512') }], share = { mc: '1.20.1', loader: 'forge-47.4.0', mods: listed, other: [] }, asked = [];
+  const page = (slug, title) => ({ id: slug.padEnd(8, '0'), slug, title, project_type: 'mod', server_side: 'unsupported' });
+  const place = async (over = {}) => {
+    const self = { mods: { state: { mods: listed, installed: [], hand: [], placed: [], extra: Object.keys(jars).map((k) => ({ file: `${k}.jar` })) }, handOn: new Set(), modsDir, key: () => shareKey(share) }, skip: new Set(), only: new Set(), readFixes: async () => new Set(), screenOnly: McServer.prototype.screenOnly, fetcher: async (u) => { asked.push(u); return [page('arama', 'Arama Kutusu'), page('menu', 'Güzel Menü'), page('ayni', 'Başka Şey')]; }, ...over };
+    const n = await McServer.prototype.placeMods.call(self, dir, share, () => {}), got = (await fs.readdir(path.join(dir, 'mods'))).sort();
+    assert.equal(n, got.length);
+    return got;
+  };
+  assert.deepEqual(await place(), ['ayni.jar', 'silah.jar', 'temel.jar'], 'adı tutmayan sayfaya güvenilmez');
+  assert.ok(asked.length > 0);
+  await write('silah', toml('silah', 'Silahlar', 'arama'));
+  assert.deepEqual(await place(), ['arama.jar', 'ayni.jar', 'silah.jar', 'temel.jar']);
+  assert.deepEqual(await place({ fetcher: async (u) => { if (u.includes('temel000')) return []; throw new Error('MOD_BAGLANTI'); } }), ['arama.jar', 'ayni.jar', 'menu.jar', 'silah.jar', 'temel.jar'], 'bakılamazsa hepsi konur');
+  assert.deepEqual(await place({ only: new Set(['arama.jar']) }), ['ayni.jar', 'temel.jar'], 'sunucuyu durduranı isteyen de konmaz');
+});
+
+test('sunucu: yalnız oyuncuda çalışan modlar sunucuyu durdurursa kendiliğinden çıkarılıp yeniden açılır ve hatırlanır', async () => {
+  const { b, close } = await room(), S = b.server, seen = () => fs.readFile(path.join(S.root, 'cokmeler.txt'), 'utf8');
+  b.session.agent.shareMods(b.N.share('iyi', 'ekranci', 'pencere'));
+  await until(() => b.state.mods, 'liste');
+  await b.start({ kind: 'yeni', name: 'Köy' });
+  assert.deepEqual(await fs.readdir(path.join(S.now.dir, 'mods')), ['iyi.jar']);
+  assert.equal(S.problem, null);
+  assert.equal(await seen(), 'ekranci\npencere\n', 'arka arkaya ikisi de bulunur');
+  assert.deepEqual(cleanMcs(S.info()).atla, ['ekranci.jar', 'pencere.jar'], 'devralan da koymaz');
+  assert.ok(b.servers.log.some((l) => /sunucuya konmadı: .*EKRANCI/i.test(l)));
+  await b.servers.stop();
+  S.only = null; // Nearlan yeniden açılmış gibi
+  await b.start({ kind: 'yeni', name: 'Kasaba' });
+  assert.equal(await seen(), 'ekranci\npencere\n', 'ikinci seferde çökmeden açılır');
+  await b.servers.stop();
+  await close();
 });
 
 test('sunucu: açılışta eksik çıkan mod elimizdeyse eklenir ve sunucu kendiliğinden yeniden açılır', async () => {

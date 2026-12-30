@@ -99,6 +99,17 @@ test('oyun açılmadan: eksikler bulunur; gömülü, isteğe bağlı ve yalnız 
   assert.deepEqual((await lackingIn(s.mods.modsDir, O)).map((x) => x.id), ['kotlinforforge']);
 });
 
+test('eksik mod: gerekenlerini kendi adından önce yazan mod da tanınır', async () => {
+  const s = await setup({}), toml = (id, need) => makeZip([['META-INF/mods.toml', `modLoader = "javafml"\n\n[dependencies]\n\n[[dependencies.${id}]]\nmodId = "${need}"\nmandatory = true\nside = "BOTH"\n\n[[mods]]\nmodId = "${id}"\ndisplayName = "Ad ${id}"\n\n[[mixins]]\nconfig = "${id}.mixins.json"\n`]]);
+  await s.put('gunluk.jar', toml('gunluk', 'temel'));
+  await s.put('temel.jar', toml('temel', 'forge'));
+  assert.deepEqual(await lackingIn(s.mods.modsDir, O), []);
+  const jars = await indexMods(s.mods.modsDir);
+  assert.deepEqual(jars.map((j) => [[...j.ids], j.name]), [[['gunluk'], 'Ad gunluk'], [['temel'], 'Ad temel']], 'gerekenin kimliği modun kendi kimliği sayılmaz');
+  await fs.rm(path.join(s.mods.modsDir, 'temel.jar'));
+  assert.deepEqual((await lackingIn(s.mods.modsDir, O)).map((x) => x.id), ['temel'], 'gerçekten eksikse yine söylenir');
+});
+
 test('oyun açılmadan: kart çıkar, tek tıkla tamamlanır, yok sayılan aynı eksik yeniden gösterilmez', async () => {
   const s = await setup({ kitap: { id: 'AAAAAAA1', jar: forge('kitap'), title: 'Kitap' } });
   s.mods.installer.ensure = async () => 'forge';

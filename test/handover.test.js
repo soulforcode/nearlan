@@ -163,3 +163,24 @@ test('devir: gönüllü yoksa dünya sahibinde kalır; seçilen açamazsa sırad
   assert.equal(await n.handover.pass(), null);
   assert.equal(n.server.active, true); // kimse yoksa hiçbir şey yapılmaz
 });
+
+test('ara yedek: tam o sırada silinen dosya yedeği bozmaz, okunamayan dünya boş sayılmaz', async (t) => {
+  const src = await tmp('kayan'), dst = await tmp('kayan-alan'), at = (d, n) => path.join(d, 'world', n), real = { stat: fs.stat, readdir: fs.readdir, readFile: fs.readFile };
+  t.after(() => Object.assign(fs, real));
+  await fs.mkdir(path.join(src, 'world'));
+  for (const n of ['level.dat', 'gecici.dat', 'okunurken.dat']) await fs.writeFile(at(src, n), n);
+  const s = new Snapshots(src);
+  await s.init(0);
+  await fs.cp(path.join(src, 'world'), path.join(dst, 'world'), { recursive: true });
+  await fs.writeFile(at(src, 'level.dat'), 'yeni hâl');
+  await fs.writeFile(at(src, 'okunurken.dat'), 'daha uzun içerik');
+  fs.stat = async (f, ...a) => { if (String(f) === at(src, 'gecici.dat')) await fs.rm(f, { force: true }); return real.stat(f, ...a); };
+  fs.readFile = async (f, ...a) => { if (String(f) === at(src, 'okunurken.dat')) await fs.rm(f, { force: true }); return real.readFile(f, ...a); };
+  await s.take();
+  await applyPatch(dst, s.file(1), { from: 0 });
+  assert.deepEqual([await fs.readdir(path.join(dst, 'world')), await real.readFile(at(dst, 'level.dat'), 'utf8')], [['level.dat'], 'yeni hâl']);
+  // Dünya klasörü o an okunamıyorsa yedek alınmaz; "her şey silindi" diyen bir yedek çıkmaz.
+  fs.readdir = async (d, ...a) => { if (String(d) === path.join(src, 'world')) throw Object.assign(new Error('meşgul'), { code: 'EPERM' }); return real.readdir(d, ...a); };
+  await assert.rejects(s.take(), /meşgul/);
+  assert.equal(s.no, 1);
+});

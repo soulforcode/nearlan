@@ -24,6 +24,11 @@ if (fs.existsSync('mods') && fs.readdirSync('mods').includes('isteyen.jar') && !
   console.error("Incompatible mods found!\n\t - Mod 'İsteyen' (isteyen) 1 requires any version of harita, which is missing!");
   process.exit(1);
 }
+for (const id of ['ekranci', 'pencere']) if (fs.existsSync('mods') && fs.readdirSync('mods').includes(`${id}.jar`)) {
+  fs.appendFileSync(path.join(process.cwd(), '..', 'cokmeler.txt'), `${id}\n`);
+  console.error(`java.lang.RuntimeException: Could not execute entrypoint stage 'main' due to errors, provided by '${id}'!\nCaused by: java.lang.RuntimeException: Cannot load class net.minecraft.client.gui.screens.Screen in environment type SERVER\n\tat com.${id}.Ana.main(Ana.java:1)`);
+  process.exit(1);
+}
 fs.mkdirSync(path.join(world, 'region'), { recursive: true });
 if (!fs.existsSync(path.join(world, 'level.dat'))) fs.copyFileSync(process.env.TEMP && process.argv[2] ? path.join(process.cwd(), '..', 'yeni-level.dat') : '', path.join(world, 'level.dat'));
 const lock = fs.openSync(path.join(world, 'session.lock'), 'w');

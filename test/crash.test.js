@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { ModManager } from '../src/core/mods.js';
-import { CrashDoctor, explainCrash, findCrash, indexMods } from '../src/core/crash.js';
+import { CrashDoctor, explainCrash, findCrash, indexMods, screenMods } from '../src/core/crash.js';
 import { makeZip, tmp } from './helpers.js';
 
 const sha = (b) => createHash('sha512').update(b).digest('hex');
@@ -47,6 +47,16 @@ test('çökme: oyunun koduna eklenen parça, en içteki neden, Forge raporu', as
   assert.deepEqual(names(report('java.lang.RuntimeException: dış\n\tat dev.isik.Ana.a(Ana.java:1)\nCaused by: java.lang.NullPointerException: iç\n\tat com.ornek.harita.Ana.b(Ana.java:2)')).sort(), ['Güzel Harita', 'Işık'].sort());
   const forge = explainCrash(report('java.lang.Exception: Mod Loading has failed\n\n-- MOD eskiforge --\nDetails:\n\tMod File: /C:/oyun/mods/eski-forge.jar\n\tFailure message: Eski Forge (eskiforge) has failed to load correctly'), jars);
   assert.deepEqual([forge.suspects[0].name, forge.suspects[0].sure], ['Eski Forge', true]);
+});
+
+test('çökme: sunucuda yalnız ekran kodu isteyen mod suçlanır, zararsız uyarılar sayılmaz', async () => {
+  const { mods } = await folder();
+  await fs.writeFile(path.join(mods, 'ikinci.jar'), forgeMod('ikinci', 'İkinci', 'org/ikinci'));
+  const jars = await indexMods(mods), say = (id, why) => `\t${id} (${id}) has failed to load correctly\n§7${why}\n`, no = 'java.lang.RuntimeException: Attempted to load class net/minecraft/client/gui/screens/Screen for invalid dist DEDICATED_SERVER';
+  assert.deepEqual(screenMods(`net.minecraftforge.fml.LoadingFailedException: Loading errors encountered: [\n${say('eskiforge', no)}${say('ikinci', no)}${say('isik', 'java.lang.NullPointerException: x')}]`, jars), ['eski-forge.jar', 'ikinci.jar']);
+  assert.deepEqual(screenMods(report('java.lang.NoClassDefFoundError: net/minecraft/client/Minecraft\n\tat org.ikinci.Ana.a(Ana.java:1)'), jars), ['ikinci.jar']);
+  const warn = `[12:00:00] [main/WARN]: Error loading class: net/minecraft/client/gui/Font (${no})\n`;
+  assert.deepEqual(screenMods(warn + report('java.lang.NullPointerException: x\n\tat org.eski.Ana.a(Ana.java:1)'), jars), []);
 });
 
 test('çökme: eksik mod, sürüm uyuşmazlığı, bellek, Java ve ekran kartı ayrı anlatılır', async () => {
