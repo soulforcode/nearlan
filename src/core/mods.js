@@ -6,6 +6,7 @@ import path from 'node:path';
 import { downloadVerified } from './download.js';
 import { moveFile, sumOf, writeAtomic } from './disk.js';
 import { categoriesOf, categoryFilter } from './mod-categories.js';
+import { restLeft } from './curse-names.js';
 import { openPack } from './modpack.js';
 import { misfit } from './mod-file.js';
 import { plainText } from './mod-text.js';
@@ -115,7 +116,7 @@ export class ModManager extends EventEmitter {
   view() {
     const { mc, type, loader, mods, pack, extra } = this.state;
     return {
-      pack: pack && { project: pack.project, version: pack.version, title: pack.title, number: pack.number }, extra: extra.map((x) => x.file),
+      pack: pack && { project: pack.project, version: pack.version, title: pack.title, number: pack.number, rest: restLeft(pack.rest, this.state) }, extra: extra.map((x) => x.file),
       dir: this.dir, ...this.info, mc, type, loader, versionId: loader && versionId(type, mc, loader), versions: this.versions, busy: this.busy, key: this.key(),
       mods: mods.map((m) => this.brief(m)),
       doubt: this.doubt, danger: this.danger(),
@@ -166,7 +167,7 @@ export class ModManager extends EventEmitter {
   key() { const { mc, type, loader, mods } = this.state; return shareKey({ mc, mods, loader: joinLoader(type, loader) }); }
   share() {
     const { mc, type, loader, mods, pack } = this.state;
-    return cleanShare({ mc, loader: joinLoader(type, loader), mods, other: [...this.state.hand.map((h) => h.file).filter((f) => this.handOn.has(f)), ...this.info.foreign], pack });
+    return cleanShare({ mc, loader: joinLoader(type, loader), mods, other: [...this.state.hand.map((h) => h.file).filter((f) => this.handOn.has(f)), ...(pack && !pack.project ? this.state.extra.map((x) => x.file) : []), ...this.info.foreign], pack });
   }
 
   /** İşler sırayla yapılır; iki tıklama aynı klasörde çakışmaz. */
@@ -560,6 +561,8 @@ export class ModManager extends EventEmitter {
     await fs.rm(this.work, { recursive: true, force: true }).catch(() => {});
     return { looks: k.looks };
   }
+  /** CurseForge paketinin eksik mod listesi; kişi istemezse bir daha gösterilmez. */
+  async dropRest() { if (this.state.pack?.rest) { this.state.pack.rest = []; await this.save(); this.emit('change'); } }
   removePack() {
     return this.run('Mod paketi kaldırılıyor', async () => {
       await this.apply({ ...this.state, mods: [], pack: null, extra: [], own: null });

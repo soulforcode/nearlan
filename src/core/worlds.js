@@ -7,7 +7,7 @@ import path from 'node:path';
 import { moveFile, writeAtomic } from './disk.js';
 import { hashFile, unzip } from './download.js';
 import { readLevel, withoutPlayer } from './level-dat.js';
-import { HISTORY, MAX_WORLD, cleanWorldName, compareWorld, isRev } from './world-info.js';
+import { HISTORY, MAP_MARK, MAX_WORLD, cleanWorldName, compareWorld, isRev } from './world-info.js';
 import { HALF, writeZip } from './zip-write.js';
 
 const KEEP = 3; // her dünya için saklanan sürüm sayısı
@@ -96,7 +96,9 @@ export class WorldManager extends EventEmitter {
       const s = await fs.stat(f).catch(() => null);
       if (!s?.isFile()) continue;
       const info = await fs.readFile(f).then(readLevel).catch(() => null);
-      if (info) out.push({ folder: n, name: cleanWorldName(info.name ?? n), mc: info.mc, played: Math.round(s.mtimeMs), id: this.list.find((w) => path.resolve(w.dir) === path.resolve(dir, n))?.id ?? null });
+      if (!info) continue;
+      const mark = await fs.readFile(path.join(dir, n, MAP_MARK), 'utf8').then(JSON.parse).catch(() => null);
+      out.push({ folder: n, name: cleanWorldName(info.name ?? n), mc: info.mc, played: Math.round(s.mtimeMs), id: this.list.find((w) => path.resolve(w.dir) === path.resolve(dir, n))?.id ?? null, ...(mark && typeof mark === 'object' ? { map: true, at: Number(mark.at) || 0, size: Number(mark.size) || 0, art: await exists(path.join(dir, n, 'resources.zip')) } : {}) });
     }
     this.saves = out.sort((a, b) => b.played - a.played).slice(0, 200);
     this.emit('change');

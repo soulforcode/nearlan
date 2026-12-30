@@ -81,7 +81,7 @@ export async function readZipEntries(fh) {
   for (let i = tailLen - 22; i >= 0; i--) if (tail.readUInt32LE(i) === 0x06054b50) { e = i; break; }
   if (e < 0) throw new Error('ZIP_BOZUK');
   const count = tail.readUInt16LE(e + 10), cdSize = tail.readUInt32LE(e + 12), cdOff = tail.readUInt32LE(e + 16);
-  if (count === 0xffff || cdOff === 0xffffffff || cdOff + cdSize > size) throw new Error('ZIP_BOZUK');
+  if (count === 0xffff || cdOff === 0xffffffff || cdOff + cdSize > size || cdSize > 64 * 1024 * 1024) throw new Error('ZIP_BOZUK');
   const cd = Buffer.alloc(cdSize);
   await fh.read(cd, 0, cdSize, cdOff);
   const out = [];
@@ -118,7 +118,7 @@ export function safeParts(rel) {
 }
 
 /** select(ad) -> hedef göreli yol ya da null (atla). */
-export async function unzip(file, destDir, { select = (n) => n, maxTotal = 20 * 1024 ** 3, maxFiles = 50000 } = {}) {
+export async function unzip(file, destDir, { select = (n) => n, maxTotal = 20 * 1024 ** 3, maxFiles = 50000, onProgress = null } = {}) {
   const root = path.resolve(destDir);
   const fh = await fs.open(file, 'r');
   try {
@@ -150,6 +150,7 @@ export async function unzip(file, destDir, { select = (n) => n, maxTotal = 20 * 
       const src = createReadStream(file, { start, end: start + en.csize - 1 });
       await pipeline([src, ...(en.method === 8 ? [createInflateRaw()] : []), guard, createWriteStream(dest)]);
       if (written !== en.size) throw new Error('ZIP_BOZUK');
+      onProgress?.(total);
     }
   } finally { await fh.close(); }
 }

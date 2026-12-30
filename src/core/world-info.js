@@ -1,6 +1,8 @@
 // Odada paylaşılan dünyanın tanımı ve sürüm karşılaştırması. Dosya sistemi kullanmaz; oda sahibi de bununla denetler.
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const HISTORY = 40;
+/** İndirilen haritanın dünya klasöründeki işareti (maps.js). */
+export const MAP_MARK = 'nearlan-indirilen.json';
 export const MAX_WORLD = 3 * 1024 ** 3;
 export const isRev = (s) => typeof s === 'string' && UUID.test(s);
 export const cleanWorldName = (s) => String(s ?? '').normalize('NFC').replace(/§./gu, '').replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Minecraft';

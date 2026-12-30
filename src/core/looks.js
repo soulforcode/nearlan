@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { downloadVerified } from './download.js';
-import { sumOf } from './disk.js';
+import { moveFile, sumOf } from './disk.js';
 import { CDN, MODRINTH, exists, safeFile, writeAtomic } from './mods.js';
 
 export const LOOKS = {
@@ -33,14 +33,20 @@ export class LookManager extends EventEmitter {
     super();
     Object.assign(this, { file: path.join(dataDir, 'gorunum.json'), mods, fetcher, download });
     this.all = []; // [{ dir, kind, project, version, title, number, file, sha512, size }]
+    this.hand = []; // CurseForge'dan elle indirilenler: [{ dir, kind, title, file, sha512 }]. Kimlikleri olmadığı için odayla eşitlenmez.
+    this.handFile = path.join(dataDir, 'gorunum-elle.json');
     this.busy = null;
     this.queue = Promise.resolve();
   }
   async load() {
     const s = await fs.readFile(this.file, 'utf8').then(JSON.parse).catch(() => null);
     this.all = (Array.isArray(s) ? s : []).filter((x) => isLook(x?.kind) && ID.test(x.project) && ID.test(x.version) && safeFile(x.file, 'zip') && typeof x.sha512 === 'string' && typeof x.dir === 'string');
+    const h = await fs.readFile(this.handFile, 'utf8').then(JSON.parse).catch(() => null);
+    this.hand = (Array.isArray(h) ? h : []).filter((x) => isLook(x?.kind) && safeFile(x.file, 'zip') && typeof x.title === 'string' && typeof x.sha512 === 'string' && typeof x.dir === 'string');
     await this.tidy();
   }
+  get handList() { return this.hand.filter((x) => x.dir === this.mods.dir); }
+  saveHand() { return writeAtomic(this.handFile, JSON.stringify(this.hand, null, 2)); }
   async save() { await fs.mkdir(path.dirname(this.file), { recursive: true }); await writeAtomic(this.file, JSON.stringify(this.all, null, 2)); }
   get list() { return this.all.filter((x) => x.dir === this.mods.dir); }
   folder(kind) { return path.join(this.mods.dir, LOOKS[kind].folder); }
@@ -49,8 +55,12 @@ export class LookManager extends EventEmitter {
     const gone = [];
     for (const x of this.list) if (!(await exists(path.join(this.folder(x.kind), x.file)))) gone.push(x);
     if (gone.length) { this.all = this.all.filter((x) => !gone.includes(x)); await this.save(); this.emit('change'); }
+    const lost = [];
+    for (const x of this.handList) if (!(await exists(path.join(this.folder(x.kind), x.file)))) lost.push(x);
+    if (lost.length) { this.hand = this.hand.filter((x) => !lost.includes(x)); await this.saveHand(); this.emit('change'); }
   }
-  view() { return { busy: this.busy, key: looksKey(this.list), list: this.list.map(({ kind, project, title, number }) => ({ kind, project, title, number })) }; }
+  view() { return { busy: this.busy, key: looksKey(this.list), list: this.list.map(({ kind, project, title, number }) => ({ kind, project, title, number })), hand: this.handList.map(({ kind, title, file }) => ({ kind, title, file })) }; }
+  has(sha512) { return [...this.list, ...this.handList].some((x) => x.sha512 === sha512); }
   share() { return cleanLooks(this.list); }
   /** Listedekilerin hepsi bizde aynı sürümle var mı? */
   covers(items) { const have = new Set(this.list.map((x) => x.version)); return items.every((x) => have.has(x.version)); }
@@ -94,6 +104,36 @@ export class LookManager extends EventEmitter {
       await this.drop(x);
       this.all = this.all.filter((i) => i !== x);
       await this.save();
+    });
+  }
+
+  /** Kişinin indirip onayladığı dosyayı klasörüne koyar. Paket çalıştırılmaz, oyun açar. it: found-zip.js'in okuduğu bilgi */
+  addFile(it) {
+    return this.run('Paket ekleniyor', async () => {
+      if (!isLook(it.what) || !safeFile(it.file, 'zip')) throw new Error('GORUNUM_BOZUK');
+      await this.mods.scan();
+      if (!this.mods.info.found) throw new Error('MC_YOK');
+      if (this.has(it.sha512)) throw new Error('GORUNUM_VAR');
+      const folder = this.folder(it.what), tmp = path.join(folder, `${it.sha512.slice(0, 16)}.nearlan`);
+      let { file } = it;
+      await fs.mkdir(folder, { recursive: true });
+      try {
+        await fs.copyFile(it.full, tmp).catch((e) => { throw e.code === 'ENOENT' ? new Error('ELLE_YOK') : e; });
+        if ((await sumOf(tmp, 'sha512')) !== it.sha512) throw new Error('HASH_UYUSMADI');
+        while (await exists(path.join(folder, file))) file = file.replace(/\.zip$/i, '-2.zip');
+        await moveFile(tmp, path.join(folder, file));
+      } finally { await fs.rm(tmp, { force: true }).catch(() => {}); }
+      this.hand = [...this.hand, { dir: this.mods.dir, kind: it.what, title: it.title, file, sha512: it.sha512 }];
+      await this.saveHand();
+    });
+  }
+  removeFile(kind, file) {
+    return this.run('Paket kaldırılıyor', async () => {
+      const x = this.handList.find((i) => i.kind === kind && i.file === file);
+      if (!x) return;
+      await this.drop(x);
+      this.hand = this.hand.filter((i) => i !== x);
+      await this.saveHand();
     });
   }
 

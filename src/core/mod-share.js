@@ -86,7 +86,7 @@ export class ModShare extends EventEmitter {
     if (r.size !== m.size) throw new Error('BOYUT_UYUSMADI');
     if ((await sumOf(to, 'sha512')) !== m.sha512) throw new Error('HASH_UYUSMADI');
     const it = await this.hand.look(to).catch(() => null);
-    if (!it) throw new Error('ELLE_MOD_DEGIL');
+    if (it?.what !== 'mod') throw new Error('ELLE_MOD_DEGIL');
     return it;
   }
   /** Bu dosya zaten bizde mi? Sürüme uymadığı için kapalıysa "uymaz". */

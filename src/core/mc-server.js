@@ -20,7 +20,7 @@ import { LOADERS, cleanOther, isLoaderVersion, shareKey } from './mod-list.js';
 import { MODRINTH, exists, fetchJson, safeJar, writeAtomic } from './mods.js';
 import { FIXES, cleanFixes } from './mc-room.js';
 import { fromOffline, guessOnline, toOffline } from './mc-players.js';
-import { HISTORY, cleanWorldName, isRev } from './world-info.js';
+import { HISTORY, MAP_MARK, cleanWorldName, isRev } from './world-info.js';
 import { Snapshots } from './snapshots.js';
 import { files, isOpen, printOf } from './worlds.js';
 
@@ -141,8 +141,8 @@ export class McServer extends EventEmitter {
   /** Sunucunun kullanacağı mod listesi: odadaki, yoksa kişinin kendi listesi. */
   share(roomMods) { return roomMods?.mods?.length ? roomMods : this.mods.share(); }
   /** Seçilen dünya için ekranda gösterilecekler. */
-  async plan({ kind, folder, world, roomMods }) {
-    const list = this.share(roomMods), mc = kind === 'yeni' ? null : world?.mc ?? this.worlds.saves.find((s) => s.folder === folder)?.mc ?? null;
+  async plan({ kind, folder, world, roomMods, plain = false }) {
+    const list = plain ? null : this.share(roomMods), mc = kind === 'yeni' ? null : world?.mc ?? this.worlds.saves.find((s) => s.folder === folder)?.mc ?? null;
     const dir = kind === 'kayit' ? path.join(this.worlds.savesDir(), folder ?? '') : kind === 'oda' ? this.worlds.entry(world?.id)?.dir : null;
     const online = dir ? await guessOnline(dir) : null;
     const { total, free } = this.specs(), round = (n) => Math.round(n * 10) / 10;
@@ -152,7 +152,7 @@ export class McServer extends EventEmitter {
 
   // ---- açma ----
   /**
-   * o: { kind: 'yeni'|'kayit'|'oda'|'devir', folder, name, mode, difficulty, mc, online, eula, upgrade }
+   * o: { kind: 'yeni'|'kayit'|'oda'|'devir', folder, name, mode, difficulty, mc, online, eula, upgrade, plain }; plain: mod listesi olsa da sunucu modsuz açılır (haritalar için)
    * net: { bindIp, port, allow(exe), announce }; room: { world, mods }; take(): odanın dünyasını bilgisayara alır.
    */
   async start(o, { bindIp, port, allow, announce = false, room = {}, take, ready }) {
@@ -171,7 +171,8 @@ export class McServer extends EventEmitter {
           step('Dünya hazırlanıyor', null);
           await this.recover();
           await this.prep; // devir için önceden inen dosyalar varsa bitsin
-          const D = o.kind === 'devir' ? o.devir : null, share = D ? D.mcs.mods : this.share(room.mods);
+          const D = o.kind === 'devir' ? o.devir : null, share = D ? D.mcs.mods : o.plain ? null : this.share(room.mods);
+          now.plain = o.plain === true;
           for (const x of D?.mcs.atla ?? []) this.skip.add(x);
           for (const k of D?.mcs.ek ?? []) (await this.readFixes()).add(k);
           const src = await this.source(o, room.world ?? null, take, share);
@@ -204,7 +205,7 @@ export class McServer extends EventEmitter {
           Object.assign(now, { gamemode: rules.gamemode, hardcore: rules.hardcore });
           await fs.writeFile(path.join(dir, 'server.properties'), properties(await fs.readFile(path.join(dir, 'server.properties'), 'utf8').catch(() => ''), {
             'server-ip': bindIp, 'server-port': port, 'level-name': 'world', 'online-mode': m.online, 'enforce-secure-profile': false, 'max-players': 10, motd: `Nearlan: ${m.name}`, 'spawn-protection': 0, 'enable-rcon': false, 'enable-query': false, 'enable-jmx-monitoring': false, 'management-server-enabled': false, 'broadcast-console-to-ops': false,
-            'white-list': false, 'allow-flight': true, 'sync-chunk-writes': false, ...distances(now.flow, m.mc), 'pause-when-empty-seconds': now.awake ? 0 : 60, difficulty: rules.difficulty, gamemode: rules.gamemode, hardcore: rules.hardcore, 'level-seed': m.fresh ? String(o.seed ?? '').slice(0, 40) : '',
+            'white-list': false, 'allow-flight': true, 'sync-chunk-writes': false, ...distances(now.flow, m.mc), 'pause-when-empty-seconds': now.awake ? 0 : 60, difficulty: rules.difficulty, gamemode: rules.gamemode, hardcore: rules.hardcore, ...(await exists(path.join(world, MAP_MARK)) ? { 'enable-command-block': true } : {}), 'level-seed': m.fresh ? String(o.seed ?? '').slice(0, 40) : '',
           }));
           await fs.writeFile(path.join(dir, 'eula.txt'), 'eula=true\n'); // kişi Nearlan'da koşulları kabul etti
           await allow?.(java);
