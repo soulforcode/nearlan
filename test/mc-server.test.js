@@ -93,6 +93,27 @@ test('sunucu: "sunucuda gerekmez" yazan kitaplığı başka bir mod istiyorsa o 
   assert.deepEqual(await place('forge', ['balik']), ['kukla.jar']); // isteyen yoksa kitaplık da konmaz
 });
 
+test('sunucu: "sunucuda gerekmez" yazan Forge modu ağ kanalı açıyorsa sunucuya da konur, yoksa kimse giremez', async () => {
+  const { McServer } = await import('../src/core/mc-server.js'), base = await tmp('kanal'), modsDir = path.join(base, 'mods'), dir = path.join(base, 'sunucu'), mods = [];
+  await fs.mkdir(modsDir, { recursive: true });
+  const toml = (id, top = '') => `${top}modLoader="javafml"\n[[mods]]\nmodId="${id}"\n`;
+  const jars = { yagmur: [toml('yagmur'), 'x NetworkRegistry newSimpleChannel equals'], serbest: [toml('serbest'), 'newSimpleChannel acceptMissingOr'], golge: [toml('golge'), 'net/minecraft/client/Minecraft'], yalniz: [toml('yalniz', 'clientSideOnly=true\n'), 'newSimpleChannel'] };
+  for (const [k, [body, code]] of Object.entries(jars)) {
+    const file = path.join(modsDir, `${k}.jar`);
+    await fs.writeFile(file, makeZip([['META-INF/mods.toml', body], ['a/Ag.class', code]]));
+    mods.push({ project: k, file: `${k}.jar`, sha512: await hashFile(file, 'sha512') });
+  }
+  const place = async (loader, only = []) => {
+    const self = { mods: { state: { installed: [], hand: [], extra: [], placed: [] }, handOn: new Set(), modsDir, key: () => null, lookup: async () => ({ mods }) }, skip: new Set(), only: new Set(only), readFixes: async () => new Set(), fetcher: async () => mods.map((x) => ({ id: x.project, server_side: 'unsupported' })) };
+    const n = await McServer.prototype.placeMods.call(self, dir, { mc: '1.20.1', loader, mods: [], other: [] }, () => {}), got = await fs.readdir(path.join(dir, 'mods'));
+    assert.equal(n, got.length);
+    return got;
+  };
+  assert.deepEqual(await place('forge-47.4.0'), ['yagmur.jar']);
+  assert.deepEqual(await place('forge-47.4.0', ['yagmur.jar']), [], 'sunucuyu durdurduğu görülmüşse konmaz');
+  assert.deepEqual(await place('0.16.9'), [], 'Fabric böyle bir şey istemez');
+});
+
 test('sunucu: paketin kendi modlarından sunucuda çalışmayanlar konmaz, bir mod isterse konur', async () => {
   const { McServer } = await import('../src/core/mc-server.js'), { shareKey } = await import('../src/core/mod-list.js'), base = await tmp('paketici'), modsDir = path.join(base, 'mods'), dir = path.join(base, 'sunucu');
   await fs.mkdir(modsDir, { recursive: true });
