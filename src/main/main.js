@@ -130,7 +130,7 @@ function start() {
     onWorld: (w) => { const a = session?.agent; if (a?.room?.level >= 5 && a.room.kind === 'minecraft') a.shareWorld(w); } });
   if (!app.isPackaged && process.env.NEARLAN_SAHTE_MC) import('../../test/fake-mojang.mjs').then((m) => Object.assign(mc, m.fake)); // uçtan uca deneme
   const con = new McConsole({ mc, servers });
-  const crash = new CrashDoctor({ dataDir, mods, finder });
+  const crash = new CrashDoctor({ dataDir, mods, finder, official: () => choose(launchers, settings.launcher)?.id === 'resmi', backup: () => backupWorld(), strain: () => (mc.active ? session?.agent?.strain ?? null : null) });
   const check = new ModCheck({ mods, finder, dataDir });
   const stats = new Stats({ dataDir });
   // Gizli denemeler kullanıcının gerçek Discord profiline yazmasın.
@@ -208,13 +208,14 @@ const panel = new McPanel({ ...(quick ? { speedMs: quick, bagMs: 2 * quick, warm
     notify: (kind, name) => (kind === 'takildi' ? attention(t`${name} oyuna giremiyor`, t`Girer girmez düşüyor. Güvenli yere almak için Nearlan'ı aç.`) : kind === 'dondu' ? attention(t`Sunucu donmuş olabilir`, t`Bir süredir yanıt vermiyor. Yeniden başlatmak için Nearlan'ı aç.`) : attention(t`Sunucu yavaşladı`, t`Nedenini Sunucu Paneli'nden görebilirsin.`)) });
   // ---- mod araçları ----
   const serverWorld = () => { const e = settings.lastWorld ? worlds.entry(settings.lastWorld.id) : null; return e?.dir ? e : null; };
-  const safe = new SafeUpdate({ dataDir, mods, mc, note: (l) => note(l), backup: async () => {
+  const backupWorld = async () => {
     if (mc.now?.m && servers.status === 'calisiyor') { await panel.backup('elle'); return true; }
     const w = serverWorld();
     if (!w || !(await exists(path.join(w.dir, 'level.dat')))) return false;
     await time.manual(path.basename(w.dir));
     return true;
-  } });
+  };
+  const safe = new SafeUpdate({ dataDir, mods, mc, note: (l) => note(l), backup: backupWorld });
   safe.on('change', () => { if (safe.result?.is === 'dondu' && safe.result.auto && !safe.told) { safe.told = true; attention(t`Eski modlara dönüldü`, t`Yeni modlarla sunucu açılmadı. Sunucuyu yeniden açabilirsin.`); } else if (!safe.result) safe.told = false; });
   const config = new ModConfig({ dataDir, mods, note: (l) => note(l),
     target: async () => {
@@ -322,6 +323,14 @@ function view() {
     }, ms);
   };
   const push = () => later(40);
+  /** Pencerenin süreci çökerse oda ve sunucu sürer; boş kalan pencere yeniden yüklenir. */
+  let reloads = 0;
+  const revive = (why) => {
+    note(`pencere coktu: ${why}`);
+    if (quitting || !win || win.isDestroyed() || ++reloads > 3) return;
+    setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 500);
+    setTimeout(() => { reloads = 0; }, 600000).unref?.();
+  };
   servers.on('log', () => later(250)); // modlu sunucu açılırken saniyede yüzlerce satır yazar
   servers.on('status', push);
   hand.on('found', (it) => attention(t`${it.title} indi`, t`Eklemek için Nearlan'ı aç.`));
@@ -1058,6 +1067,12 @@ function view() {
     cokmeGizle: () => crash.dismiss(),
     cokmeEksik: () => crash.install(),
     cokmeEksikYine: () => crash.seek(),
+    cokmeOzellik: (id) => crash.tweak(String(id)),
+    cokmeAyar: () => crash.aside(),
+    cokmeBellek: () => crash.memory(),
+    cokmeDon: () => crash.restore(),
+    takilmaBak: () => crash.lookSlow(),
+    surucuSayfasi: (k) => shell.openExternal({ AMD: 'https://www.amd.com/en/support/download/drivers.html', NVIDIA: 'https://www.nvidia.com/en-us/drivers/', Intel: 'https://www.intel.com/content/www/us/en/support/detect.html' }[String(k)] ?? 'ms-settings:windowsupdate'),
     eksikKur: () => check.install(),
     eksikYine: () => check.again(),
     eksikGizle: () => check.hide(),
@@ -1144,6 +1159,8 @@ function view() {
     if (process.env.NEARLAN_GIZLI) win.webContents.setAudioMuted(true);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
+    win.webContents.on('render-process-gone', (_, d) => { if (d.reason !== 'clean-exit') revive(d.reason); });
+    win.webContents.on('did-start-loading', () => { sent = ''; }); // yeni yüklenen ekrana durum yeniden gider
     win.once('ready-to-show', () => { if (!process.env.NEARLAN_GIZLI && !(tray && process.argv.includes('--arka-planda'))) win.show(); });
     for (const e of ['show', 'hide']) win.on(e, follow);
     for (const e of ['show', 'restore', 'focus']) win.on(e, () => { if (stale) push(); });
