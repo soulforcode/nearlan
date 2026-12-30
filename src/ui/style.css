@@ -921,6 +921,14 @@ button.temizle { margin-left: auto; padding: 3px 8px; font-weight: 400; text-dec
 .haritasecim { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .haritasecim > label { flex: 1 1 260px; min-width: 0; }
 .haritasecim > button { min-height: 44px; }
+.modkartlar li.secili { border-color: var(--vurgu); }
+.modkartlar li:has(input.sec) { cursor: pointer; }
+input.sec { width: 20px; height: 20px; margin: 0; accent-color: var(--vurgu); cursor: pointer; }
+.toplu { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; background: var(--yuzey-2); border: 1px solid var(--cizgi); border-radius: 14px; padding: 10px 16px; }
+.toplu label.kutu { align-items: center; }
+.toplu label.kutu input { margin: 0; }
+.toplu .onay { flex: 1; }
+.uygpaket { max-height: 50vh; overflow-y: auto; }
 .paketkalan .modliste { max-height: 320px; overflow-y: auto; }
 .paketkalan .modliste li { padding: 6px 0; }
 @media (max-width: 940px) { .konular ul.haritatur { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
