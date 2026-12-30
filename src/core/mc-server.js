@@ -12,7 +12,7 @@ import { linkFile, linkTree, several, sumOf } from './disk.js';
 import { PAIR, cleanWorld, splitLists } from './corgi-fix.js';
 import { explainCrash, indexMods, readMod, screenMods } from './crash.js';
 import { sameMod } from './curse-names.js';
-import { readModFile, whole } from './mod-file.js';
+import { opensChannel, readModFile, whole } from './mod-file.js';
 import { idsIn } from './mod-finder.js';
 import { getJava } from './java.js';
 import { ENGLISH } from './jvm-args.js';
@@ -386,7 +386,7 @@ export class McServer extends EventEmitter {
     const shut = (x) => { if (this.only?.has(x.file)) { this.aside.push({ file: x.file, title: x.title ?? x.file }); return true; } return this.skip.has(x.project) || this.skip.has(x.file); };
     const put = async (src, file, asked = false) => {
       const m = await readMod(src).catch(() => null);
-      if (m?.client && !asked) { late.push({ src, file }); return false; } // sunucudaki bir mod isterse yine konur
+      if (m?.client && !asked) { late.push({ src, file, never: true }); return false; } // sunucudaki bir mod isterse yine konur
       await fs.copyFile(src, path.join(dest, file));
       const { server = {} } = (await readModFile(src).catch(() => null)) ?? {}, ids = [...m?.ids ?? []].map(whole), needs = server[type] ?? (type === 'neoforge' ? server.forge : null) ?? [];
       for (const id of ids) have.add(id);
@@ -436,6 +436,16 @@ export class McServer extends EventEmitter {
       if (!listed.has(cleanOther(x.file)) || !this.mods.handOn.has(x.file) || !safeJar(x.file) || !(await exists(src))) continue;
       hand.add(cleanOther(x.file));
       if (shut(x)) off.push({ file: x.file, src: () => src }); else if (await put(src, x.file)) n++;
+    }
+    // Forge, ağ kanalı açan mod sunucuda yoksa oyuncuyu içeri almaz; görüntü modu da olsa sunucuya konur.
+    if (type !== 'fabric') {
+      const talks = await several(late, 4, async (x) => {
+        if (x.never || signal?.aborted) return null;
+        const src = x.src ?? await source(x).catch(() => null);
+        return src && await opensChannel(src).catch(() => false) ? src : null;
+      });
+      if (signal?.aborted) throw new Error('IPTAL');
+      for (const [i, x] of [...late].entries()) if (talks[i] && await put(talks[i], x.file)) { late.splice(late.indexOf(x), 1); n++; this.note?.(`ag kanali actigi icin sunucuya da kondu: ${x.file}`); }
     }
     const missing = () => [...want].some((id) => !have.has(id)), idsOf = async (src) => [...(await readMod(src).catch(() => null))?.ids ?? []].map(whole);
     // Yalnız oyuncuda çalıştığı anlaşılmış bir modu, dünyaya blok ya da eşya ekleyen biri istiyorsa o yine konur: ikisi birden çıksa dünyadaki eşyalar silinirdi.

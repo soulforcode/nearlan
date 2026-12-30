@@ -119,6 +119,22 @@ export async function readModInfo(fh) {
   return out;
 }
 
+/**
+ * Forge modu kendi ağ kanalını açıyor ve "karşıda yoksa da olur" demiyor mu? Öyle bir mod sunucuda yoksa Forge oyuncuyu
+ * "mismatched mod list" diye içeri almaz; mod yalnız görüntüyle ilgili olsa bile.
+ */
+export async function opensChannel(file) {
+  const fh = await fs.open(file, 'r');
+  try {
+    for (const en of await readZipEntries(fh)) {
+      if (!en.name.endsWith('.class')) continue;
+      const b = await readZipFile(fh, en).catch(() => null);
+      if (b && (b.includes('newSimpleChannel') || b.includes('NetworkRegistry$ChannelBuilder')) && !['acceptMissingOr', 'ACCEPTVANILLA', 'ABSENT'].some((w) => b.includes(w))) return true;
+    }
+    return false;
+  } finally { await fh.close(); }
+}
+
 /** Tarayıcının dosyaya yazdığı "nereden indi" bilgisi (Windows). Yoksa null. */
 export async function cameFrom(file) {
   const s = await fs.readFile(`${file}:Zone.Identifier`, 'utf8').catch(() => '');
