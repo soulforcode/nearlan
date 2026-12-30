@@ -119,7 +119,8 @@ const railLook = () => mcLook() || ownLook();
 const twoTone = (x) => (Array.isArray(x) ? x.map(twoTone) : typeof x === 'string' && x ? h('span.t', {}, x) : x);
 const btn = (text, onclick, { cls = '', busy, disabled, ...p } = {}) =>
   h('button', { type: 'button', class: cls, onclick, disabled: disabled || (busy && ui.busy.has(busy)), ...p }, mcLook() ? twoTone(text) : text);
-const nf = (n, d = 0) => n.toLocaleString(locale(), { maximumFractionDigits: d });
+const writers = new Map(); // dil ve basamak -> yazıcı
+const nf = (n, d = 0) => { const k = `${locale()} ${d}`; if (!writers.has(k)) writers.set(k, new Intl.NumberFormat(locale(), { maximumFractionDigits: d })); return writers.get(k).format(n); };
 const initial = (s) => [...s][0]?.toLocaleUpperCase(locale()) ?? '';
 /** "**…**" arasını kalın yapar; çeviride kalın kısım cümlenin başka yerine geçebilir. */
 const bold = (text) => text.split('**').map((x, i) => (i % 2 ? h('b', {}, x) : x));

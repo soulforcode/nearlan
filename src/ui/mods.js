@@ -22,7 +22,8 @@ export function createMods({ h, btn, act, say, nf, select, brand, bold, langPick
     showPack: (r) => { st.pack = r; delete st.pages.paket; if (st.tab === 'paket') render(); else go('paket'); scrollTo(0, 0); if (modern() && scroller()) scroller().scrollTop = 0; }, added: (r) => { if (r.what === 'harita' && st.tab !== 'harita') go('harita'); } });
   const modern = () => getV().settings.modView !== 'legacy';
   const scroller = () => document.querySelector('.raflar, .arama');
-  const compact = (n) => new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+  const short = new Map(); // dil -> yazıcı; her kart için yeniden kurulması yavaştır
+  const compact = (n) => { const l = locale(); if (!short.has(l)) short.set(l, new Intl.NumberFormat(l, { notation: 'compact', maximumFractionDigits: 1 })); return short.get(l).format(n); };
   const level6 = (S) => S?.room?.level >= 6;
   const busyBar = (b) => b && h('div.bolum', { role: 'status' }, h('p.kucuk.soluk', {}, tr(b.text)), h('progress', { max: 100, value: b.pct ?? 0, class: b.pct === null ? 'belirsiz' : '' }));
 
