@@ -3,6 +3,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { several } from './disk.js';
 import { readZipEntries, readZipFile } from './download.js';
 import { whole } from './mod-file.js';
 import { installLost } from './mod-finder.js';
@@ -39,27 +40,29 @@ export async function readModFrom(fh) {
       for (const m of Array.isArray(j.mixins) ? j.mixins : []) mixins.add(String(m?.config ?? m));
     } catch { /* ad dosyadan okunur */ }
   }
+  const quiet = []; // her yükleyici için: mod "yalnız oyuncuda çalışırım" diyor mu? Gerekenlerinin yanındaki side="CLIENT" bunu göstermez: eşya ekleyen modlar da yanlışlıkla öyle yazıyor (dummmmmmy).
   for (const n of ['META-INF/neoforge.mods.toml', 'META-INF/mods.toml']) {
     const toml = await text(n).catch(() => null);
     if (!toml) continue;
-    const own = toml.split(/^\s*\[\[\s*dependencies/m)[0];
+    quiet.push(/^\s*clientSideOnly\s*=\s*true\b/m.test(toml));
+    // Bazı modlar gerekenleri kendi adından önce yazar (Fragmentum); yalnız o bölümler atlanır.
+    const own = toml.split(/^(?=[ \t]*\[\[)/m).filter((b) => !/^\s*\[\[\s*dependencies/.test(b)).join('');
     for (const m of own.matchAll(/^\s*modId\s*=\s*["']([\w.-]+)["']/gm)) ids.add(m[1].toLowerCase());
     name ??= /^\s*displayName\s*=\s*["'](.+?)["']\s*(#.*)?$/m.exec(own)?.[1]?.slice(0, 80) ?? null;
   }
-  return { ids, name, packages, mixins, client };
+  return { ids, name, packages, mixins, client: client || (!fabric && quiet.length > 0 && quiet.every(Boolean)) };
 }
 
 /** Klasördeki modların dizini. Aynı dosya ikinci kez okunmaz. */
 export async function indexMods(dir, cache = new Map()) {
-  const out = [];
-  for (const f of (await fs.readdir(dir).catch(() => [])).filter(safeJar)) {
+  const got = await several((await fs.readdir(dir).catch(() => [])).filter(safeJar), 8, async (f) => {
     const full = path.join(dir, f), s = await fs.stat(full).catch(() => null);
-    if (!s?.isFile()) continue;
+    if (!s?.isFile()) return null;
     const key = `${full}|${s.size}|${s.mtimeMs}`;
     if (!cache.has(key)) cache.set(key, await readMod(full).catch(() => ({ file: f, ids: new Set(), name: null, packages: new Set(), mixins: new Set(), client: false })));
-    out.push(cache.get(key));
-  }
-  return out;
+    return cache.get(key);
+  });
+  return got.filter(Boolean);
 }
 
 // ---- raporu okuma ----
@@ -154,6 +157,21 @@ export function explainCrash(text, jars = []) {
   const what = /^Description: (.+)$/m.exec(text)?.[1] ?? null;
   const error = (/^(?:Caused by: )?((?:[\w$]+\.)+[\w$]*(?:Error|Exception|Throwable)[^\n]*)/m.exec(errors.at(-1)) ?? /^((?:[\w$]+\.)+[\w$]*(?:Error|Exception)[^\n]*)/m.exec(text))?.[1] ?? null;
   return { kind, needs, missing: [...missing.keys()].filter((id) => !CORE_ID.test(id)).slice(0, 50), askers: Object.fromEntries([...missing].map(([id, jars]) => [id, [...jars].map((j) => j.file)])), suspects, what: what?.slice(0, 160) ?? null, error: error?.slice(0, 200) ?? null };
+}
+
+/** Sunucuda bulunmayan ekran kodunu istediği için duran satır. Zararsız uyarılar saatle başlar, bunlara girmez. */
+const SCREEN = /(?:invalid dist DEDICATED_SERVER|in environment type SERVER|(?:NoClassDefFoundError|ClassNotFoundException): L?(?:net[./]minecraft[./]client|com[./]mojang[./]blaze3d)[./])/;
+const SCREEN_LINE = new RegExp(`^\\s*(?:Caused by(?: \\d+)?: |Exception message: )?(?=(?:[\\w$]+\\.)+[\\w$]*(?:Error|Exception))[^\\n]*${SCREEN.source}`, 'm');
+/** Yalnız oyuncuda çalıştığı için sunucuyu açtırmayan modların dosyaları. */
+export function screenMods(text, jars) {
+  text = text.replace(/\r/g, '').replace(/§[0-9a-fk-or]/gi, '');
+  const out = new Set();
+  for (const m of all(/\(([\w.-]+)\) (?:encountered an error during|has failed to load correctly)[^\n]*\n([^\n]*)/g, text)) {
+    const jar = SCREEN.test(m[2]) && !CORE_ID.test(m[1]) && jars.find((j) => j.ids.has(m[1].toLowerCase()));
+    if (jar) out.add(jar.file);
+  }
+  if (!out.size && SCREEN_LINE.test(text)) { const { suspects: s } = explainCrash(text, jars), x = s.find((y) => y.sure) ?? s[0]; if (x) out.add(x.file); }
+  return [...out];
 }
 
 /** Günlükte oyunun açılamadığını gösteren satır var mı? (Fabric bu durumda çökme raporu yazmaz.) */

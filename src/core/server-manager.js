@@ -11,7 +11,7 @@ import { downloadVerified, unzip } from './download.js';
 import { fillTemplate, resolveInside, resolveOptions } from './recipes.js';
 
 const LOG_LINES = 1000;
-const KEEP_BACKUPS = 10;
+const KEEP_BACKUPS = 10, TRIES = 14; // TRIES: sorunu giderilen sunucunun en çok kaç kez açılacağı
 const HUNG = 60000, HUNG_MAX = 5 * 60000; // çöktüğünü yazıp kapanmayan sunucuya tanınan süre
 
 export class ServerManager extends EventEmitter {
@@ -81,7 +81,7 @@ export class ServerManager extends EventEmitter {
   /**
    * Tarifsiz sunucu: hazırlığı ve kapandıktan sonrasını çağıran yapar. prepare({ signal, step }) -> { args, cwd }; finish(tamAçıldıMı)
    * Program uygulamanın kendi bekçisidir ve ayrı iş grubunda çalışır; Nearlan birden kapansa da sunucu dünyayı kaydedebilir.
-   * failure(hata): açılamadığında, temizlikten önce çağrılır; sorunu giderdiyse true döner ve bir kez daha açılır.
+   * failure(hata): açılamadığında, temizlikten önce çağrılır; sorunu giderdiyse true döner ve yeniden açılır.
    */
   async run({ name, ready, failed = null, readyWait, stop, stopWait, prepare, finish, failure = null }) {
     if (!['kapali', 'hata'].includes(this.status)) throw new Error('SUNUCU_ACIK');
@@ -90,7 +90,7 @@ export class ServerManager extends EventEmitter {
     this.finish = finish;
     this.abort = new AbortController();
     const { signal } = this.abort;
-    for (let first = true; ; first = false) {
+    for (let tries = 1; ; tries++) {
       try {
         this.set('hazirlaniyor', 'Dosyalar hazırlanıyor', 0);
         const { args, cwd } = await prepare({ signal, step: (text, pct) => { if (!signal.aborted) this.set('hazirlaniyor', text, pct); } });
@@ -101,7 +101,7 @@ export class ServerManager extends EventEmitter {
       } catch (e) {
         await this.kill();
         const fixed = !signal.aborted && await Promise.resolve(failure?.(e)).catch(() => false);
-        if (fixed && first && !signal.aborted) { this.log = []; continue; }
+        if (fixed && tries < TRIES && !signal.aborted) { this.log = []; continue; }
         await this.settle(false);
         const err = signal.aborted ? new Error('IPTAL') : e;
         if (signal.aborted) this.set('kapali', 'Açma işlemi iptal edildi.');
@@ -187,11 +187,16 @@ export class ServerManager extends EventEmitter {
         this.set('calisiyor');
         res();
       };
-      const timer = setTimeout(() => settle(recipe.hazir.metin ? new Error('HAZIR_OLMADI') : null), recipe.hazir.metin ? recipe.hazir.bekle * 1000 : 3000);
+      const waitMs = recipe.hazir.metin ? recipe.hazir.bekle * 1000 : 3000, from = Date.now();
+      let heard = from, timer = null;
+      // Yüzlerce modlu sunucu yavaş bilgisayarda sürenin sonunda hâlâ yükleniyor olabilir; günlüğe yazdıkça beklenir.
+      const late = () => { if (recipe.ayrik && recipe.hazir.metin && Date.now() - heard < Math.min(60000, waitMs) && Date.now() - from < 3 * waitMs) timer = setTimeout(late, Math.min(15000, waitMs)); else settle(recipe.hazir.metin ? new Error('HAZIR_OLMADI') : null); };
+      timer = setTimeout(late, waitMs);
       const reader = () => {
         let rest = '';
         const text = new StringDecoder('utf8'); // Türkçe harf iki parçaya bölünmüş gelebilir
         return (d) => {
+          heard = Date.now();
           rest += text.write(d);
           const parts = rest.split(/\r?\n/);
           rest = parts.pop().slice(-1048576);

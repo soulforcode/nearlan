@@ -129,10 +129,11 @@ export class ModManager extends EventEmitter {
   /** Klasörde duran ve taramada iz bulunan modlar; güvenilenler sayılmaz. */
   danger() {
     if (!this.guard) return [];
-    const title = (i) => this.state.mods.find((m) => m.sha512 === i.sha512)?.title ?? this.state.hand.find((h) => h.sha512 === i.sha512)?.title ?? i.file;
-    return [...this.state.installed.map((i) => ({ i, project: this.state.mods.find((m) => m.sha512 === i.sha512)?.project ?? null })), ...this.state.hand.filter((h) => this.handOn.has(h.file)).map((i) => ({ i })), ...(this.strange ?? []).filter((x) => this.info.foreign.includes(x.file)).map((i) => ({ i }))]
+    const by = this.bySum(), hand = new Map(this.state.hand.map((h) => [h.sha512, h])), title = (i) => by.get(i.sha512)?.title ?? hand.get(i.sha512)?.title ?? i.file;
+    return [...this.state.installed.map((i) => ({ i, project: by.get(i.sha512)?.project ?? null })), ...this.state.hand.filter((h) => this.handOn.has(h.file)).map((i) => ({ i })), ...(this.strange ?? []).filter((x) => this.info.foreign.includes(x.file)).map((i) => ({ i }))]
       .map(({ i, project = null }) => ({ file: i.file, sha512: i.sha512, title: title(i), ...(this.guard.badge({ sha512: i.sha512, project }) ?? { k: null }) })).filter((x) => this.guard.doubtful(x, x.sha512));
   }
+  bySum() { return new Map(this.state.mods.map((m) => [m.sha512, m])); }
   /** Kurulu modlara arka planda bakar. Nearlan'ın kurmadığı dosyalar da taranır. */
   async sweep() {
     if (!this.guard || this.sweeping || this.busy) return;
@@ -143,7 +144,7 @@ export class ModManager extends EventEmitter {
       this.strange = strange;
       const need = this.state.mods.map((m) => m.project).filter((p) => !this.guard.counts.has(p));
       if (need.length) await this.titles(need).catch(() => {});
-      const list = [...this.state.installed.map((i) => ({ file: at(i.file), sha512: i.sha512, project: this.state.mods.find((m) => m.sha512 === i.sha512)?.project })), ...this.state.hand.filter((h) => this.handOn.has(h.file)).map((h) => ({ file: at(h.file), sha512: h.sha512 })), ...strange.map((x) => ({ file: at(x.file), sha512: x.sha512 }))];
+      const by = this.bySum(), list = [...this.state.installed.map((i) => ({ file: at(i.file), sha512: i.sha512, project: by.get(i.sha512)?.project })), ...this.state.hand.filter((h) => this.handOn.has(h.file)).map((h) => ({ file: at(h.file), sha512: h.sha512 })), ...strange.map((x) => ({ file: at(x.file), sha512: x.sha512 }))];
       await this.guard.sweep(list);
       this.emit('change');
     } finally { this.sweeping = false; }

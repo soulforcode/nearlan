@@ -71,8 +71,13 @@ async function fetchTo({ url, boyut, dest, onProgress, signal, allowHttp = false
 
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 
+const listed = new WeakMap(); // açık dosya -> içindekiler; aynı dosya açıkken ikinci kez okunmaz
 /** Zip içeriğini listeler (zip64 ve şifreli arşiv desteklenmez). */
-export async function readZipEntries(fh) {
+export function readZipEntries(fh) {
+  if (!listed.has(fh)) { const job = listEntries(fh); listed.set(fh, job); job.catch(() => listed.delete(fh)); }
+  return listed.get(fh);
+}
+async function listEntries(fh) {
   const { size } = await fh.stat();
   const tailLen = Math.min(size, 65557);
   const tail = Buffer.alloc(tailLen);

@@ -6,7 +6,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { readZipEntries, readZipFile } from './download.js';
 import { readModFrom } from './crash.js';
-import { readModFile, whole } from './mod-file.js';
+import { several } from './disk.js';
+import { readModInfo, whole } from './mod-file.js';
 import { findClashes } from './mod-clash.js';
 import { CDN, MODRINTH, safeJar, writeAtomic } from './mods.js';
 
@@ -141,13 +142,13 @@ export async function installLost(mods, items) {
 /** Oyun açılmadan önce: kurulu modların istediği ama klasörde olmayan modlar. Yalnız seçili yükleyicinin modlarına bakılır. */
 export async function lackingIn(dir, { mc, type }, cache = new Map()) {
   const all = [], have = new Set(), lost = new Map(), fresh = new Map();
-  for (const f of (await fs.readdir(dir).catch(() => [])).filter(safeJar)) {
+  const got = await several((await fs.readdir(dir).catch(() => [])).filter(safeJar), 8, async (f) => {
     const full = path.join(dir, f), s = await fs.stat(full).catch(() => null);
-    if (!s?.isFile()) continue;
+    if (!s?.isFile()) return null;
     const key = `${full}|${s.size}|${s.mtimeMs}`;
-    fresh.set(key, cache.get(key) ?? await look(full).catch(() => ({ ids: new Set(), needs: {}, title: f })));
-    all.push(fresh.get(key));
-  }
+    return [key, cache.get(key) ?? await look(full).catch(() => ({ ids: new Set(), needs: {}, title: f }))];
+  });
+  for (const x of got) if (x) { fresh.set(...x); all.push(x[1]); }
   cache.clear();
   for (const [k, v] of fresh) cache.set(k, v);
   for (const x of all) for (const id of x.ids) have.add(id);
@@ -155,8 +156,8 @@ export async function lackingIn(dir, { mc, type }, cache = new Map()) {
   return [...lost].map(([id, by]) => ({ id, by }));
 }
 async function look(file) {
-  const m = await readModFile(file), fh = await fs.open(file, 'r');
-  try { return { ids: await idsIn(fh), needs: m?.needs ?? {}, breaks: m?.breaks ?? {}, number: m?.number ?? '', title: m?.title ?? path.basename(file), file: path.basename(file) }; } finally { await fh.close(); }
+  const fh = await fs.open(file, 'r');
+  try { const m = await readModInfo(fh); return { ids: await idsIn(fh), needs: m?.needs ?? {}, breaks: m?.breaks ?? {}, number: m?.number ?? '', title: m?.title ?? path.basename(file), file: path.basename(file) }; } finally { await fh.close(); }
 }
 
 /** Modlar her değiştiğinde eksik kalan var mı diye bakar. */

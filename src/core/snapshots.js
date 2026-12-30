@@ -20,12 +20,16 @@ export function safeName(n) {
 }
 /** Sunucu klasöründe yedeğe giren dosyalar. */
 async function tree(dir) {
-  const out = (await files(path.join(dir, 'world')).catch(() => [])).map((f) => ({ ...f, name: `world/${f.name}` }));
+  // Okunamayan dünya boş sayılmaz: yoksa yedek, taşıyanlardaki bütün dünyayı sildirirdi.
+  const out = (await files(path.join(dir, 'world')).catch((e) => { if (e.code === 'ENOENT') return []; throw e; })).map((f) => ({ ...f, name: `world/${f.name}` }));
   for (const n of SIDE) { const full = path.join(dir, n), s = await fs.stat(full).catch(() => null); if (s?.isFile()) out.push({ name: n, full, size: s.size, mtime: Math.round(s.mtimeMs) }); }
   return out.filter((f) => safeName(f.name));
 }
 const at = (dir, name) => path.join(dir, ...name.split('/'));
 async function put(file, data) { await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, data); }
+
+/** Listelendikten sonra silinen dosya hata değildir. */
+const gone = (e) => { if (e.code === 'ENOENT') return false; throw e; };
 
 /** Farklı parçalar: [[ilk, adet]] */
 export function changedBlocks(now, old) {
@@ -64,7 +68,7 @@ export class Snapshots {
   }
   async base() {
     this.index.clear();
-    for (const f of await tree(this.dir)) { await fs.mkdir(path.dirname(at(this.copy, f.name)), { recursive: true }); await fs.copyFile(f.full, at(this.copy, f.name)); this.index.set(f.name, `${f.size}|${f.mtime}`); }
+    for (const f of await tree(this.dir)) { await fs.mkdir(path.dirname(at(this.copy, f.name)), { recursive: true }); if (!(await fs.copyFile(f.full, at(this.copy, f.name)).then(() => true, gone))) continue; this.index.set(f.name, `${f.size}|${f.mtime}`); }
   }
   file(no) { return path.join(this.home, `${no}.yama`); }
   view() { return { no: this.no, ilk: this.first, at: this.at, yamalar: this.patches }; }
@@ -97,7 +101,9 @@ export class Snapshots {
       seen.add(f.name);
       const key = `${f.size}|${f.mtime}`;
       if (this.index.get(f.name) === key) continue;
-      const now = await fs.readFile(f.full), old = await fs.readFile(at(this.copy, f.name)).catch(() => null), r = changedBlocks(now, old);
+      const now = await fs.readFile(f.full).catch(gone);
+      if (!now) { seen.delete(f.name); continue; }
+      const old = await fs.readFile(at(this.copy, f.name)).catch(() => null), r = changedBlocks(now, old);
       this.index.set(f.name, key);
       if (!r.length && old?.length === now.length) continue;
       for (const [i, n] of r) await w.write(now.subarray(i * BLOCK, (i + n) * BLOCK));

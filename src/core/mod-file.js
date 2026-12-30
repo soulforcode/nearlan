@@ -86,35 +86,37 @@ const SOURCES = [['fabric', 'fabric.mod.json'], ['neoforge', 'META-INF/neoforge.
 /** Mod değilse null. types: çalıştığı yükleyiciler, needs: gereken diğer modların kimlikleri, server: bunlardan sunucuda da gerekenler */
 export async function readModFile(file) {
   const fh = await fs.open(file, 'r');
-  try {
-    const entries = await readZipEntries(fh), out = { id: null, title: '', number: '', types: [], ranges: {}, needs: {}, server: {}, breaks: {} };
-    const text = async (n) => { const en = entries.find((x) => x.name === n); return en ? (await readZipFile(fh, en)).toString('utf8').replace(/^\uFEFF/, '') : null; };
-    // Birçok mod, gereken küçük kitaplıkları kendi içinde getirir.
-    const inside = entries.filter((e) => /^META-INF\/(jars|jarjar)\/.+\.jar$/i.test(e.name)).map((e) => bare(e.name.split('/').pop()));
-    for (const [key, name] of SOURCES) {
-      const raw = await text(name).catch(() => null);
-      if (!raw) continue;
-      let got;
-      try { got = name.endsWith('.toml') ? fromToml(raw) : fromFabric(raw, key); } catch { continue; }
-      if (!isId(got.id)) continue;
-      // NeoForge 1.20.4'e kadar Forge'un dosya adını kullanıyordu.
-      const type = key === 'forge' && got.uses.has('neoforge') && !got.uses.has('forge') ? 'neoforge' : key;
-      if (out.types.includes(type)) continue;
-      out.types.push(type);
-      out.ranges[type] = got.range;
-      out.breaks[type] = got.breaks;
-      const list = (ids, max = 100) => [...new Set(ids.filter(isId).map((x) => whole(x.toLowerCase())))].filter((x) => !CORE.test(x) && x !== got.id.toLowerCase() && !inside.some((f) => f.includes(bare(x)))).slice(0, max);
-      out.needs[type] = list(got.needs);
-      out.server[type] = list(got.server ?? got.needs); // büyük paketler onlarca kitaplık ister
-      out.id ??= got.id.toLowerCase();
-      out.title ||= clean(got.name, 80);
-      if (!out.number && !/\$\{/.test(got.number ?? '')) out.number = clean(got.number, 40);
-    }
-    if (!out.types.length) return null;
-    out.number ||= clean(/^Implementation-Version:\s*(.+)$/m.exec((await text('META-INF/MANIFEST.MF').catch(() => null)) ?? '')?.[1], 40);
-    out.title ||= out.id;
-    return out;
-  } finally { await fh.close(); }
+  try { return await readModInfo(fh); } finally { await fh.close(); }
+}
+/** fh: açık dosya */
+export async function readModInfo(fh) {
+  const entries = await readZipEntries(fh), out = { id: null, title: '', number: '', types: [], ranges: {}, needs: {}, server: {}, breaks: {} };
+  const text = async (n) => { const en = entries.find((x) => x.name === n); return en ? (await readZipFile(fh, en)).toString('utf8').replace(/^\uFEFF/, '') : null; };
+  // Birçok mod, gereken küçük kitaplıkları kendi içinde getirir.
+  const inside = entries.filter((e) => /^META-INF\/(jars|jarjar)\/.+\.jar$/i.test(e.name)).map((e) => bare(e.name.split('/').pop()));
+  for (const [key, name] of SOURCES) {
+    const raw = await text(name).catch(() => null);
+    if (!raw) continue;
+    let got;
+    try { got = name.endsWith('.toml') ? fromToml(raw) : fromFabric(raw, key); } catch { continue; }
+    if (!isId(got.id)) continue;
+    // NeoForge 1.20.4'e kadar Forge'un dosya adını kullanıyordu.
+    const type = key === 'forge' && got.uses.has('neoforge') && !got.uses.has('forge') ? 'neoforge' : key;
+    if (out.types.includes(type)) continue;
+    out.types.push(type);
+    out.ranges[type] = got.range;
+    out.breaks[type] = got.breaks;
+    const list = (ids, max = 100) => [...new Set(ids.filter(isId).map((x) => whole(x.toLowerCase())))].filter((x) => !CORE.test(x) && x !== got.id.toLowerCase() && !inside.some((f) => f.includes(bare(x)))).slice(0, max);
+    out.needs[type] = list(got.needs);
+    out.server[type] = list(got.server ?? got.needs); // büyük paketler onlarca kitaplık ister
+    out.id ??= got.id.toLowerCase();
+    out.title ||= clean(got.name, 80);
+    if (!out.number && !/\$\{/.test(got.number ?? '')) out.number = clean(got.number, 40);
+  }
+  if (!out.types.length) return null;
+  out.number ||= clean(/^Implementation-Version:\s*(.+)$/m.exec((await text('META-INF/MANIFEST.MF').catch(() => null)) ?? '')?.[1], 40);
+  out.title ||= out.id;
+  return out;
 }
 
 /** Tarayıcının dosyaya yazdığı "nereden indi" bilgisi (Windows). Yoksa null. */

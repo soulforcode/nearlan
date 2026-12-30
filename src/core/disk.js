@@ -58,6 +58,13 @@ export async function sumOf(file, algorithm = 'sha512') {
   return sum;
 }
 
+/** İşleri aynı anda en çok n tane yürütür; sonuçlar listenin sırasıyla gelir. */
+export async function several(list, n, job) {
+  const out = Array(list.length), left = [...list.entries()];
+  await Promise.all(Array.from({ length: Math.min(n, left.length) }, async () => { for (let x; (x = left.shift());) out[x[0]] = await job(x[1]); }));
+  return out;
+}
+
 /** Klasörü aynı diskte yer kaplamadan çoğaltır; olmuyorsa kopyalar. Yalnız hiç değiştirilmeyen dosyalar içindir. */
 export async function linkTree(src, dst) {
   await fs.mkdir(dst, { recursive: true });

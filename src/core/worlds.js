@@ -26,8 +26,9 @@ export async function files(dir) {
     if (!e.isFile()) continue; // bağlantılar izlenmez
     const full = path.join(e.parentPath, e.name), rel = path.relative(dir, full).replaceAll('\\', '/');
     if (SKIP.has(rel)) continue;
-    const s = await fs.stat(full);
-    out.push({ name: rel, full, size: s.size, mtime: Math.round(s.mtimeMs) });
+    // Açık dünyada oyun ya da bir mod dosyayı tam bu sırada silebilir; o dosya artık yoktur.
+    const s = await fs.stat(full).catch((x) => { if (x.code === 'ENOENT') return null; throw x; });
+    if (s) out.push({ name: rel, full, size: s.size, mtime: Math.round(s.mtimeMs) });
   }
   return out.sort((a, b) => (a.name < b.name ? -1 : 1));
 }
