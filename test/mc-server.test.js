@@ -331,3 +331,30 @@ test('sunucu: bellek, ayar dosyası ve dünya kuralları', () => {
   assert.equal(properties('a=1\n#yorum\nmotd=x\n', { motd: 'Köy: 1', b: false }), 'a=1\nmotd=K\\u00f6y\\: 1\nb=false\n');
   assert.deepEqual(readRules(level('x')), { difficulty: 'normal', gamemode: 'survival', hardcore: false });
 });
+
+test('indirilen harita odada mod varken de modsuz açılır, komut blokları çalışır, devrederken de modsuz kalır', async () => {
+  const { a, b, close } = await room(), dir = path.join(b.saves, 'Kale');
+  await fs.mkdir(dir);
+  await fs.writeFile(path.join(dir, 'level.dat'), level('Kale'));
+  await fs.writeFile(path.join(dir, 'nearlan-indirilen.json'), '{"at":5,"size":1}');
+  await b.worlds.scan();
+  b.session.agent.shareMods({ ...b.N.share('iyi'), mc: '26.5' });
+  await until(() => a.state.mods, 'liste odada');
+  const ask = { kind: 'kayit', folder: 'Kale', roomMods: b.state.mods };
+  assert.deepEqual(await b.server.plan(ask).then((p) => [p.mc, p.mods, p.upgrade]), ['26.5', 1, true]);
+  assert.deepEqual(await b.server.plan({ ...ask, plain: true }).then((p) => [p.mc, p.mods, p.upgrade]), ['26.4.1', 0, false], 'haritanın kendi sürümü');
+  await b.start({ kind: 'kayit', folder: 'Kale', plain: true });
+  await until(() => a.state.server.status === 'calisiyor', 'açıldı');
+  const sent = cleanMcs(b.server.info(b.server.now)); // devralacak kişiye giden bilgi
+  assert.deepEqual([sent.type, sent.mc, sent.mods], ['vanilla', '26.4.1', null]);
+  const at = b.server.dir(a.state.world.id), conf = await fs.readFile(path.join(at, 'server.properties'), 'utf8');
+  assert.ok(conf.includes('enable-command-block=true'));
+  assert.deepEqual(await fs.readdir(path.join(at, 'mods')).catch(() => []), []);
+  assert.equal(b.server.now.plain, true);
+  await b.servers.stop();
+  assert.ok(b.worlds.saves.find((x) => x.folder === 'Kale').map, 'oynandıktan sonra da harita olduğu bilinir');
+  await b.start({ kind: 'kayit', folder: 'Ev', plain: true });
+  assert.ok(!(await fs.readFile(path.join(b.server.dir(a.state.world.id), 'server.properties'), 'utf8')).includes('enable-command-block=true'), 'kendi dünyasında ayar değişmez');
+  await b.servers.stop();
+  await close();
+});
