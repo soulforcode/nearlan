@@ -989,6 +989,17 @@ input.sec { width: 20px; height: 20px; margin: 0; accent-color: var(--vurgu); cu
 .sp-yok { height: calc(100% - var(--cizgi-ust)); display: grid; gap: 14px; place-content: center; justify-items: center; }
 .sp-kart { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 14px; padding: 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
 .sp-kart > h3 { font-size: 15px; }
+.sp-alt button { white-space: normal; }
+.spvit { display: flex; align-items: center; gap: 14px; padding: 10px; background: #26292b; border-radius: 8px; }
+.spvit img, .spvit-bos { flex: none; width: 64px; height: 64px; border-radius: 4px; }
+.spvit img { image-rendering: pixelated; }
+.spvit-bos { display: grid; place-items: center; color: #aeb6b9; border: 1px dashed #6d7679; }
+.spvit-yazi { min-width: 0; overflow-wrap: anywhere; text-shadow: 1px 1px 0 #0009; }
+.spvit-renk { display: flex; flex-wrap: wrap; gap: 8px; }
+.spvit-renk button > .ikon { position: absolute; top: 50%; left: 50%; translate: -50% -50%; margin: 0 !important; }
+.spvit-renk button { position: relative; color: #000; width: 30px; height: 30px; min-height: 0; padding: 0; border: 1px solid var(--cizgi); border-radius: 8px; box-shadow: none; }
+.spvit-renk button.secili { outline: 2px solid var(--yazi); outline-offset: 2px; }
+.sp-kurallar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px 28px; }
 .sp-dort { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
 .sp-dort > div { padding: 2px 20px; display: grid; gap: 2px; align-content: start; }
 .sp-dort > div:first-child { padding-left: 0; }
@@ -1042,6 +1053,10 @@ input.sec { width: 20px; height: 20px; margin: 0; accent-color: var(--vurgu); cu
 .sp-can { display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 14px; color: var(--yazi-2); font-variant-numeric: tabular-nums; }
 .sp-can b { color: var(--yazi); }
 .tur.sp-uc { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tur.sp-dortlu { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.chunklar { display: flex; flex-wrap: wrap; gap: 12px 28px; }
+.chunklar > p { flex: 1 1 100%; }
+.chunk { flex: 1 1 250px; display: flex; justify-content: space-between; align-items: center; gap: 14px; }
 .sp-env { display: grid; grid-template-columns: 46px minmax(0, auto); gap: 16px; justify-content: start; }
 .sp-zirh, .sp-canta { display: grid; gap: 5px; align-content: start; }
 .sp-canta { gap: 14px; }

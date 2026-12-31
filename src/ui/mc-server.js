@@ -1,7 +1,9 @@
 // Tek tık Minecraft sunucusunun ekran parçaları: dünya seçimi, koşullar, açma; sunucu açıkken komut ve günlük.
 import { locale, t, tr } from './i18n.js';
 import { icon } from './icons.js';
+import { FLOWS } from '../core/distance.js';
 import { grade, linkOf } from '../core/live.js';
+import { createDistance, flowNames, flowText } from './distance.js';
 
 /** src: 'benim' (kendi dünyam), 'harita' (indirdiğim harita), 'yeni'. picks: her birinde seçili olan. plain: modsuz aç */
 const st = { src: null, picks: {}, plain: null, room: null, way: 'tek', pick: null, name: '', mode: 'survival', difficulty: 'normal', mc: null, eula: false, online: null, said: {}, more: false, upgrade: false, plan: null, key: null };
@@ -27,13 +29,14 @@ export function createMcServer({ h, btn, act, say, nf, select, getV, render, cra
     render();
   }
   /** Sunucuya ayrılacak RAM ve akıcılık ayarı. Seçim hatırlanır. */
-  const flowNames = () => ({ akici: t`Akıcı`, dengeli: t`Dengeli`, uzak: t`Uzak görüş` });
+  const chunkBoxes = createDistance({ h });
   function power(p, busy) {
-    const { ram, flow } = getV().mc.prefs, all = [2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 28].filter((n) => n <= p.maxGb), names = flowNames();
+    const { ram, flow, own } = getV().mc.prefs, mine = own ?? { sim: FLOWS[p.flow]?.sim ?? 5, view: FLOWS[p.flow]?.view ?? 8 }, all = [2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 28].filter((n) => n <= p.maxGb), names = flowNames();
     if (ram && !all.includes(ram)) all.push(ram);
     return [h('div.portsec', {}, h('label.alan', {}, h('span', {}, t`Sunucuya verilecek RAM`), select([['', t`Otomatik: ${p.ramGb} GB (önerilen)`], ...all.sort((a, b) => a - b).map((n) => [String(n), `${n} GB`])], ram ? String(ram) : '', (v) => act('mcAyar', { ram: v ? Number(v) : null }), busy, 'mcram')),
-      h('label.alan', {}, h('span', {}, t`Sunucu ayarı`), select([['', t`Otomatik: ${names[p.auto ? p.flow : p.mods > 20 ? 'akici' : 'dengeli']} (önerilen)`], ...Object.entries(names)], flow ?? '', async (v) => { await act('mcAyar', { flow: v || null }); plan(st.key); }, busy, 'mcakis'))),
-    h('p.kucuk.soluk', {}, { akici: t`Akıcı: 80 bloktan uzaktaki canlılar ve makineler sen yaklaşana kadar durur. Çok modlu dünyalar için önerilir.`, dengeli: t`Dengeli: 128 blok ötesi durur. Az modlu dünyalar için uygundur.`, uzak: t`Uzak görüş: en uzağı gösterir, en çok yükü getirir. Güçlü bilgisayar ister.` }[p.flow]),
+      h('label.alan', {}, h('span', {}, t`Sunucu ayarı`), select([['', t`Otomatik: ${names[p.auto ? p.flow : p.mods > 20 ? 'akici' : 'dengeli']} (önerilen)`], ...Object.entries(names)], flow ?? '', async (v) => { await act('mcAyar', v === 'ozel' ? { flow: v, own: mine } : { flow: v || null }); plan(st.key); }, busy, 'mcakis'))),
+    h('p.kucuk.soluk', {}, flowText(p.flow)),
+    p.flow === 'ozel' && chunkBoxes({ mc: p.mc, own: mine, mods: p.mods, save: (o) => act('mcAyar', { own: o }), busy }),
     ram && ram > p.freeGb - 1 ? h('p.uyari.kucuk', {}, t`Şu an ${nf(p.freeGb)} GB boş RAM var. Bu kadar verirsen oyun da takılabilir; daha az seç ya da açık programları kapat.`)
       : ram && ram < p.ramGb ? h('p.uyari.kucuk', {}, t`Bu dünya ve modlar için ${p.ramGb} GB öneriliyor. Daha azında sunucu takılabilir.`)
         : h('p.kucuk.soluk', {}, t`Bilgisayarında ${p.totalGb} GB RAM var, ${nf(p.freeGb)} GB'ı boş. Emin değilsen otomatikte bırak; Nearlan mod sayısına göre ayarlar.`)];
