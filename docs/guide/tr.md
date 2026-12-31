@@ -91,7 +91,7 @@ Dünyayı oyunda açman gerekmez. Nearlan, resmî Minecraft sunucusunu arka plan
 
 - Sunucu dünyanın bir kopyasını kullanır; bu sırada o dünyayı tek oyunculuda açma. Eşyaların seninle gelir.
 - Minecraft hesabı olmadan oynayan varsa **Herkesin Minecraft hesabı orijinal** seçeneğini kapat.
-- Başlatmadan önce **Sunucuya verilecek RAM** ve **Görüş mesafesi** ayarlarını değiştirebilirsin. Emin değilsen olduğu gibi bırak.
+- Başlatmadan önce **Sunucuya verilecek RAM** ve **Sunucu ayarı** seçeneklerini değiştirebilirsin. Emin değilsen olduğu gibi bırak. Sunucu ayarı, kaç chunk'ın (16 blok) çalışacağını ve görüneceğini belirler: **Akıcı** 5 ve 8, **Dengeli** 8 ve 10, **Uzak görüş** 10 ve 16. **Özel** seçince sayıları kendin yazarsın. Sunucu açıkken bu ayar Sunucu Paneli'nin **Performans** bölümündedir; sunucu yeniden açılınca geçerli olur.
 - **Sunucu kapanmasın:** **Gerekirse benim bilgisayarımda sürsün** seçeneğini işaretle. Sunucuyu açan kişi ayrılırsa dünya kaydedilir ve sunucu, işaretleyenlerden birine geçer. İnterneti ya da bilgisayarı giderse sunucu bir iki dakika sonra son yedekten sürer. Yedek 5 dakikada bir alınır, yani son birkaç dakika kaybolabilir.
 - Oda sahibi ayrılırsa oda aynı kodla başka birinde sürer. Odayı bitirmek için **Herkes için kapat** de.
 
@@ -103,6 +103,10 @@ Odanın üstündeki **Harita**, Minecraft sunucusu açıkken dünyayı yukarıda
 - Harita, Minecraft dünyayı kaydettikçe yenilenir; bu yüzden biraz geriden gelir. Modların eklediği bloklar yanlış renkte görünebilir.
 - Oyuncuların yeri yalnızca sunucuyu Nearlan açtığında görünür. Yerini gizlemek için **Yerimi odadakilere göster** kutusunu kapat.
 - **Sunucu paneli** yalnızca sunucu açıkken ve yalnızca sunucuyu açan kişide görünür. Oyuncuları ve eşyalarını, sunucunun hızını, yedekleri ve dünya araçlarını gösterir. Zorluğu, oyun türünü, saati ve havayı değiştirir, oyuncu atar ya da yetki verir; komut yazmak gerekmez.
+- **Kurallar:** **Dünya ayarları** bölümünde tek tıkla seçersin: ölünce eşyalar kalsın mı, tek kişi uyuyunca sabah olsun mu, oyuncular birbirine vurabilsin mi, yaratıklar dünyaya zarar verebilsin mi, ateş yayılsın mı, Phantom gelsin mi, saat ilerlesin mi. Minecraft 1.21.9'dan eski sürümlerde birbirine vurma kuralı sunucu yeniden açılınca geçerli olur.
+- **Sunucunun listedeki görünüşü:** **Dünya ayarları** bölümünde Minecraft'ın sunucu listesinde çıkan yazıyı, rengini ve bir resim seçersin. Resim kare kesilir. Sunucu yeniden açılınca geçerli olur. Yazı LAN listesinde de görünür; resim yalnız sunucuyu Minecraft'taki listene eklersen çıkar.
+- **Tab listesi (isteğe bağlı, kapalı gelir):** **Dünya ayarları** bölümünden, Tab'a basınca adların yanında ölüm sayısı ya da can görünsün diyebilirsin.
+- **Nether'ı ya da End'i yenileme:** **Dünya ayarları** bölümündeki **Bakım** kartında tek düğme yalnız o boyutu siler, Minecraft yeniden oluşturur. Madenler, sandıklar ve kaleler geri gelir, End'de Ender Dragon yeniden doğar. **Orada yapılan her şey, evler ve sandıklar da silinir.** Önce dünya yedeklenir, içeride olanlar yatağının yanına ya da doğma noktasına alınır.
 - **Bir oyuncu girer girmez düşüyorsa** panelde **Güvenli yere al** çıkar. Eşyaları, seviyesi ve yatağı aynı kalır. **Performans** bölümünde sunucu yavaşlayınca yeni canlıların doğması durdurulabilir (açık gelir) ve yerdeki eşyalar temizlenebilir (kapalı gelir; silinen eşya geri gelmez).
 - **Yol tarifi:** haritada bir işarete, arkadaşına ya da boş bir yere tıkla. Nearlan uzaklığı, uzak yerlerde de Nether'dan giden kısa yolu ve portalı nereye kuracağını gösterir. **Oyunda göster**, sunucuda oynarken yönü ve uzaklığı yalnız senin ekranının altına yazar. Xaero's Minimap kuruluysa sohbete bir işaret de gelir.
 - **Bosslar:** sunucudaki modlar boss ekliyorsa panel bunları ve kimin yendiğini listeler. Böyle bir mod yoksa bu bölüm görünmez.
