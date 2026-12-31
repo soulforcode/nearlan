@@ -25,7 +25,10 @@ test('disk: aynı dosyaya aynı anda yazılınca son yazılan kalır, artık dos
 test('disk: özet önbelleği değişen dosyayı fark eder, klasör ödünç alınınca kaynak silinse de durur', async () => {
   const dir = await tmp('ozet'), f = path.join(dir, 'a', 'b.jar');
   await fs.mkdir(path.dirname(f));
+  for (let i = 3; i < 23; i++) { await fs.writeFile(f, Buffer.alloc(100000, i)); assert.equal(await sumOf(f), await hashFile(f, 'sha512'), 'art arda yazılınca eski özet verilmez'); }
   await fs.writeFile(f, Buffer.alloc(100000, 1));
+  const old = new Date(Date.now() - 60000);
+  await fs.utimes(f, old, old);
   const one = await sumOf(f);
   assert.equal(one, await hashFile(f, 'sha512'));
   assert.equal(await sumOf(f), one);

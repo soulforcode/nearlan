@@ -254,4 +254,9 @@ test('konsol gerçek sunucunun eski ve yeni yanıtlarını okur, oyuncunun sohbe
   const { con } = read(`${Y}Game rule mob_griefing is already set to false`, '<Ada> The difficulty is Hard', `[Not Secure] <Ada> ${Y}The difficulty is Hard`);
   assert.equal(con.rules.zarar, false);
   assert.equal(con.level, null);
+  // Sayı tutan kurallar: eski ve yeni adlar, sınırsız yayılan ateş.
+  const of = (...l) => { const { rules, names } = read(...l).con; return [rules.uyku, rules.ates, rules.hayalet, names.ates]; };
+  assert.deepEqual(of('Gamerule playersSleepingPercentage is currently set to: 100', 'Gamerule doFireTick is currently set to: false', 'Gamerule doInsomnia is currently set to: true'), [false, false, true, 'doFireTick']);
+  assert.deepEqual(of(`${Y}Game rule players_sleeping_percentage is now set to 1`, `${Y}Game rule fire_spread_radius_around_player is currently set to -1`, `${Y}Game rule spawn_phantoms is currently set to false`), [true, true, false, 'fire_spread_radius_around_player']);
+  assert.equal(of(`${Y}Game rule fire_spread_radius_around_player is currently set to 0`)[1], false);
 });

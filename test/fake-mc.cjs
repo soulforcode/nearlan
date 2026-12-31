@@ -38,7 +38,7 @@ const say = (t) => console.log(`[12:00:00] [Server thread/INFO]: ${t}`), reply =
 const s = net.createServer((c) => { c.on('error', () => {}); c.on('data', () => c.write('{}')); });
 s.listen(Number(conf['server-port']), conf['server-ip'], () => say('Done (1.234s)! For help, type "help"'));
 /** Panelin ve haritanın soruları: gerçek sunucunun (26.4) yanıt biçimiyle. */
-const men = new Map(), rules = { keep_inventory: false, mob_griefing: true, advance_time: true, spawn_mobs: true };
+const men = new Map(), rules = { keep_inventory: false, mob_griefing: true, advance_time: true, spawn_mobs: true, players_sleeping_percentage: 100, spawn_phantoms: true, fire_spread_radius_around_player: 128, pvp: true };
 let lying = 0;
 let level = conf.difficulty ?? 'normal', ms = 20, frozen = false;
 const big = (s) => s[0].toUpperCase() + s.slice(1), dims = ['minecraft:overworld', 'minecraft:the_nether', 'minecraft:the_end'], modes = ['survival', 'creative', 'adventure', 'spectator'];
@@ -85,12 +85,15 @@ function ask(l) {
   if ((m = /^difficulty (\w+)$/.exec(l))) { level = m[1]; return reply(`The difficulty has been set to ${big(level)}`); }
   if ((m = /^gamerule (\w+)(?: (\w+))?$/.exec(l))) {
     if (!(m[1] in rules)) { reply('Incorrect argument for command'); return reply(`${l}<--[HERE]`); }
-    if (m[2]) { rules[m[1]] = m[2] === 'true'; return reply(`Game rule ${m[1]} is now set to ${m[2]}`); }
+    if (m[2]) { rules[m[1]] = JSON.parse(m[2]); return reply(`Game rule ${m[1]} is now set to ${m[2]}`); }
     return reply(`Game rule ${m[1]} is currently set to ${rules[m[1]]}`);
   }
   if ((m = /^gamemode (\w+) (\S+)$/.exec(l))) { for (const [n, p] of men) if (m[2] === '@a' || m[2] === n) { p.mode = modes.indexOf(m[1]); reply(`Set ${n}'s game mode to ${big(m[1])} Mode`); } return undefined; }
   if ((m = /^defaultgamemode (\w+)$/.exec(l))) return reply(`The default game mode is now ${big(m[1])} Mode`);
   if ((m = /^(op|deop) (\w+)$/.exec(l))) { fs.writeFileSync('ops.json', JSON.stringify(m[1] === 'op' ? [{ name: m[2], level: 4 }] : [])); return reply(m[1] === 'op' ? `Made ${m[2]} a server operator` : `Made ${m[2]} no longer a server operator`); }
+  if ((m = /^scoreboard objectives (add|remove|modify) (\w+)/.exec(l))) return reply({ add: `Created new objective [${m[2]}]`, remove: `Removed objective [${m[2]}]`, modify: `Changed the render type of objective [${m[2]}]` }[m[1]]);
+  if ((m = /^scoreboard objectives setdisplay list (\w+)$/.exec(l))) return reply(`Set display slot list to show objective [${m[1]}]`);
+  if ((m = /^scoreboard players set (\w+) (\w+) (\d+)$/.exec(l))) return reply(`Set [${m[2]}] for ${m[1]} to ${m[3]}`);
   if ((m = /^say (.*)$/.exec(l))) return reply(`[Server] ${m[1]}`);
   if ((m = /^execute as @a run data get entity @s (\w+)$/.exec(l))) for (const [n, p] of men) {
     if (m[1] === 'equipment') { reply('Found no elements matching equipment'); continue; }
