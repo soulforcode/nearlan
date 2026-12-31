@@ -825,7 +825,7 @@ function view() {
     },
     /** Sunucunun RAM'i ve görüş mesafesi; bu bilgisayarda açılacak bütün sunucularda geçerlidir. */
     mcAyar: async (o) => {
-      settings.mc = cleanPrefs({ ...settings.mc, ...(o && typeof o === 'object' ? { ram: 'ram' in o ? o.ram : settings.mc?.ram, flow: 'flow' in o ? o.flow : settings.mc?.flow } : {}) });
+      settings.mc = cleanPrefs({ ...settings.mc, ...(o && typeof o === 'object' ? { ram: 'ram' in o ? o.ram : settings.mc?.ram, flow: 'flow' in o ? o.flow : settings.mc?.flow, own: 'own' in o ? o.own : settings.mc?.own } : {}) });
       push();
       await saveSettings();
     },
