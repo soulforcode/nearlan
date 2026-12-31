@@ -574,6 +574,22 @@ async function panelTour(tab) {
   await b.until("!document.querySelector('[data-k^=spver-]')", 'eşyalar geri verildi', 20000);
   check('ölünce düşenler geri verildi', (await b.js("window.nearlan.yap('spBak',{tab:'erisim'})")).value.log.some((x) => x.is === 'geriVer' && x.name === 'Defne'));
   for (const k of ['performans', 'yedekler', 'gunluk']) { await tab(b, k); await b.shot('panel-' + k); }
+  // Chunk sayıları elle yazılır; sunucu yeniden açılınca geçerli olur (aşağıda server.properties'ten bakılır).
+  await tab(b, 'performans');
+  await b.click('spf-ozel');
+  await b.until("document.querySelector('[data-k=chunk-sim]')", 'chunk kutuları', 10000);
+  const put = (k, n) => b.js(`(()=>{const e=document.querySelector('[data-k=chunk-${k}]');e.focus();e.value='${n}';e.dispatchEvent(new Event('change',{bubbles:true}));e.blur()})()`), own = async () => (await b.state()).mc.prefs;
+  await put('sim', 99);
+  await b.until("document.querySelector('[data-k=chunk-sim]').value==='16'&&document.querySelector('[data-k=chunk-view]').value==='16'&&document.querySelector('.chunklar .uyari')", 'sınır ve uyarı', 10000);
+  await b.js("document.querySelector('.chunklar').scrollIntoView({block:'center'})");
+  await b.shot('panel-chunk-uyari');
+  await put('sim', 6);
+  await put('view', 9);
+  await b.until("window.nearlan.yap('durum').then(r=>{const o=r.value.mc.prefs.own;return o?.sim===6&&o.view===9})", 'chunk sayıları kaydedildi', 10000);
+  await sleep(3500);
+  check('chunk sayıları elle seçildi, yeniden başlatma soruluyor', (await own()).flow === 'ozel' && await b.js("Boolean(document.querySelector('[data-k=spyeni]'))&&!document.querySelector('.chunklar .uyari')&&document.querySelector('[data-k=chunk-sim]').value==='6'&&document.querySelector('[data-k=chunk-view]').value==='9'"));
+  await b.shot('panel-chunk');
+  await b.shot('panel-chunk-dar', [860, 640]);
   // Erişim: işaretlenen arkadaş paneli görür, silme düğmelerini görmez.
   check('izinsiz arkadaşta panel yok', !(await a.js("Boolean(document.querySelector('[data-k=spac]'))")) && 'error' in (await a.js("window.nearlan.yap('spBak',{tab:'genel'})")));
   await tab(b, 'erisim');
@@ -816,6 +832,22 @@ async function mapScenario() {
   await b.until("document.querySelector('[data-k=pn-zorluk-hard].secili')", 'zorluk değişti');
   await b.click('pn-esya');
   await b.until("window.nearlan.yap('durum').then(r=>r.value.mc.panel.rules.esya===true)", 'kural değişti');
+  for (const [k, v] of [['uyku', true], ['pvp', false], ['ates', false], ['hayalet', false]]) { await b.click('pn-' + k); await b.until(`window.nearlan.yap('durum').then(r=>r.value.mc.panel.rules.${k}===${v})`, 'kural: ' + k); }
+  await b.js("document.querySelector('.sp-kurallar').scrollIntoView({block:'center'})");
+  await b.shot('panel-kurallar');
+  await b.shot('panel-kurallar-dar', [860, 640]);
+  check('uyku, birbirine vurma, ateş ve Phantom kuralları değişti', true);
+  check('Tab listesi kendiliğinden açılmıyor', await b.js("document.querySelector('[data-k=pn-tab-kapali]').classList.contains('secili')"));
+  await b.click('pn-tab-olum');
+  await b.until("document.querySelector('[data-k=pn-tab-olum].secili')", 'Tab listesi seçildi', 15000);
+  // Sunucu listesindeki yazı ve resim: dosya penceresi yerine resim aynı yoldan verilir.
+  await b.js("(()=>{const e=document.querySelector('[data-k=spad]');e.value='Köyün sunucusu';e.dispatchEvent(new Event('change',{bubbles:true}))})()");
+  await b.click('sprenk-6');
+  await b.js("(async()=>{const c=Object.assign(document.createElement('canvas'),{width:64,height:64}),x=c.getContext('2d');x.fillStyle='#4c8f3a';x.fillRect(0,0,64,64);x.fillStyle='#7a5230';x.fillRect(0,24,64,40);const f=await new Promise(r=>c.toBlob(r));return window.nearlan.yap('spYap',{is:'simge',value:new Uint8Array(await f.arrayBuffer())})})()");
+  await b.until("document.querySelector('.spvit img')?.naturalWidth===64", 'resim göründü', 15000);
+  await b.js("document.querySelector('.spvit').scrollIntoView({block:'center'})");
+  await b.shot('panel-vitrin');
+  { const w = path.join(b.data, 'sunucular', 'minecraft', (await b.state()).mc.last.id, 'world', 'dimensions', 'minecraft', 'the_nether', 'region'); await fs.mkdir(w, { recursive: true }); await fs.writeFile(path.join(w, 'r.0.0.mca'), region([[0, 0, land]])); }
   for (const l of ['gir Defne 127.0.0.1', 'git Defne 260 70 250 0']) await b.js(`window.nearlan.yap('mcKomut', ${JSON.stringify(l)})`);
   await b.shot('panel-ayarlar');
   await tab(b, 'genel');
@@ -884,6 +916,19 @@ async function mapScenario() {
   await b.until("window.nearlan.yap('durum').then(r=>r.value.localServer.status==='calisiyor')", 'sunucu yeniden açıldı', 60000);
   await a.until("window.nearlan.yap('durum').then(r=>r.value.session.connect?.reachable===true)", 'arkadaş yeniden ulaşıyor', 60000);
   check('sunucu tek düğmeyle yeniden başladı', true);
+  { const x = await fs.readFile(path.join(b.data, 'sunucular', 'minecraft', (await b.state()).mc.last.id, 'server.properties'), 'utf8'); check('elle yazılan chunk sayıları sunucuda', /^simulation-distance=6$/m.test(x) && /^view-distance=9$/m.test(x), x.split('\n').filter((l) => l.includes('distance')).join(' ')); }
+  const home = path.join(b.data, 'sunucular', 'minecraft', (await b.state()).mc.last.id);
+  check('sunucu listesindeki yazı ve resim yeniden açılınca geçerli', /^motd=\\u00a76K\\u00f6y\\u00fcn sunucusu$/mi.test(await fs.readFile(path.join(home, 'server.properties'), 'utf8')) && (await fs.readFile(path.join(home, 'server-icon.png')).catch(() => '')).length > 60);
+  if (!(await b.js("Boolean(document.querySelector('[data-k=spt-ayarlar]'))"))) await b.click('spac');
+  await tab(b, 'ayarlar');
+  await b.click('spyenile-nether');
+  await b.js("document.querySelector('[data-k=spyenile]').scrollIntoView({block:'center'})");
+  await b.shot('panel-yenile');
+  await b.click('onay-evet');
+  await b.until("window.nearlan.yap('durum').then(r=>r.value.localServer.status!=='calisiyor')", 'yenileme için kapandı', 60000);
+  await b.until("window.nearlan.yap('durum').then(r=>r.value.localServer.status==='calisiyor')", 'yenilenip açıldı', 60000);
+  await a.until("window.nearlan.yap('durum').then(r=>r.value.session.connect?.reachable===true)", 'arkadaş yine ulaşıyor', 60000);
+  check('Nether silindi, normal dünya duruyor', !(await fs.stat(path.join(home, 'world', 'dimensions', 'minecraft', 'the_nether')).catch(() => null)) && Boolean(await fs.stat(path.join(home, 'world', 'level.dat')).catch(() => null)));
   await b.js("window.nearlan.yap('mcKomut','gir Defne 127.0.0.1')");
   if (!(await b.js("Boolean(document.querySelector('[data-k=spt-oyuncular]'))"))) await b.click('spac');
   await b.until("window.nearlan.yap('spBak',{tab:'genel'}).then(r=>r.value.people.some(p=>p.name==='Defne'))", 'oyuncu yine panelde', 30000);
@@ -905,6 +950,11 @@ async function mapScenario() {
   await b.until("document.querySelector('[data-k=mcdevam]')&&!document.querySelector('[data-k=mcac]').disabled", 'devam düğmesi', 60000);
   check('hesap seçimi hatırlandı', (await b.js("document.querySelector('[data-k=mcdevam]').innerText")).includes('hesapsızlar da girebilir'));
   await b.shot('ana-devam2');
+  await b.click('mcbaska');
+  await b.until("document.querySelector('[data-k=chunk-view]')?.value==='9'&&!document.querySelector('[data-k=mcac]').disabled", 'açma ekranında chunk kutuları', 20000);
+  await b.js("document.querySelector('.chunklar').scrollIntoView({block:'center'})");
+  await b.shot('ana-chunk');
+  await b.shot('ana-chunk-dar', [860, 640]);
   await b.click('mcac');
   await b.until("window.nearlan.yap('durum').then(r=>r.value.localServer.status==='calisiyor')", 'yeniden açıldı', 60000);
   await b.click('kapatpc');
@@ -964,7 +1014,7 @@ async function realMapScenario() {
   await enter();
   await b.click('spac');
   await b.click('spt-ayarlar');
-  for (const [k, v] of [['pn-zorluk-hard', "P.level==='hard'"], ['pn-esya', 'P.rules.esya===true'], ['pn-zarar', 'P.rules.zarar===false'], ['pn-gun', 'P.rules.gun===false'], ['pn-tur-creative', "P.mode==='creative'&&P.people.every(p=>p.mode==='creative')"]]) { await b.click(k); await b.until(P(v), k, 12000); }
+  for (const [k, v] of [['pn-zorluk-hard', "P.level==='hard'"], ['pn-esya', 'P.rules.esya===true'], ['pn-zarar', 'P.rules.zarar===false'], ['pn-gun', 'P.rules.gun===false'], ['pn-uyku', 'P.rules.uyku===true'], ['pn-pvp', 'P.rules.pvp===false'], ['pn-ates', 'P.rules.ates===false'], ['pn-hayalet', 'P.rules.hayalet===false'], ['pn-tur-creative', "P.mode==='creative'&&P.people.every(p=>p.mode==='creative')"]]) { await b.click(k); await b.until(P(v), k, 12000); }
   await b.click('spt-oyuncular');
   await b.click('spo-Defne');
   await b.until("document.querySelector('[data-k=pnt-Defne]:not(:disabled)')", 'oyuncu menüsü');
