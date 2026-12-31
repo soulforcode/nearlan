@@ -60,6 +60,13 @@ function bedSpot(root) {
   const b = bed(root), p = get(root, 'respawn', 'pos'), y = p?.t === 11 ? Number(p.v[1]) : num(get(root, 'SpawnY'));
   return b?.d === 0 && y !== null ? [b.x, y, b.z] : null;
 }
+/** Yatağının yanına, yatağı yoksa dünyanın doğma noktasına alır; eşyasına ve seviyesine dokunmaz. */
+export async function bringHome(world, id) {
+  const f = await readPlayer(world, id), b = bedSpot(f.root);
+  move(f.root, b ? [b[0], b[1] + 0.6, b[2]] : await spawn(world));
+  await writeAtomic(f.file, writeNbt(f));
+  await fs.rm(`${f.file}_old`, { force: true });
+}
 const PLACE = ['Pos', 'Motion', 'Dimension', 'FallDistance', 'fall_distance', 'RootVehicle', 'SpawnX', 'SpawnY', 'SpawnZ', 'SpawnDimension', 'SpawnForced', 'SpawnAngle', 'respawn'];
 /** Oyuncuyu verilen yere koyar; yatağına, eşyasına ve seviyesine dokunmaz. */
 function move(root, [x, y, z]) {

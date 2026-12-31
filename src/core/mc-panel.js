@@ -4,7 +4,6 @@ import { EventEmitter } from 'node:events';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { FLOWS } from './mc-server.js';
 import { LINE } from './mc-console.js';
 import { bagsFromText, clearLine, giveLine, isItemId, itemArg, packItem, PLACES, readBags, sameItem, showItem, slotName, unpackItem } from './mc-items.js';
 import { writeAtomic } from './mods.js';
@@ -15,8 +14,12 @@ import { createReader } from './strain.js';
 import { SIDE } from './region.js';
 import { cleanMarks } from './room-map.js';
 import { WorldScan } from './world-scan.js';
+import { RENEW, renew, sizeOfPlace } from './world-renew.js';
 import { applyShrink, planShrink } from './world-shrink.js';
 import { files } from './worlds.js';
+import { atLeast } from './world-info.js';
+
+export { atLeast };
 
 const NAME = /^\w{1,16}$/, SPEED_MS = 10000, KEEP_SPEED = 30 * 60000, DAY = 86400000;
 const SLOW = 15, FINE = 18, AVERAGE = 6, EARLY = 3, EASY = 19.5; // son 1 dakikanın ortalaması 15'in altına inerse uyarılır, 18'i geçince uyarı kalkar
@@ -26,15 +29,12 @@ const DEATH = /^(\w{1,16}) (was |fell |drowned|died|burned|blew up|hit the groun
 const FEAT = /^(\w{1,16}) has (?:made the advancement|reached the goal|completed the challenge) \[(.{1,120})\]$/;
 /** Bu tür satırlar yalnız Nearlan'ın sorularına yanıttır; geç gelirse de günlüğü doldurmaz. */
 const ANSWER = /^(?:.{1,80} has the following entity data: |\w+ on .{1,80} after scale factor of |Test (?:passed|failed)|Found no elements matching |The time is \d+$|(?:Dim |Overall).*(?:TPS|tick time)|The game is running|Target tick rate|Average time per tick|Percentiles)/;
+/** Tab listesi için verilen komutların yanıtları günlüğü doldurmasın. */
+const TAB_SAID = /^(?:Created|Removed|Set|Changed) .{0,60}nearlan_(?:olum|can)\b/;
+const TAB = { olum: 'nearlan_olum', can: 'nearlan_can' };
 const SHAPE = { Inventory: /^\[(\]|\{)/, EnderItems: /^\[(\]|\{)/, equipment: /^\{(?!.*pos: ?\[I)/ };
 const UNKNOWN = /^(?:Unknown or incomplete command|Unknown command|Incorrect argument|Expected |Can't get value|Invalid )/;
 
-/** a sürümü b ya da daha yeni mi? 26.1 gibi yeni adlar 1.x'ten büyüktür. */
-export function atLeast(a, b) {
-  const p = (s) => { const n = String(s ?? '').split(/[.-]/).map((x) => parseInt(x, 10)); return n.map((x) => (Number.isFinite(x) ? x : 0)); }, [x, y] = [p(a), p(b)];
-  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
-  return true;
-}
 /** Hızın nasıl sorulacağı: { cmd, read(satır) → {tps, ms} | {time} | undefined } */
 export function speedQuery(mc, type) {
   if (atLeast(mc, '1.20.3')) return { cmd: 'tick query', eat: /^(The game is |Target tick rate|Average time per tick|Percentiles)/, read: (l) => { const m = /^Average time per tick: ([\d.,]+) ?ms/.exec(l); return m && fromMs(m[1]); } };
@@ -53,7 +53,7 @@ export function cleanAnswer(x, d = 0) {
 }
 
 /** Sunucuyu açan kişiden başkasının yapamayacakları: silme, komut, yetki, erişim, ayar. */
-const OWNER_ONLY = new Set(['sil', 'al', 'veriSil', 'veriGeri', 'komut', 'erisim', 'yetki', 'ayar', 'olc', 'modKapat', 'temizle', 'paket', 'hazirla', 'onlem', 'kurtar', 'takilanGizle', 'kucultBak', 'kucult', 'kucultVazgec']);
+const OWNER_ONLY = new Set(['sil', 'al', 'veriSil', 'veriGeri', 'komut', 'erisim', 'yetki', 'ayar', 'olc', 'modKapat', 'temizle', 'paket', 'hazirla', 'onlem', 'kurtar', 'takilanGizle', 'kucultBak', 'kucult', 'kucultVazgec', 'yenile', 'vitrin', 'simge']);
 const MAX_KIT = 12;
 /** Hoş geldin paketi: ilk kez girene verilecekler ve kimlere verildiği. Dünyayla birlikte taşınır. */
 export function cleanKit(j) {
@@ -84,7 +84,7 @@ export class McPanel extends EventEmitter {
   }
   async load() { const j = await fs.readFile(this.accessFile, 'utf8').then(JSON.parse).catch(() => []); for (const x of Array.isArray(j) ? j.slice(0, 200) : []) if (typeof x?.peer === 'string' && typeof x.name === 'string') this.access.set(x.peer, x.name); }
   stop() { clearInterval(this.beat); clearTimeout(this.bossing); clearTimeout(this.saver); }
-  fresh() { Object.assign(this, { live: false, since: 0, speeds: [], speedAt: 0, lastTime: null, bags: new Map(), bagAt: 0, looked: new Set(), diedAt: new Map(), stats: new Map(), events: [], log: [], deaths: [], alert: null, hung: null, heardAt: 0, extra: {}, extraAt: 0, sizeAt: 0, noSpeed: false, query: null, missed: 0, openAt: 0, backupAt: null, nextBackup: 0, backing: false, kit: cleanKit(null), days: [], shrink: null, care: { dogma: true, esya: false }, calm: null, calmMs: CALM_MS, quick: new Map(), kicked: new Map(), stuck: null, sweep: null, sweepLook: 0 }); this.pregen.reset(); }
+  fresh() { Object.assign(this, { live: false, since: 0, speeds: [], speedAt: 0, lastTime: null, bags: new Map(), bagAt: 0, looked: new Set(), diedAt: new Map(), stats: new Map(), events: [], log: [], deaths: [], alert: null, hung: null, heardAt: 0, extra: {}, extraAt: 0, sizeAt: 0, noSpeed: false, query: null, missed: 0, openAt: 0, backupAt: null, nextBackup: 0, backing: false, kit: cleanKit(null), days: [], shrink: null, places: null, care: { dogma: true, esya: false }, calm: null, calmMs: CALM_MS, quick: new Map(), kicked: new Map(), stuck: null, sweep: null, sweepLook: 0 }); this.pregen.reset(); }
   get sleeps() { return atLeast(this.version, '1.21.2'); }
   readFile(id) { return fs.readFile(path.join(this.root, `${id}.json`), 'utf8').then(JSON.parse).then((j) => j ?? {}).catch(() => ({})); }
   get id() { return this.mc.now?.m?.id ?? null; }
@@ -113,7 +113,9 @@ export class McPanel extends EventEmitter {
     this.bossing.unref?.();
     this.kit = cleanKit(await fs.readFile(this.kitFile(), 'utf8').then(JSON.parse).catch(() => null));
     const cut = this.mc.now?.trimmed;
-    if (cut) { await fs.rm(this.shrinkFile(this.id), { force: true }); this.event({ kind: 'kucultuldu', n: cut.n, size: cut.size }); }
+    this.places = null;
+    if (cut?.shrunk) { await fs.rm(this.shrinkFile(this.id), { force: true }); this.event({ kind: 'kucultuldu', n: cut.shrunk.n, size: cut.shrunk.size }); }
+    if (cut?.renewed) { await fs.rm(this.renewFile(this.id), { force: true }); for (const name of cut.renewed) this.event({ kind: 'yenilendi', name }); }
     this.changed();
   }
   end() {
@@ -161,6 +163,7 @@ export class McPanel extends EventEmitter {
         return true;
       }
     }
+    if (TAB_SAID.test(line)) return true;
     // Sorusu zaman aşımına uğramış yanıt; kişi kendisi sorduysa gösterilir.
     const typed = Date.now() - (this.con.manual?.at ?? 0) < 3000;
     return !typed && Date.now() < (this.quietUntil ?? 0) && /after scale factor of |^Test (passed|failed)|tick time|TPS|^The time is \d+$|^Average time per tick|^Target tick rate|^Percentiles|^The game is running/.test(line) && ANSWER.test(line);
@@ -453,11 +456,69 @@ export class McPanel extends EventEmitter {
   }
   /** Sunucu başlamadan önce çağrılır. Dosya, sunucu açılınca silinir; açılamazsa bir sonrakinde yeniden denenir. */
   async trim(world, id, step) {
+    const safely = (job, what) => job.catch((e) => { this.note(`${what}: ${e.message}`); return null; });
+    const renewed = await safely(this.renewNow(world, id), 'yenileme'), shrunk = await safely(this.shrinkNow(world, id, step), 'kucultme');
+    return renewed || shrunk ? { renewed, shrunk } : null;
+  }
+  async shrinkNow(world, id, step) {
     const j = await fs.readFile(this.shrinkFile(id), 'utf8').then(JSON.parse).catch(() => null);
     if (!Array.isArray(j?.list) || this.now() - j.at > DAY) { if (j) await fs.rm(this.shrinkFile(id), { force: true }); return null; }
     step(0);
     const list = j.list.filter((x) => Array.isArray(x) && x.length === 3 && x.every(Number.isInteger)), safe = await this.readyArea(world, id);
     return applyShrink({ world, list: list.filter(([d, x, z]) => !safe({ d, x, z })), keep: await this.keepPoints(world, id), scan: this.scan, on: (a, b) => { step(Math.floor((100 * a) / b)); } });
+  }
+
+  // ---- Nether'ı ve End'i yenileme ----
+  renewFile(id) { return path.join(this.root, `${id}-yenile.json`); }
+  /** Onaylanan boyutlar; bir günden eski onay geçersizdir. */
+  async toRenew(id) {
+    const j = await fs.readFile(this.renewFile(id), 'utf8').then(JSON.parse).catch(() => null), ok = Array.isArray(j?.places) && this.now() - j.at < DAY;
+    if (j && !ok) await fs.rm(this.renewFile(id), { force: true });
+    return ok ? Object.keys(RENEW).filter((p) => j.places.includes(p)) : [];
+  }
+  /** Onay: önce dünya yedeklenir, boyut bir sonraki açılışta sunucu başlamadan silinir. */
+  async approveRenew(place) {
+    if (!Object.hasOwn(RENEW, place)) throw new Error('Geçersiz istek.');
+    const { id } = this;
+    while (this.backing) await new Promise((r) => setTimeout(r, 300));
+    await this.backup('elle');
+    await fs.mkdir(this.root, { recursive: true });
+    await writeAtomic(this.renewFile(id), JSON.stringify({ at: this.now(), places: [...new Set([...await this.toRenew(id), place])] }));
+  }
+  async renewNow(world, id) {
+    const list = await this.toRenew(id);
+    for (const p of list) await renew(world, p);
+    return list.length ? list : null;
+  }
+  /** Boyutların boyu; ekran sık sorduğu için yarım dakika saklanır. */
+  async placeSizes() {
+    if (!this.places || this.now() - this.places.at > 30000) { const world = path.join(this.mc.now.dir, 'world'); this.places = { at: this.now(), nether: await sizeOfPlace(world, 'nether'), end: await sizeOfPlace(world, 'end') }; }
+    return { nether: this.places.nether, end: this.places.end };
+  }
+
+  // ---- Tab listesi, sunucu listesindeki yazı ve resim ----
+  /** value: 'olum', 'can' ya da 'kapali'. Skor dünyada kalır, sunucu yeniden açılınca da görünür. */
+  async tabList(value) {
+    if (value !== 'kapali' && !Object.hasOwn(TAB, value)) throw new Error('Geçersiz istek.');
+    const was = this.mc.now.own?.tab;
+    if (value === (was ?? 'kapali')) return;
+    if (was) this.line(`scoreboard objectives remove ${TAB[was]}`);
+    if (value !== 'kapali') {
+      const o = TAB[value];
+      this.line(`scoreboard objectives add ${o} ${value === 'olum' ? 'deathCount' : 'health'}`);
+      if (value === 'olum') { // önceki ölümler de sayılsın
+        await this.mc.save().catch(() => {});
+        const who = await allStats(path.join(this.mc.now.dir, 'world'));
+        for (const p of (await knownPlayers(this.mc.now.dir)).slice(0, 30)) if (who[p.id]?.[1] > 0) this.line(`scoreboard players set ${p.name} ${o} ${who[p.id][1]}`);
+      } else if (atLeast(this.version, '1.13')) this.line(`scoreboard objectives modify ${o} rendertype hearts`);
+      this.line(`scoreboard objectives setdisplay list ${o}`);
+    }
+    await this.mc.setOwn({ tab: value });
+  }
+  /** Sunucu listesindeki görünüş; yalnız sunucuyu açan görür ve değiştirir. */
+  sign() {
+    const { own, icon, ownRun, m } = this.mc.now;
+    return own && { ad: own.ad, renk: own.renk, asil: `Nearlan: ${m.name}`, resim: icon ? icon.toString('base64') : null, wait: own.ad !== ownRun.ad || (own.ad !== '' && own.renk !== ownRun.renk) || !(icon === ownRun.icon || (icon && ownRun.icon && icon.equals(ownRun.icon))) };
   }
 
   // ---- yedek ----
@@ -492,20 +553,22 @@ export class McPanel extends EventEmitter {
     const first = !this.watched;
     this.openAt = this.now();
     if (first) { this.extraAt = 0; this.tick().catch(() => {}); }
-    const R = this.getAgent()?.room, match = R ? this.map.match(R) : () => ({ id: null, hidden: false }), { m, gb, flow, count } = this.mc.now, last = this.speeds.at(-1) ?? null, w = this.time?.of(this.worlds.entry(this.id)?.dir ?? '');
+    const R = this.getAgent()?.room, match = R ? this.map.match(R) : () => ({ id: null, hidden: false }), { m, gb, flow, chunks, count } = this.mc.now, last = this.speeds.at(-1) ?? null, w = this.time?.of(this.worlds.entry(this.id)?.dir ?? '');
     const people = [...this.con.people.values()].map((p) => { const { id, hidden } = match(p.name); return { name: p.name, u: id, hidden, mode: p.mode, op: this.con.ops.includes(p.name), pos: hidden ? null : p.pos, d: hidden ? null : p.d, ...(this.stats.get(p.name) ?? { hp: null, food: null, xp: null }) }; });
-    const base = { owner: who.owner === true, world: m.name, mc: m.mc, type: m.type, up: this.now() - this.since, me: this.me(who), people, alert: this.alert, hung: this.hung && this.now() - this.hung.at, flow, stuck: this.stuck, calm: this.calm && this.now() - this.calm.at, sweep: this.sweep && Math.max(0, this.sweep.at - this.now()), blind: this.con.blind, backing: this.backing, bosses: this.bossMods.length > 0 };
+    const base = { owner: who.owner === true, world: m.name, mc: m.mc, type: m.type, up: this.now() - this.since, me: this.me(who), people, alert: this.alert, hung: this.hung && this.now() - this.hung.at, flow, stuck: this.stuck, calm: this.calm && this.now() - this.calm.at, sweep: this.sweep && Math.max(0, this.sweep.at - this.now()), blind: this.con.blind, backing: this.backing, bosses: this.bossMods.length > 0, sim: chunks?.sim ?? null, viewing: chunks?.view ?? null, mods: count ?? 0 };
     const snaps = [...(w?.snaps ?? [])].reverse();
-    if (tab === 'genel') return { ...base, speed: last, speeds: this.speeds.map((s) => [this.now() - s.at, s.tps, s.ms]), noSpeed: this.noSpeed, gb, mods: count ?? 0, sim: FLOWS[flow]?.sim ?? null, viewing: FLOWS[flow]?.view ?? null, ...this.extra, level: this.con.level, rules: this.con.rules, mode: this.mc.now.gamemode ?? null, hardcore: this.mc.now.hardcore === true, online: m.online, backup: snaps[0]?.at ?? null, next: w?.on ? this.nextBackup : null, events: this.events.slice(-30).reverse(), deaths: this.deaths.filter((d) => !d.given && this.now() - d.at < 3600000).map((d) => ({ at: d.at, name: d.name, n: d.items.length })) };
+    if (tab === 'genel') return { ...base, speed: last, speeds: this.speeds.map((s) => [this.now() - s.at, s.tps, s.ms]), noSpeed: this.noSpeed, gb, ...this.extra, level: this.con.level, rules: this.con.rules, mode: this.mc.now.gamemode ?? null, hardcore: this.mc.now.hardcore === true, online: m.online, backup: snaps[0]?.at ?? null, next: w?.on ? this.nextBackup : null, events: this.events.slice(-30).reverse(), deaths: this.deaths.filter((d) => !d.given && this.now() - d.at < 3600000).map((d) => ({ at: d.at, name: d.name, n: d.items.length })) };
     if (tab === 'oyuncular') return { ...base, ranks: name ? null : await this.ranking().then(({ since, list }) => ({ since, list })).catch(() => null), known: (await knownPlayers(this.mc.now.dir)).filter((p) => !this.con.people.has(p.name)).map(({ name: n, at }) => ({ name: n, at })), one: name ? await this.person(String(name), match).catch((e) => ({ name: String(name), error: e.message })) : null, trash: who.owner ? (await this.trash.list(this.id)).map(({ at, name: n, parts }) => ({ at, name: n, parts })) : [] };
-    if (tab === 'performans') return { ...base, speed: last, speeds: this.speeds.map((s) => [this.now() - s.at, s.tps, s.ms]), noSpeed: this.noSpeed, lag: this.lagView(who), care: { ...this.care, can: this.canSweep, ready: this.con.rules.dogma !== undefined }, sim: FLOWS[flow]?.sim ?? null };
-    if (tab === 'ayarlar') return { ...base, level: this.con.level, rules: this.con.rules, mode: this.mc.now.gamemode ?? null, hardcore: this.mc.now.hardcore === true, gb, ...(who.owner ? { kit: this.kit.items, pre: atLeast(this.version, '1.13.1') ? this.pregen.view() : null, shrink: this.shrink && { busy: this.shrink.busy, pct: this.shrink.pct, error: this.shrink.error, plan: this.shrink.plan }, snapOk: Boolean(this.worlds.entry(this.id)?.dir) } : {}) };
+    if (tab === 'performans') return { ...base, speed: last, speeds: this.speeds.map((s) => [this.now() - s.at, s.tps, s.ms]), noSpeed: this.noSpeed, lag: this.lagView(who), care: { ...this.care, can: this.canSweep, ready: this.con.rules.dogma !== undefined } };
+    if (tab === 'ayarlar') return { ...base, level: this.con.level, rules: this.con.rules, mode: this.mc.now.gamemode ?? null, hardcore: this.mc.now.hardcore === true, gb, ...this.pvp(), tab: this.mc.now.own?.tab ?? 'kapali', ...(who.owner ? { places: await this.placeSizes(), sign: this.sign(), kit: this.kit.items, pre: atLeast(this.version, '1.13.1') ? this.pregen.view() : null, shrink: this.shrink && { busy: this.shrink.busy, pct: this.shrink.pct, error: this.shrink.error, plan: this.shrink.plan }, snapOk: Boolean(this.worlds.entry(this.id)?.dir) } : {}) };
     if (tab === 'yedekler') return { ...base, on: w?.on ?? false, backups: snaps.slice(0, 40).map(({ at, why, size, ok }) => ({ at, why, size, ok: ok ?? null })), next: w?.on ? this.nextBackup : null, early: !this.worlds.entry(this.id)?.dir };
     if (tab === 'erisim') return { ...base, members: (R?.members ?? []).map((x) => ({ id: x.id, name: x.name, on: x.id === this.getAgent()?.self?.id ? null : this.access.has(x.peer), can: Boolean(x.peer) })), log: [...this.log].reverse().slice(0, 60) };
     if (tab === 'bosslar') return { ...base, bossMods: await this.bossView() };
     if (tab === 'gunluk') return { ...base, lines: this.servers.log.slice(-300) };
     return base;
   }
+  /** Eski sürümlerde birbirine vurma, kural değil ayardır; değişince sunucunun yeniden açılmasını bekler. */
+  pvp() { const { hasPvp, own, ownRun } = this.mc.now; return hasPvp ? { rules: { ...this.con.rules, pvp: own.pvp }, pvpWait: own.pvp !== ownRun.pvp } : {}; }
   /** Kalabalık yerler kişilerin evini belli edebilir; yalnız sunucuyu açan görür. */
   lagView(who) { const v = this.lag?.view() ?? null; return v?.report?.spots && !who.owner ? { ...v, report: { ...v.report, spots: [] } } : v; }
   async person(name, match) {
@@ -532,7 +595,8 @@ export class McPanel extends EventEmitter {
     const run = {
       git: () => this.travel(who, o.name, false), getir: () => this.travel(who, o.name, true), herkes: () => this.gather(who), yerdekiler: () => this.line('kill @e[type=item]'),
       geriVer: () => this.giveBack(o), sil: () => this.take(o), al: () => this.take(o, who), veriSil: () => this.wipe(o), veriGeri: () => this.unwipe(o), kurtar: () => this.rescue(o), takilanGizle: () => { this.quick.delete(this.stuck?.name); this.stuck = null; }, onlem: () => this.care_(o),
-      komut: () => { if (!this.mc.command(o.value)) throw new Error('KOMUT_GITMEDI'); }, erisim: () => this.grant(o), ayar: () => this.setPref({ flow: o.value }), yedek: () => this.backup(),
+      komut: () => { if (!this.mc.command(o.value)) throw new Error('KOMUT_GITMEDI'); }, erisim: () => this.grant(o), ayar: () => this.setPref({ flow: o.value, ...(o.own ? { own: o.own } : {}) }), yedek: () => this.backup(), ...(this.mc.now.hasPvp ? { pvp: () => { if (typeof o.value !== 'boolean') throw new Error('Geçersiz istek.'); return this.mc.setOwn({ pvp: o.value }); } } : {}),
+      yenile: () => this.approveRenew(o.value), tab: () => this.tabList(o.value), vitrin: () => this.mc.setOwn({ ...('value' in o ? { ad: String(o.value ?? '') } : {}), ...('renk' in o ? { renk: o.renk } : {}) }), simge: () => this.mc.setIcon(o.value ?? null),
       olc: () => { this.lag.start(this); }, modKapat: () => this.lag.off(o.value), paket: () => this.setKit(o.items), hazirla: () => this.pregen.set(o.value), kucultBak: () => this.lookShrink(), kucult: () => this.approveShrink(), kucultVazgec: () => { this.shrink = null; }, kaydet: () => { this.mc.save().catch(() => {}); },
     };
     const extra = Object.hasOwn(run, is) ? await run[is]() : void (is === 'at' && this.kicked.set(o.name, this.now()), this.con.press(o));

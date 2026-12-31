@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { downloadVerified, unzip } from './download.js';
 import { linkFile, linkTree, several, sumOf } from './disk.js';
+import { FLOWS, chunksOf, cleanOwn, oneDistance } from './distance.js';
 import { PAIR, cleanWorld, splitLists } from './corgi-fix.js';
 import { explainCrash, indexMods, readMod, screenMods } from './crash.js';
 import { sameMod } from './curse-names.js';
@@ -22,7 +23,7 @@ import { LOADERS, cleanOther, isLoaderVersion, shareKey } from './mod-list.js';
 import { MODRINTH, exists, fetchJson, safeJar, writeAtomic } from './mods.js';
 import { FIXES, cleanFixes } from './mc-room.js';
 import { fromOffline, guessOnline, toOffline } from './mc-players.js';
-import { HISTORY, MAP_MARK, cleanWorldName, isRev } from './world-info.js';
+import { HISTORY, MAP_MARK, atLeast, cleanWorldName, isRev } from './world-info.js';
 import { Snapshots } from './snapshots.js';
 import { WorldScan } from './world-scan.js';
 import { files, isOpen, printOf } from './worlds.js';
@@ -46,17 +47,26 @@ export function memoryFor(totalGb, mods = 0, freeGb = totalGb) {
 }
 /** Kişinin sunucuya verebileceği en çok RAM; Windows'a ve oyunun kendisine yer kalır. */
 export const maxRam = (totalGb) => Math.max(2, Math.min(32, Math.round(totalGb) - 3));
-/** Sunucu ayarı. sim: canlıların ve makinelerin çalıştığı uzaklık, view: görülen uzaklık (16 blokluk parça). old: hesaplama uzaklığı ayrı olmayan sürümler (1.17 ve öncesi). */
-export const FLOWS = { akici: { sim: 5, view: 8, old: 6 }, dengeli: { sim: 8, view: 10, old: 8 }, uzak: { sim: 10, view: 16, old: 12 } };
 const MANY = 20; // bundan çok modla akıcı ayar kendiliğinden seçilir
-/** Kaydedilen seçim: ram null ise belleği, flow null ise akıcılığı Nearlan belirler. view: eski sürümlerin ayarı. */
-export const cleanPrefs = ({ ram, flow, view } = {}, totalGb = os.totalmem() / 1024 ** 3) => ({ ram: Number.isInteger(ram) && ram >= 1 ? Math.min(ram, maxRam(totalGb)) : null, flow: Object.hasOwn(FLOWS, flow) ? flow : flow === undefined && view ? (view <= 6 ? 'akici' : view >= 12 ? 'uzak' : null) : null });
-export const flowFor = (flow, mods = 0) => flow ?? (mods > MANY ? 'akici' : 'dengeli');
-/** 1.17 ve öncesinde görüş uzaklığı aynı zamanda hesaplama uzaklığıdır. */
-export function distances(flow, mc) {
-  const f = FLOWS[flow], m = /^1\.(\d+)/.exec(mc ?? '');
-  return m && Number(m[1]) < 18 ? { 'view-distance': f.old } : { 'view-distance': f.view, 'simulation-distance': f.sim };
+/** Kaydedilen seçim: ram null ise belleği, flow null ise akıcılığı Nearlan belirler. own: kişinin yazdığı chunk sayıları, başka ayara geçince de unutulmaz. view: eski sürümlerin ayarı. */
+export function cleanPrefs({ ram, flow, view, own } = {}, totalGb = os.totalmem() / 1024 ** 3) {
+  const mine = cleanOwn(own), known = Object.hasOwn(FLOWS, flow) || (flow === 'ozel' && mine !== null);
+  return { ram: Number.isInteger(ram) && ram >= 1 ? Math.min(ram, maxRam(totalGb)) : null, flow: known ? flow : flow === undefined && view ? (view <= 6 ? 'akici' : view >= 12 ? 'uzak' : null) : null, ...(mine && { own: mine }) };
 }
+export const flowFor = (flow, mods = 0) => flow ?? (mods > MANY ? 'akici' : 'dengeli');
+/** Panelden seçilen ve dünyanın içinde duran ayarlar; sunucu başkasında açılınca da geçerlidir. */
+const OWN_FILE = 'nearlan-kural.json', ICON_FILE = 'nearlan-simge.png';
+export const COLORS = ['f', 'e', '6', 'a', 'b', '9', 'd', 'c'], TAB = ['olum', 'can'];
+/** pvp: birbirine vurma (1.21.9 öncesi), tab: Tab listesinde görünen, ad ve renk: Minecraft'ın sunucu listesindeki yazı. */
+export function cleanOwnRules(o) {
+  const ad = String(o?.ad ?? '').normalize('NFC').replace(/§./gu, '').replace(/[\p{C}§]/gu, ' ').replace(/\[\/?(MOTD|AD)\]/gi, '').replace(/\s+/g, ' ').trim();
+  return { pvp: o?.pvp !== false, tab: TAB.includes(o?.tab) ? o.tab : null, ad: [...ad].slice(0, 45).join(''), renk: COLORS.includes(o?.renk) ? o.renk : 'f' };
+}
+/** Sunucu listesindeki resim: Minecraft yalnız 64x64 PNG kabul eder. */
+export const isIcon = (b) => Buffer.isBuffer(b) && b.length > 33 && b.length <= 64 * 1024 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) && b.toString('latin1', 12, 16) === 'IHDR' && b.readUInt32BE(16) === 64 && b.readUInt32BE(20) === 64;
+const motdOf = (name, { ad, renk }) => (ad ? `§${renk}${ad}` : `Nearlan: ${name}`);
+/** server.properties'e yazılacaklar. */
+const distances = ({ sim, view }, mc) => ({ 'view-distance': view, ...(oneDistance(mc) ? {} : { 'simulation-distance': sim }) });
 /** Açılışın aşamaları ve sürenin en geç hangi paya geldiği (geçen seferin süresi bilinmiyorsa yüzde bununla yürür). */
 export const STAGES = ['dunya', 'program', 'modlar', 'yukleme', 'harita'];
 const SHARE = { dunya: [0, 8], program: [8, 20], modlar: [20, 32], yukleme: [32, 75], harita: [75, 97] };
@@ -87,7 +97,7 @@ export class McServer extends EventEmitter {
     super();
     Object.assign(this, { dataDir, root: path.join(dataDir, 'sunucular', 'minecraft'), work: path.join(dataDir, 'sunucular', '.kurulum'), mods, finder, worlds, servers, guard, javaRoots, fetcher, download, text, runInstall, java, onWorld, note, prefs, specs });
     this.now = null; // çalışan sunucu: { dir, m, port, bindIp }
-    this.trim = async () => null; // sunucu başlamadan önce onaylı dünya küçültmesini yapar (mc-panel.js)
+    this.trim = async () => null; // sunucu başlamadan önce onaylı dünya küçültmesini ve boyut yenilemesini yapar (mc-panel.js)
     this.wake = async () => false; // sunucu boşken de uyanık kalsın mı
     this.problem = null; // son açılışta çöktüyse nedeni
     this.skip = new Set(); // sunucuda kapatılan modlar
@@ -102,7 +112,7 @@ export class McServer extends EventEmitter {
   get active() { return Boolean(this.now); }
   pref(total = this.specs().total) { return cleanPrefs(this.prefs(), total); }
   dir(id) { if (!isRev(id)) throw new Error('DUNYA_YOK'); return path.join(this.root, id); }
-  view() { return { active: this.active, world: this.now?.m?.name ?? null, mc: this.now?.m?.mc ?? null, type: this.now?.m?.type ?? null, online: this.now?.m?.online ?? null, gb: this.now?.gb ?? null, problem: this.problem, opening: this.opening(), flow: this.now?.flow ?? null, address: this.active && this.now.port ? { host: this.now.bindIp, port: this.now.port } : null, versions: this.list?.filter((v) => v.type === 'release').slice(0, 40).map((v) => v.id) ?? null, skipped: [...this.skip] }; }
+  view() { return { active: this.active, world: this.now?.m?.name ?? null, mc: this.now?.m?.mc ?? null, type: this.now?.m?.type ?? null, online: this.now?.m?.online ?? null, gb: this.now?.gb ?? null, problem: this.problem, opening: this.opening(), flow: this.now?.flow ?? null, chunks: this.now?.chunks ?? null, address: this.active && this.now.port ? { host: this.now.bindIp, port: this.now.port } : null, versions: this.list?.filter((v) => v.type === 'release').slice(0, 40).map((v) => v.id) ?? null, skipped: [...this.skip] }; }
   /** Açılış sürüyorsa ekranda gösterilecekler. */
   opening() {
     const { now } = this;
@@ -155,6 +165,22 @@ export class McServer extends EventEmitter {
     return { mc: target, from: mc, mods: list?.mods.length ?? 0, online, upgrade: Boolean(mc && target !== mc && await this.newer(target, mc)), older: Boolean(mc && target !== mc && await this.newer(mc, target)), ramGb: memoryFor(total, list?.mods.length ?? 0, free), flow: flowFor(this.pref(total).flow, list?.mods.length ?? 0), auto: this.pref(total).flow === null, totalGb: Math.round(total), freeGb: round(free), maxGb: maxRam(total) };
   }
 
+  /** Dünyayla saklanan ayarlar. pvp, ad, renk ve resim sunucu yeniden açılınca geçerli olur. */
+  async setOwn(o) {
+    const now = this.now;
+    if (!this.active || !now.own) throw new Error('PANEL_KAPALI');
+    now.own = cleanOwnRules({ ...now.own, ...o });
+    await writeAtomic(path.join(now.dir, 'world', OWN_FILE), JSON.stringify(now.own));
+  }
+  /** bytes: 64x64 PNG ya da null (resmi kaldır). */
+  async setIcon(bytes) {
+    const now = this.now, b = bytes === null ? null : Buffer.from(bytes instanceof Uint8Array ? bytes : []), f = this.active && now.own && path.join(now.dir, 'world', ICON_FILE);
+    if (!f) throw new Error('PANEL_KAPALI');
+    if (b && !isIcon(b)) throw new Error('Geçersiz istek.');
+    if (b) await writeAtomic(f, b); else await fs.rm(f, { force: true });
+    now.icon = b;
+  }
+
   // ---- açma ----
   /**
    * o: { kind: 'yeni'|'kayit'|'oda'|'devir', folder, name, mode, difficulty, mc, online, eula, upgrade, plain }; plain: mod listesi olsa da sunucu modsuz açılır (haritalar için)
@@ -187,12 +213,13 @@ export class McServer extends EventEmitter {
           await fs.mkdir(dir, { recursive: true });
           await this.placeWorld(dir, m, o, step);
           now.placed = true;
-          now.trimmed = o.kind === 'oda' ? await this.trim(path.join(dir, 'world'), src.id, (p) => step('Dünya küçültülüyor', p)).catch((e) => { this.note(`kucultme: ${e.message}`); return null; }) : null;
           now.awake = await this.wake(src.id);
           Object.assign(m, { session: D?.mcs.oturum ?? randomUUID(), epoch: D ? D.mcs.sira + 1 : 0 });
           now.share = share;
           now.snap = new Snapshots(dir);
           await now.snap.init(D?.no ?? 0);
+          // İlk yedekten sonra yapılır: silinenler bir sonraki yedekle sunucuyu devralabilecek kişilere de gider.
+          now.trimmed = o.kind === 'oda' ? await this.trim(path.join(dir, 'world'), src.id, (p) => step('Dünya küçültülüyor', p)).catch((e) => { this.note(`kucultme: ${e.message}`); return null; }) : null;
           this.enter(now, 'program');
           const v = await this.versionInfo(m.mc);
           const exe = await this.java({ roots: [...this.javaRoots, path.join(this.mods.dir, 'runtime')], own: path.join(this.dataDir, 'java'), work: this.work, need: v.java, exact: true, fetcher: this.fetcher, download: this.download, step: (t, p) => step(t, p), signal });
@@ -201,7 +228,9 @@ export class McServer extends EventEmitter {
           const run = await this.software(dir, m, v, java, step, signal);
           this.enter(now, 'modlar');
           const count = now.count = await this.placeMods(dir, share, step, signal, now.must);
-          now.flow = flowFor(this.pref().flow, count);
+          const { flow, own } = this.pref();
+          now.flow = flowFor(flow, count);
+          now.chunks = chunksOf(now.flow, m.mc, own);
           const world = path.join(dir, 'world');
           if (this.paired) await this.unrepeat(dir, m, !m.fresh && !D, (p) => step('Dünya temizleniyor', p)).catch((e) => this.note(`corgilib: ${e.message}`));
           // Eşleşmeler yedekle birlikte taşınır; dünya başkasında kapanırsa da herkesin eşyası yerine yazılır.
@@ -210,9 +239,15 @@ export class McServer extends EventEmitter {
           await fs.writeFile(path.join(dir, 'nearlan-oyuncu.json'), JSON.stringify(m.pairs));
           const rules = await fs.readFile(path.join(world, 'level.dat')).then(readRules).catch(() => ({ difficulty: DIFFICULTY.includes(o.difficulty) ? o.difficulty : 'normal', gamemode: MODES.includes(o.mode) ? o.mode : 'survival', hardcore: false }));
           Object.assign(now, { gamemode: rules.gamemode, hardcore: rules.hardcore });
+          now.own = cleanOwnRules(await fs.readFile(path.join(world, OWN_FILE), 'utf8').then(JSON.parse).catch(() => null));
+          now.icon = await fs.readFile(path.join(world, ICON_FILE)).then((b) => (isIcon(b) ? b : null), () => null);
+          now.ownRun = { ...now.own, icon: now.icon };
+          now.hasPvp = !atLeast(m.mc, '1.21.9'); // yeni sürümlerde oyunun kuralıdır
+          const sign = path.join(dir, 'server-icon.png');
+          if (now.icon) await fs.writeFile(sign, now.icon); else await fs.rm(sign, { force: true }); // yoksa Minecraft dünyanın kendi resmini gösterir
           await fs.writeFile(path.join(dir, 'server.properties'), properties(await fs.readFile(path.join(dir, 'server.properties'), 'utf8').catch(() => ''), {
-            'server-ip': bindIp, 'server-port': port, 'level-name': 'world', 'online-mode': m.online, 'enforce-secure-profile': false, 'max-players': 10, motd: `Nearlan: ${m.name}`, 'spawn-protection': 0, 'enable-rcon': false, 'enable-query': false, 'enable-jmx-monitoring': false, 'management-server-enabled': false, 'broadcast-console-to-ops': false,
-            'white-list': false, 'allow-flight': true, 'sync-chunk-writes': false, ...distances(now.flow, m.mc), 'pause-when-empty-seconds': now.awake ? 0 : 60, difficulty: rules.difficulty, gamemode: rules.gamemode, hardcore: rules.hardcore, ...(await exists(path.join(world, MAP_MARK)) ? { 'enable-command-block': true } : {}), 'level-seed': m.fresh ? String(o.seed ?? '').slice(0, 40) : '',
+            'server-ip': bindIp, 'server-port': port, 'level-name': 'world', 'online-mode': m.online, 'enforce-secure-profile': false, 'max-players': 10, motd: motdOf(m.name, now.own), 'spawn-protection': 0, 'enable-rcon': false, 'enable-query': false, 'enable-jmx-monitoring': false, 'management-server-enabled': false, 'broadcast-console-to-ops': false,
+            'white-list': false, 'allow-flight': true, 'sync-chunk-writes': false, ...distances(now.chunks, m.mc), 'pause-when-empty-seconds': now.awake ? 0 : 60, difficulty: rules.difficulty, gamemode: rules.gamemode, hardcore: rules.hardcore, ...(now.hasPvp ? { pvp: now.own.pvp } : {}), ...(await exists(path.join(world, MAP_MARK)) ? { 'enable-command-block': true } : {}), 'level-seed': m.fresh ? String(o.seed ?? '').slice(0, 40) : '',
           }));
           await fs.writeFile(path.join(dir, 'eula.txt'), 'eula=true\n'); // kişi Nearlan'da koşulları kabul etti
           await allow?.(java);
@@ -693,7 +728,7 @@ export class McServer extends EventEmitter {
   }
   /** Oyunun yerel ağ listesinde görünsün diye Minecraft'ın kendi duyurusu taklit edilir; yalnızca sanal ağ kartından gider. */
   announce(now) {
-    const s = dgram.createSocket({ type: 'udp4', reuseAddr: true }), msg = Buffer.from(`[MOTD]Nearlan: ${now.m.name}[/MOTD][AD]${now.port}[/AD]`);
+    const s = dgram.createSocket({ type: 'udp4', reuseAddr: true }), msg = Buffer.from(`[MOTD]${motdOf(now.m.name, now.own)}[/MOTD][AD]${now.port}[/AD]`);
     s.on('error', () => {});
     s.bind(0, now.bindIp, () => {
       try { s.setMulticastInterface(now.bindIp); s.setMulticastTTL(4); } catch { return; }

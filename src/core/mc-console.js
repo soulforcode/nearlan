@@ -3,10 +3,16 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { atLeast } from './world-info.js';
 
 export const LEVELS = ['peaceful', 'easy', 'normal', 'hard'], GAME_MODES = ['survival', 'creative', 'adventure', 'spectator'];
 /** Kuralların 1.21.11'den sonraki ve önceki adı; sunucu hangisini tanırsa o kullanılır. */
-const RULES = { esya: ['keep_inventory', 'keepInventory'], zarar: ['mob_griefing', 'mobGriefing'], gun: ['advance_time', 'doDaylightCycle'], dogma: ['spawn_mobs', 'doMobSpawning'] };
+const RULES = { esya: ['keep_inventory', 'keepInventory'], zarar: ['mob_griefing', 'mobGriefing'], gun: ['advance_time', 'doDaylightCycle'], dogma: ['spawn_mobs', 'doMobSpawning'], uyku: ['players_sleeping_percentage', 'playersSleepingPercentage'], hayalet: ['spawn_phantoms', 'doInsomnia'], ates: ['fire_spread_radius_around_player', 'doFireTick'], pvp: ['pvp'] };
+/** Kuralın çıktığı sürüm; daha eskisine sorulmaz. */
+const SINCE = { uyku: '1.17', hayalet: '1.15', pvp: '1.21.9' };
+/** Sayı tutan kurallar da ekranda aç-kapa görünür. uyku: uyuması gereken yüzde (10 kişilik sunucuda %10 bir kişidir), ates: oyuncunun çevresinde yayıldığı uzaklık. */
+const isOn = (k, v) => (k === 'uyku' ? Number(v) <= 10 : k === 'ates' ? v !== 'false' && v !== '0' : v === 'true');
+const ruleValue = (k, name, on) => (k === 'uyku' ? (on ? 1 : 100) : name === 'fire_spread_radius_around_player' ? (on ? 128 : 0) : on);
 const DIM = { 'minecraft:overworld': 0, 'minecraft:the_nether': 1, 'minecraft:the_end': 2, 0: 0, '-1': 1, 1: 2 };
 export const LINE = /^\[[^\]]*\] \[[^\]]*\](?: \[[^\]]*\])?: (?:System chat: )?(.*)$/; // 26.4 sunucu yanıtlarının başına "System chat:" yazar
 const NUM = '(-?\\d[\\d.]*(?:E-?\\d+)?)d?', POS = new RegExp(`^\\[${NUM}, ?${NUM}, ?${NUM}\\]$`);
@@ -40,7 +46,7 @@ export class McConsole extends EventEmitter {
   /** Zorluk, kurallar, oyuncular ve yetkililer. */
   refresh() {
     if (!this.running) return;
-    this.ask('list', 'difficulty', ...Object.entries(RULES).flatMap(([k, n]) => (this.names[k] ? [this.names[k]] : n).map((x) => `gamerule ${x}`)));
+    this.ask('list', 'difficulty', ...Object.entries(RULES).filter(([k]) => !SINCE[k] || atLeast(this.mc.now?.m?.mc, SINCE[k])).flatMap(([k, n]) => (this.names[k] ? [this.names[k]] : n).map((x) => `gamerule ${x}`)));
     if (this.people.size) this.modes();
     this.readOps().catch(() => {});
   }
@@ -82,8 +88,8 @@ export class McConsole extends EventEmitter {
     if ((m = /^There are (\d+)(?: of a max(?: of)? |\/)\d+ players online:\s*(.*)$/.exec(line))) { this.listed(m[2], Number(m[1])); return 'list'; }
     if ((m = /^(.{1,60}?) has the following entity data: (.*)$/.exec(line))) { const p = this.who(m[1]); if (p) this.data(p, m[2]); return 'data'; }
     if ((m = /^The difficulty is (\w+)$|^The difficulty has been set to (\w+)$/.exec(line))) { const v = (m[1] ?? m[2]).toLowerCase(); if (LEVELS.includes(v) && v !== this.level) { this.level = v; this.changed(); } return 'difficulty'; }
-    if ((m = /^Game ?rule (?:minecraft:)?(\w+) is (?:currently|now|already) set to:? (\w+)$/i.exec(line))) {
-      const k = Object.keys(RULES).find((x) => RULES[x].includes(m[1])), v = m[2] === 'true';
+    if ((m = /^Game ?rule (?:minecraft:)?(\w+) is (?:currently|now|already) set to:? (-?\w+)$/i.exec(line))) {
+      const k = Object.keys(RULES).find((x) => RULES[x].includes(m[1])), v = isOn(k, m[2]);
       if (k) { this.names[k] = m[1]; if (this.rules[k] !== v) { this.rules[k] = v; this.changed(); } }
       return 'gamerule';
     }
@@ -129,11 +135,11 @@ export class McConsole extends EventEmitter {
     if (!this.running) return false;
     const player = () => { if (!NAME.test(name ?? '') || !this.people.has(name)) throw new Error('OYUNCU_YOK'); return name; };
     const one = (list) => { if (!list.includes(value)) throw new Error('Geçersiz istek.'); return value; };
-    const rule = () => { if (!this.names[is] || typeof value !== 'boolean') throw new Error('Geçersiz istek.'); return `gamerule ${this.names[is]} ${value}`; };
+    const rule = () => { if (!this.names[is] || typeof value !== 'boolean') throw new Error('Geçersiz istek.'); return `gamerule ${this.names[is]} ${ruleValue(is, this.names[is], value)}`; };
     const run = {
       zorluk: () => [`difficulty ${one(LEVELS)}`], tur: () => { one(GAME_MODES); this.mc.now.gamemode = value; return [`defaultgamemode ${value}`, ...(this.people.size ? [`gamemode ${value} @a`] : [])]; },
       kisiTur: () => [`gamemode ${one(GAME_MODES)} ${player()}`], at: () => [`kick ${player()}`], yetki: () => [`${value === true ? 'op' : 'deop'} ${player()}`],
-      esya: () => [rule()], zarar: () => [rule()], gun: () => [rule()], saat: () => [`time set ${one(['day', 'night'])}`], hava: () => [`weather ${one(['clear', 'rain', 'thunder'])}`],
+      esya: () => [rule()], zarar: () => [rule()], gun: () => [rule()], uyku: () => [rule()], hayalet: () => [rule()], ates: () => [rule()], pvp: () => [rule()], saat: () => [`time set ${one(['day', 'night'])}`], hava: () => [`weather ${one(['clear', 'rain', 'thunder'])}`],
       yaz: () => { const s = String(value ?? '').replace(/[\p{Cc}§]/gu, ' ').trim().slice(0, 200); return s ? [`say ${s}`] : []; }, kaydet: () => ['save-all'],
     };
     if (!Object.hasOwn(run, is)) throw new Error('Geçersiz istek.');

@@ -41,7 +41,7 @@ export async function hashFile(file, algorithm) {
   return h.digest('hex');
 }
 
-const SMALL = 64 * 1024, MAX_SUMS = 4000;
+const SMALL = 64 * 1024, MAX_SUMS = 4000, FRESH = 1000; // dosya saati art arda iki yazmayı ayıramayabilir; yeni yazılan dosyanın özeti saklanmaz
 const sums = new Map();
 const keyOf = (algorithm, s) => `${algorithm}|${s.dev}|${s.ino}|${s.size}|${s.mtimeNs}`;
 /** Dosyanın özeti. Dosya değişmediyse yeniden okunmaz: yüzlerce modda her tıklama yüzlerce MB okumasın. */
@@ -51,7 +51,7 @@ export async function sumOf(file, algorithm = 'sha512') {
   const key = keyOf(algorithm, s), known = sums.get(key);
   if (known) return known;
   const sum = await hashFile(file, algorithm), now = await fs.stat(file, { bigint: true }).catch(() => null);
-  if (now && keyOf(algorithm, now) === key) { // okurken değişmediyse
+  if (now && keyOf(algorithm, now) === key && Math.abs(Date.now() - Number(now.mtimeMs)) > FRESH) { // okurken değişmediyse
     if (sums.size >= MAX_SUMS) sums.delete(sums.keys().next().value);
     sums.set(key, sum);
   }

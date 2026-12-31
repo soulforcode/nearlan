@@ -27,3 +27,10 @@ export function compareWorld(L, R, changed) {
 }
 /** Yeni sürüm, odadakinin devamı mı? */
 export const continues = (next, cur) => next.id === cur.id && next.rev !== cur.rev && next.hist.includes(cur.rev);
+
+/** a sürümü b ya da daha yeni mi? 26.1 gibi yeni adlar 1.x'ten büyüktür. */
+export function atLeast(a, b) {
+  const p = (s) => { const n = String(s ?? '').split(/[.-]/).map((x) => parseInt(x, 10)); return n.map((x) => (Number.isFinite(x) ? x : 0)); }, [x, y] = [p(a), p(b)];
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return true;
+}
