@@ -42,6 +42,7 @@ import { FileShare } from '../core/file-share.js';
 import { WorldManager } from '../core/worlds.js';
 import { EULA, McServer, cleanPrefs, freePort } from '../core/mc-server.js';
 import { SafeShutdown } from '../core/shutdown.js';
+import { gameWords } from '../core/game-words.js';
 import { McPanel } from '../core/mc-panel.js';
 import { ModGuard } from '../core/mod-scan.js';
 import { McGuide } from '../core/mc-guide.js';
@@ -186,6 +187,14 @@ function start() {
   const pics = new ChatPics({ dataDir, files, shrink, fetch: (...a) => friends.node.fetch(...a) });
   const myMove = () => { const m = cleanPhoto(settings.photo) && cleanMove(settings.move); return m && moving.has(m.key) ? m : null; };
   const moving = new Moving({ dataDir, fetch: (...a) => friends.node.fetch(...a), mine: () => cleanMove(settings.move)?.key ?? null, changed: () => push() });
+  const nightPic = async (b, dir) => {
+    const buf = Buffer.from(b ?? []), d = new Date(), p = (n) => String(n).padStart(2, '0');
+    if (picType(buf) !== 'image/png' || buf.length > 8 * 1024 * 1024) throw new Error('Geçersiz istek.');
+    await fs.mkdir(dir, { recursive: true });
+    const f = path.join(dir, `nearlan-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`);
+    await fs.writeFile(f, buf);
+    return f;
+  };
   /** Odadakilerin hareketli fotoğrafları arkada iner; kapatan hiç indirmez. */
   const wantMoves = () => { const a = session?.agent; if (a?.room && settings.motion !== false) moving.want(a.room.members.filter((m) => m.move && m.online && m.id !== a.self?.id).map((m) => ({ key: m.move.key, peer: m.peer }))).catch((e) => note(`hareketli: ${e.message}`)); };
   const shots = new Shots({ dir: () => path.join(mods.dir, 'screenshots'), on: () => session?.agent?.room?.kind === 'minecraft' && session.agent.room.level >= 5 });
@@ -203,7 +212,7 @@ const icons = new ItemIcons({ assets: () => path.join(mods.dir, 'assets'), jars:
   const map = new RoomMap({ dataDir, mc, con, worlds, guide, getAgent: () => session?.agent ?? null, note: (l) => note(l), me: () => ({ ad: settings.mapName ?? settings.faceName, gizli: settings.mapHide === true }), fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o) });
   const lag = new McLag({ dataDir, mc, servers, note: (l) => note(l) });
   const quick = Number(process.env.NEARLAN_PANEL_MS) || 0; // yalnız denemede: ölçümler sık yapılır, uyarı beklemez
-const panel = new McPanel({ ...(quick ? { speedMs: quick, bagMs: 2 * quick, warmMs: 5000, bossMs: 20000 } : {}), dataDir, bosses: new BossBook({ dataDir, note: (l) => note(l) }), titles: async (dir) => new Map((await indexMods(dir, hand.jars)).filter((j) => j.name).map((j) => [j.file, j.name])), lag, mc, con, servers, map, time, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o),
+const panel = new McPanel({ ...(quick ? { speedMs: quick, bagMs: 2 * quick, warmMs: 5000, bossMs: 20000, nightSec: 0, games: { stepMs: 300, nearMs: 200, minute: 6000, headMs: 3000, hideMs: 3000, hintMs: 4000, lastMs: 6000, endMs: 3000, homeMs: 1000, loadMs: 200 }, crate: { loadMs: 300 } } : {}), gameText: gameWords(t), dataDir, bosses: new BossBook({ dataDir, note: (l) => note(l) }), titles: async (dir) => new Map((await indexMods(dir, hand.jars)).filter((j) => j.name).map((j) => [j.file, j.name])), lag, mc, con, servers, map, time, worlds, getAgent: () => session?.agent ?? null, note: (l) => note(l), fetchFrom: (peer, req, o) => friends.node.fetch(peer, req, o),
     setPref: (o) => actions.mcAyar(o), words: { temizlik: () => t`Yerdeki eşyalar 1 dakika sonra silinecek. Lazım olanları topla.`, birazdan: () => t`Yerdeki eşyalar 10 saniye sonra silinecek.` },
     notify: (kind, name) => (kind === 'takildi' ? attention(t`${name} oyuna giremiyor`, t`Girer girmez düşüyor. Güvenli yere almak için Nearlan'ı aç.`) : kind === 'dondu' ? attention(t`Sunucu donmuş olabilir`, t`Bir süredir yanıt vermiyor. Yeniden başlatmak için Nearlan'ı aç.`) : attention(t`Sunucu yavaşladı`, t`Nedenini Sunucu Paneli'nden görebilirsin.`)) });
   // ---- mod araçları ----
@@ -285,7 +294,7 @@ function view() {
     return {
       app: { version: app.getVersion(), dataDir, store: inStore },
       settings: { round: settings.round === true, frame: cleanFrame(settings.frame), move: myMove(), motion: settings.motion !== false, party: PARTIES.includes(settings.party) ? settings.party : 'konfeti', first: settings.guide !== true && !settings.name, name: settings.name, mode: settings.mode, kind: settings.kind, lang: langNow(), theme: settings.theme, modView: settings.modView, icon: settings.icon, tray: settings.tray, autostart: settings.autostart, links: settings.links, presence: settings.presence, sounds: settings.sounds, skin: skinNow(), mcTheme: settings.mcTheme, pixelText: settings.pixelText, photo: cleanPhoto(settings.photo), face: cleanFace(settings.face), faceName: settings.faceName, discordReady: discord.available },
-      link: link !== null, designs: designs.view(), looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), modCheck: check.view(), clashes: check.clashView(), mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView(), sp: panel.view(), last: settings.lastWorld ?? null }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
+      link: link !== null, designs: designs.view(), looks: looks.view(), time: time.view(), stats: stats.view(), crash: crash.view(), modCheck: check.view(), clashes: check.clashView(), recap: panel.night.result, mc: { ...mc.view(), eula: settings.eula === true, prefs: cleanPrefs(settings.mc ?? {}), panel: panelView(), sp: panel.view(), last: settings.lastWorld ?? null }, launcher: { list: launchers.map(({ id, name, own }) => ({ id, name, own })), pick: choose(launchers, settings.launcher)?.id ?? null }, handover: handover.view(), shaderMod: mods.state.mods.some((m) => Object.values(SHADER_MODS).includes(m.project)),
       safe: safe.view(), config: config.view(), usage, hook: webhook.view(),
       update, friends: friends.node ? friends.view() : null, worlds: worlds.view(),
       engine, notice, joining, asking: arriving?.stage === 'izin' ? arriving.waiting : null, power: power.view(), shot: shots.view(), storage: storage.view(),
@@ -507,6 +516,7 @@ function view() {
     OYUNCU_YOK: 'Bu oyuncu artık oyunda değil.', OYUNDA_YOK: 'Oyunda göstermek için önce sunucuya gir.', YOL_OLMAZ: 'Bu Minecraft sürümünde oyunda yol gösterilemiyor.', HARITA_YOK: 'Haritanın bu kısmı şu an alınamıyor.', ISARET_COK: 'Çok fazla yer işaretlendi. Eskilerden birkaçını sil.', ISARET_SINIR: 'Herkesin gördüğü en çok 10 yer işaretleyebilirsin. Eskilerden birini sil ya da "Sadece ben göreyim"i seç.',
     HABER_ADRES: 'Bu bir Discord webhook adresi değil ya da silinmiş. Discord\'dan yeniden kopyala.', HABER_GITMEDI: 'Discord\'a ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', HABER_SAKLANMADI: 'Adres bu bilgisayarda güvenle saklanamadı, bu yüzden kaydedilmedi.',
     AYAR_YOK: 'Bu ayar dosyası bulunamadı.', AYAR_OKUNAMADI: 'Bu ayar dosyası okunamadı.', AYAR_DEGISTI: 'Bu ayarlar az önce değişti. Yeniden açıp bak.', AYAR_DEGER: 'Bu değer bu ayara yazılamaz.', AYAR_JSON: 'Yazıda bir hata var, bu hâliyle mod açılmaz. Kaydedilmedi.', TARAMA_DURDU: null, TARAMA_DUNYA: 'Bakılacak bir dünya bulunamadı. Önce sunucuyu bir kez açıp kapat.', ISARET_BASKASININ: 'Bu yeri yalnızca işaretleyen, oda sahibi ya da sunucuyu açan silebilir.', GECERSIZ: 'Geçersiz istek.',
+    OYUN_SURUYOR: 'Şu an bir oyun sürüyor. Bitince ya da durdurunca yeniden dene.', OYUN_SURUM: 'Bu Minecraft sürümünde oyun oynatılamıyor. En az 1.16 olmalı.', OYUN_PVP: 'Bu oyun için oyuncular birbirine vurabilmeli. Dünya ayarları sekmesinden aç.', OYUN_BARIS: 'Barışçıl zorlukta zombi çıkmaz. Zorluğu değiştirip yeniden dene.', OYUN_AZ: 'Bu oyun için oyunda yeterli kişi yok.', OYUN_YOK: 'Şu an süren bir oyun yok.', SANDIK_VAR: 'Bir erzak sandığı zaten bekliyor.', SANDIK_KIMSE: 'Sandığın düşmesi için normal dünyada en az bir kişi olmalı.', SANDIK_YER: 'Sandık için uygun bir yer bulunamadı. Yeniden dene.',
     DEVIR_YOK: 'Sunucuyu devralmaya hazır kimse yok.',
     MOD_SAYFA_YOK: 'Bu sayfa Modrinth\'te artık yok.', SKIN_AD: 'Minecraft adı en çok 16 harf olur; yalnızca İngilizce harf, rakam ve alt çizgi içerir.', SKIN_YOK: 'Bu adla orijinal bir Minecraft hesabı yok. Aşağıdan hazır bir yüz seçebilirsin.', SKIN_HAZIR: 'Bu hesabın kendi görünüşü yok, oyunun hazır görünüşünü kullanıyor. Aşağıdan bir yüz seçebilirsin.',
     SKIN_BAGLANTI: 'Minecraft\'a ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.', SKIN_BOZUK: 'Bu resim bir Minecraft görünüşü değil. 64x64 ya da 64x32 piksellik .png dosyası seç.',
@@ -819,6 +829,7 @@ function view() {
       if (!mc.now?.m || servers.status !== 'calisiyor') throw new Error('PANEL_KAPALI');
       const { online } = mc.now.m, { plain } = mc.now;
       if (con.people.size && panel.canSweep && !panel.hung) { panel.tell(t`Sunucu yeniden başlatılıyor. Birazdan yeniden girebilirsin.`); await new Promise((r) => setTimeout(r, 4000)); }
+      panel.night.skip = true; // yeniden başlatmak gecenin sonu değildir
       await need().agent.stopServer();
       while (mc.active) await new Promise((r) => setTimeout(r, 100));
       await actions.mcAc({ kind: 'oda', online, plain, eula: settings.eula === true });
@@ -851,6 +862,14 @@ function view() {
     /** Sunucu Paneli: sunucu buradaysa buradan, değilse izin veren arkadaştan. */
     spBak: (o) => panel.see(o),
     spYap: (o) => panel.press(o),
+    // Gecenin özeti: resmi pencere çizer, yalnız düğmeye basılınca gider ya da kaydedilir.
+    geceGizle: () => panel.night.hide(),
+    geceGonder: async (b) => {
+      const a = need().agent;
+      if (!(a.room?.level >= 5)) throw new Error('Oda sahibinin Nearlan sürümü eski. Bunun için onun da son sürüme geçmesi gerekiyor.');
+      a.offerFile(await files.offer(await nightPic(b, path.join(dataDir, 'gecici', 'gece'))));
+    },
+    geceKaydet: async (b) => { const f = await nightPic(b, process.env.NEARLAN_INDIRILEN || app.getPath('downloads')); if (!process.env.NEARLAN_GIZLI) shell.showItemInFolder(f); return path.basename(f); },
     esyaResim: (id) => icons.get(id),
     esyaAd: (ids) => icons.names(ids, GAME_LANG[langNow()] ?? 'en_us'),
     canliAd: (ids) => icons.names(ids, GAME_LANG[langNow()] ?? 'en_us', ['entity']),
