@@ -86,6 +86,8 @@ Pick a ready-made look or make one with a live preview. Use a picture or a short
 - Open your own world, a map you downloaded or a new world. Maps can run without mods.
 - A welcome kit for newcomers, crowded places, who played how much, and the bosses your mods add.
 - Prepares the map while nobody plays, and removes far places nobody uses.
+- Eight mini games without mods, such as Hunt, Zombie Waves and Sumo. Everyone goes back to their place when a game ends.
+- Supply chests that fill with items from the server's own mods, and a recap card when the night is over.
 - Helps a player who is stuck in a portal or a wall.
 
 **The app**
