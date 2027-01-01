@@ -52,13 +52,14 @@ export class McConsole extends EventEmitter {
   }
   later(ms = 700) { clearTimeout(this.soon); this.soon = setTimeout(() => this.refresh(), ms); this.soon.unref?.(); }
   modes() { if (this.blind) return; this.asked = 'tur'; this.ask('execute as @a run data get entity @s playerGameType'); }
-  /** Oyuncuların yerleri. Yanıtlar günlükten okunur. */
-  look() {
+  /** Oyuncuların yerleri. Yanıtlar günlükten okunur. often: saniyede birkaç kez soruluyor, boyut üç seferde bir yeter. */
+  look(often = false) {
     if (!this.running || this.blind || !this.people.size) return;
     this.asked = 'yer';
     for (const p of this.probed) p.seen = true; // ölüm yeri soruldu ve yanıtı geldi: bundan sonra değişirse yeni ölmüştür
-    this.probed = this.turn % 3 ? [] : [...this.people.values()];
-    this.ask('execute as @a run data get entity @s Pos', 'execute as @a run data get entity @s Dimension', ...(this.turn++ % 3 ? [] : ['execute as @a run data get entity @s LastDeathLocation']));
+    const third = this.turn++ % 3 === 0;
+    this.probed = third ? [...this.people.values()] : [];
+    this.ask('execute as @a run data get entity @s Pos', ...(third || !often ? ['execute as @a run data get entity @s Dimension'] : []), ...(third ? ['execute as @a run data get entity @s LastDeathLocation'] : []));
   }
   async readOps() {
     const { now } = this.mc, l = await fs.readFile(path.join(now.dir, 'ops.json'), 'utf8').then(JSON.parse).catch(() => []);

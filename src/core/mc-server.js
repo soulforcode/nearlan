@@ -98,6 +98,7 @@ export class McServer extends EventEmitter {
     Object.assign(this, { dataDir, root: path.join(dataDir, 'sunucular', 'minecraft'), work: path.join(dataDir, 'sunucular', '.kurulum'), mods, finder, worlds, servers, guard, javaRoots, fetcher, download, text, runInstall, java, onWorld, note, prefs, specs });
     this.now = null; // çalışan sunucu: { dir, m, port, bindIp }
     this.trim = async () => null; // sunucu başlamadan önce onaylı dünya küçültmesini ve boyut yenilemesini yapar (mc-panel.js)
+    this.closing = async () => {}; // sunucu kapanınca, dünya yerine konmadan önce (gecenin özeti)
     this.wake = async () => false; // sunucu boşken de uyanık kalsın mı
     this.problem = null; // son açılışta çöktüyse nedeni
     this.skip = new Set(); // sunucuda kapatılan modlar
@@ -827,6 +828,7 @@ export class McServer extends EventEmitter {
       if (!ok) { if (now.placed) await this.drop(now); return; }
       if (!now.dir || !now.m?.dirty) return;
       await this.late(now).catch((e) => this.note(`sunucu: ${e.message}`));
+      await this.closing(now).catch((e) => this.note(`ozet: ${e.message}`));
       if (now.passing) {
         await now.saving?.catch(() => {});
         try { now.last = await now.snap.take(); return; } catch (e) { this.note(`son yedek alinamadi: ${e.message}`); } // devredilemez, dünya burada yerine konur

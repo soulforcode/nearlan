@@ -4,7 +4,7 @@ import { guideLine, xaeroText } from './route.js';
 
 const NAME = /^\w{1,16}$/, LONGEST = 2 * 60 * 60000;
 /** Harfler konsoldan bozulmadan geçsin diye kaçışlı yazılır. */
-const json = (text) => JSON.stringify({ text }).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+export const json = (text) => JSON.stringify({ text }).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 export class McGuide extends EventEmitter {
   constructor({ con, everyMs = 1500, now = Date.now }) {
