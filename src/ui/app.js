@@ -8,6 +8,7 @@ import { createCrash } from './crash.js';
 import { createMcServer } from './mc-server.js';
 import { createPlay } from './play.js';
 import { createMap } from './map.js';
+import { createRecap } from './recap.js';
 import { createServerPanel } from './server-panel.js';
 import { createFaces } from './faces.js';
 import { createPictures } from './pictures.js';
@@ -178,7 +179,8 @@ const maker = createMaker(shared);
 const sounds = createSounds(shared);
 const sizeOf = (b) => (b >= 1e9 ? `${nf(b / 1e9, 1)} GB` : b >= 1e6 ? `${nf(b / 1e6)} MB` : `${nf(Math.max(1, b / 1e3))} KB`);
 const modTools = createModTools({ ...shared, openSlow: () => crash.openSlow() }), guard = shared.guard = createModGuard(shared);
-const worldMap = createMap({ ...shared, morph }), panel = createServerPanel({ ...shared, pickItem: modTools.openRecipes, map: worldMap, openMap: () => openMap(), sizeOf, twoSizes: (a, b) => twoSizes(a, b), openPanel });
+const recap = createRecap(shared);
+const worldMap = createMap({ ...shared, morph }), panel = createServerPanel({ ...shared, recapCard: recap.card, pickItem: modTools.openRecipes, map: worldMap, openMap: () => openMap(), sizeOf, twoSizes: (a, b) => twoSizes(a, b), openPanel });
 const pictures = createPictures({ ...shared, dialog: document.getElementById('buyuk'), size: sizeOf }), storage = createStorage(shared);
 const crash = createCrash({ ...shared, addMod: (m) => mods.addMod(m), searchMod: (q) => { openPage('modlar'); mods.search(q); }, byHand: (q) => { if (ui.page !== 'modlar') openPage('modlar'); act('elleBekle', q); } });
 const mcServer = createMcServer({ ...shared, crash, bold, findMaps: () => { openPage('modlar'); mods.open('harita'); } });
@@ -223,7 +225,7 @@ const setupInfo = () => [V.engine.progress !== null && h('div.bolum', {}, h('p.k
 const firstRun = createFirstRun({ ...shared, form, map, isMc, setupInfo, enter, joinLink, settingsButton });
 function welcome() {
   const busy = V.joining || ui.busy.has('giris');
-  return [railLook() ? pageTitle('Nearlan', guideButton(), langPicker()) : h('header.ust', {}, brand(), h('div.itici'), guideButton(), settingsButton(), langPicker()), h('div.giris', {}, V.update && h('div.tamsatir', {}, updateBar()), (V.crash?.last || V.modCheck?.length > 0) && h('div.tamsatir', {}, crash.card(), crash.missing()),
+  return [railLook() ? pageTitle('Nearlan', guideButton(), langPicker()) : h('header.ust', {}, brand(), h('div.itici'), guideButton(), settingsButton(), langPicker()), h('div.giris', {}, V.update && h('div.tamsatir', {}, updateBar()), (V.crash?.last || V.modCheck?.length > 0) && h('div.tamsatir', {}, crash.card(), crash.missing()), V.recap && h('div.tamsatir', {}, recap.card()),
     h('section.tanit', {},
       map(DEMO, { ranking: DEMO_MS, hostId: '0' }),
       h('h1', {}, t`Uzaktayken de aynı ağda`),
@@ -558,6 +560,7 @@ function roomScreen(S) {
       updateBar(),
       !settled && kind,
       crash.card(),
+      recap.card(),
       isMc() && crash.missing(),
       isMc() && [modTools.note(), modTools.offer(), mods.notice(S, openMods)],
       worldFirst && together.worldCard(S, R),

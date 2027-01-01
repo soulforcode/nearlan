@@ -197,8 +197,8 @@
   .secim button { grid-template-columns: 26px minmax(0, 1fr); padding: 14px 16px 18px; }
   .secim button > .kucuk, .secenekler button > .kucuk, .oyun > .kucuk { font: 400 13px/1.5 "Segoe UI Variable Text", "Segoe UI", sans-serif; }
   .secim button b, .secenekler b, .oyun b, .gorunum b { font-weight: inherit; }
-  :is(.secim, .secenekler, .oyunlar) button.secili { background: var(--cim); outline: 0; box-shadow: inset 0 -4px 0 #0000002e; color: #fff; }
-  :is(.secim, .secenekler, .oyunlar) button.secili :is(.soluk, .ikon) { color: #fff; }
+  :is(.secim, .secenekler, .oyunlar, .oyunsec) button.secili { background: var(--cim); outline: 0; box-shadow: inset 0 -4px 0 #0000002e; color: #fff; }
+  :is(.secim, .secenekler, .oyunlar, .oyunsec) button.secili :is(.soluk, .ikon) { color: #fff; }
   .sonra li::before { background: var(--y2); }
 
   /* ---- bölümler, sekmeler, küçük seçimler ---- */
@@ -315,6 +315,10 @@
   .sp-ic { padding: 14px 40px 48px 28px; }
   .sp-ic > * { max-width: none; }
   .sp-kart { gap: 12px; padding: 20px 24px; }
+  .oyunsec button { background: var(--y1); --n: 6px; }
+  .gecekart, .gecedort > div { border: 0; --n: 6px; clip-path: polygon(0 var(--n), var(--n) var(--n), var(--n) 0, calc(100% - var(--n)) 0, calc(100% - var(--n)) var(--n), 100% var(--n), 100% calc(100% - var(--n)), calc(100% - var(--n)) calc(100% - var(--n)), calc(100% - var(--n)) 100%, var(--n) 100%, var(--n) calc(100% - var(--n)), 0 calc(100% - var(--n))); }
+  .gecekart b, .gecedort b, .gecead { font: var(--pk) var(--p)/var(--ps) var(--yazitipi); }
+  .gecedort b { font-size: 24px; line-height: 32px; }
   .sp-kart > :is(h3, h2) { font-size: var(--p); }
   .mcserit { display: flex; flex-wrap: wrap; gap: 8px 32px; padding: 0 2px 2px; font-variant-numeric: tabular-nums; }
   .mcserit > span { display: inline-flex; align-items: center; gap: 8px; }
@@ -447,4 +451,13 @@
 }
 @media (max-height: 700px) {
   :root[data-gorunum=minecraft] { .ray { padding: 14px 0 8px; gap: 2px; } .raylogo { width: 30px; height: 30px; margin-bottom: 8px; } }
+}
+/* Dokuz sekmenin adı da kesilmeden sığsın. */
+@media (max-width: 1380px) {
+  :root[data-gorunum=minecraft] .mcsekme:has(> :nth-child(9)) {
+    gap: 18px;
+    .t { font: 600 14px/24px "Segoe UI Variable Text", "Segoe UI", sans-serif; background: none; -webkit-text-fill-color: currentColor; }
+    button { color: var(--soluk); }
+    button.secili { color: var(--ust); }
+  }
 }
