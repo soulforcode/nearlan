@@ -932,6 +932,7 @@ async function mapScenario() {
   await b.js("window.nearlan.yap('mcKomut','gir Defne 127.0.0.1')");
   if (!(await b.js("Boolean(document.querySelector('[data-k=spt-oyuncular]'))"))) await b.click('spac');
   await b.until("window.nearlan.yap('spBak',{tab:'genel'}).then(r=>r.value.people.some(p=>p.name==='Defne'))", 'oyuncu yine panelde', 30000);
+  await gameTour(b, tab, home);
   await tab(b, 'oyuncular');
   await b.click('spo-Defne');
   await b.click('pna-Defne');
@@ -946,6 +947,7 @@ async function mapScenario() {
   await a.until(pixel, 'kapalıyken de harita duruyor');
   check('sunucu kapanınca panel kalktı, harita son hâliyle duruyor', await b.until("!document.querySelector('[data-k=spac]')", 'panel kalktı', 10000).then(() => true, () => false));
   await a.click('geri');
+  await recapTour(a, b);
   // Kaldığı yerden yeniden açılır, sonra "Kaydet ve bilgisayarı kapat" denenir; denemede bilgisayar kapanmaz.
   await b.until("document.querySelector('[data-k=mcdevam]')&&!document.querySelector('[data-k=mcac]').disabled", 'devam düğmesi', 60000);
   check('hesap seçimi hatırlandı', (await b.js("document.querySelector('[data-k=mcdevam]').innerText")).includes('hesapsızlar da girebilir'));
@@ -980,6 +982,67 @@ async function mapScenario() {
 }
 
 /** Harita ve panel resmî Minecraft sunucusuyla. Oyuncu, odanın gerçek bağlantısından giren deneme oyuncusudur; oyun penceresi açılmaz. */
+/** Av: panelden açılır, oyundakiler sohbette hazır der, yakalanınca biter ve herkes eski yerine döner. */
+async function gameTour(b, tab, home) {
+  const say = (l) => b.js(`window.nearlan.yap('mcKomut', ${JSON.stringify(l)})`), games = "window.nearlan.yap('spBak',{tab:'oyunlar'}).then(r=>r.value.games)";
+  for (const l of ['gir Ece 127.0.0.1', 'git Defne 260 70 250 0', 'git Ece 280 70 250 0']) await say(l);
+  await tab(b, 'oyunlar');
+  await b.until("document.querySelector('[data-k=oybaslat]:not([disabled])')", 'oyun başlatılabiliyor', 20000);
+  await b.shot('panel-oyunlar');
+  await b.click('oybaslat');
+  await b.until("document.querySelector('[data-k=oybitir]')", 'hazır bekleniyor', 20000);
+  for (const n of ['Defne', 'Ece']) await say(`de ${n} hazırım`);
+  await b.until(games + ".then(g=>g.now?.phase==='kac')", 'oyun başladı', 40000);
+  const { now } = await b.js(games), run = now.men.find((m) => m.role === 'kacan').name, hunt = now.men.find((m) => m.role === 'avci').name;
+  await say(`git ${run} 330 70 250 0`);
+  await b.until(games + ".then(g=>g.now?.phase==='oyna')", 'av sürüyor', 20000);
+  await b.until("document.querySelector('[data-k^=oyk-]')", 'oyuncular listede', 10000);
+  await b.shot('panel-oyun');
+  await say(`git ${hunt} 331 70 250 0`);
+  await b.until(games + '.then(g=>!g.now&&g.last)', 'oyun bitti', 20000);
+  const { last } = await b.js(games), said = await fs.readFile(path.join(home, 'oyun.txt'), 'utf8');
+  check('av panelden başladı, yakalanınca bitti ve herkes eski yerine döndü', last.side === 'avci' && last.win[0] === hunt && /tp Ece 280 70 250 /.test(said) && /tp Defne 260 70 250 /.test(said) && said.trimEnd().split('\n').some((l) => l === 'worldborder set 59999968'), JSON.stringify(last));
+  // Kendi alanında oynanan oyun: sumo. Alan gökyüzünde kurulur, düşen kaybeder, sonunda alan silinir.
+  await b.until("document.querySelector('[data-k=oy-sumo]')", 'oyun seçimi geri geldi', 20000);
+  await b.click('oy-sumo');
+  await b.click('oy-min-1');
+  await b.shot('panel-sumo-sec');
+  await b.until("document.querySelector('[data-k=oybaslat]:not([disabled])')", 'sumo başlatılabiliyor', 20000);
+  await b.click('oybaslat');
+  await b.until("document.querySelector('[data-k=oysimdi]:not([disabled])')", 'hazır bekleniyor', 40000);
+  await b.click('oysimdi');
+  await b.until(games + ".then(g=>g.now?.phase==='oyna'&&g.now.men.filter(m=>m.role==='oyunda').length===2)", 'sumo sürüyor', 40000);
+  await b.shot('panel-sumo');
+  const loser = 'Ece';
+  for (let i = 0; i < 60 && (await b.js(games + '.then(g=>g.last?.mode)')) !== 'sumo'; i++) { await say(`git ${loser} 260 200 250 0`); await sleep(300); }
+  await b.until(games + '.then(g=>!g.now&&!g.busy)', 'sumo toplandı', 30000);
+  const sumo = (await b.js(games)).last, built = await fs.readFile(path.join(home, 'oyun.txt'), 'utf8');
+  check('sumo panelden başladı, düşen kaybetti, gökyüzündeki alan silindi', sumo.mode === 'sumo' && sumo.win[0] === 'Defne' && built.includes('minecraft:white_concrete') && (await fs.readFile(path.join(home, 'bloklar.txt'), 'utf8')) === '0', JSON.stringify(sumo));
+  // Gecenin özeti için oyunun kendi sayıları.
+  const id = '11111111-2222-3333-8444-555555555555', known = JSON.parse(await fs.readFile(path.join(home, 'usercache.json'), 'utf8').catch(() => '[]'));
+  await fs.writeFile(path.join(home, 'usercache.json'), JSON.stringify([...known, { name: 'Ece', uuid: id }]));
+  for (const [dir, ext, text] of [['data', 'dat', 'x'], ['stats', 'json', JSON.stringify({ stats: { 'minecraft:custom': { 'minecraft:play_time': 400, 'minecraft:walk_one_cm': 420000, 'minecraft:deaths': 3 }, 'minecraft:mined': { 'minecraft:stone': 640 } } })]]) { await fs.mkdir(path.join(home, 'world', 'players', dir), { recursive: true }); await fs.writeFile(path.join(home, 'world', 'players', dir, `${id}.${ext}`), text); }
+}
+/** Gecenin özeti: sunucu kapanınca yalnız açan kişide çıkar; resmi sohbete gider, bilgisayara kaydedilir. */
+async function recapTour(a, b) {
+  await b.until("document.querySelector('[data-k=gece]')", 'özet kartı', 30000);
+  await b.shot('gece-kart');
+  await b.click('gecebak');
+  await b.until("document.querySelector('[data-k=gece-maden]')", 'özet penceresi');
+  await sleep(400); // pencere belirirken çekilmesin
+  await b.shot('gece-pencere');
+  check('özette en çok kırılan blok ve toplam ölüm yazıyor', await b.js("(()=>{const x=[...document.querySelectorAll('dialog .sp-liste li')].map(l=>l.innerText.replace(/\\s+/g,' '));return /640/.test(x[1])&&/En çok: .+, 640/.test(x[1])&&/3$/.test(x[2])})()"), await b.js("document.querySelector('dialog .sp-liste').innerText"));
+  const files = "window.nearlan.yap('durum').then(r=>r.value.session.chat.filter(c=>/^nearlan-.*\\.png$/.test(c.file?.name??'')).length)", was = await a.js(files);
+  await b.click('gecegonder');
+  check('özetin resmi arkadaşın sohbetine düştü', await a.until(files + '.then(n=>n>' + was + ')', 'resim geldi', 30000).then(() => true, () => false), JSON.stringify((await a.state()).session.chat.slice(-2)).slice(0, 300));
+  await b.click('gecekaydet');
+  const dir = path.join(b.data, 'inen'), saved = async () => (await fs.readdir(dir)).filter((x) => /^nearlan-.*\.png$/.test(x));
+  for (let i = 0; i < 40 && !(await saved()).length; i++) await sleep(250);
+  check('özet resim olarak kaydedildi', (await saved()).length === 1 && (await fs.stat(path.join(dir, (await saved())[0]))).size > 5000);
+  await b.click('pencere-kapat');
+  await b.click('gecegizle');
+  check('özet kapatılınca kalkıyor, arkadaşta hiç çıkmadı', await b.until("!document.querySelector('[data-k=gece]')", 'kart kalktı', 10000).then(() => true, () => false) && !(await a.js("Boolean(document.querySelector('[data-k=gece]'))")));
+}
 async function realMapScenario() {
   if (!process.argv.includes('--eula')) throw new Error('Gerçek sunucu için Minecraft kullanım koşullarını (EULA) kabul etmelisin: --eula');
   const want = arg('surum', null), P = (x) => `window.nearlan.yap('durum').then(r=>{const S=r.value,P=S.mc.panel;return P&&(${x})})`, pixel = "(()=>{const c=document.querySelector('.dh canvas');return c&&c.width>300&&c.getContext('2d').getImageData(c.width>>1,c.height>>1,1,1).data[3]===255})()";
