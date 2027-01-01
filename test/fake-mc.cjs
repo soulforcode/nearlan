@@ -38,8 +38,67 @@ const say = (t) => console.log(`[12:00:00] [Server thread/INFO]: ${t}`), reply =
 const s = net.createServer((c) => { c.on('error', () => {}); c.on('data', () => c.write('{}')); });
 s.listen(Number(conf['server-port']), conf['server-ip'], () => say('Done (1.234s)! For help, type "help"'));
 /** Panelin ve haritanın soruları: gerçek sunucunun (26.4) yanıt biçimiyle. */
-const men = new Map(), rules = { keep_inventory: false, mob_griefing: true, advance_time: true, spawn_mobs: true, players_sleeping_percentage: 100, spawn_phantoms: true, fire_spread_radius_around_player: 128, pvp: true };
+const men = new Map(), rules = { keep_inventory: false, mob_griefing: true, advance_time: true, spawn_mobs: true, players_sleeping_percentage: 100, spawn_phantoms: true, fire_spread_radius_around_player: 128, pvp: true, immediate_respawn: false };
 let lying = 0;
+/** Mini oyunlar ve erzak sandığı: dünya sınırı, üstteki çubuk, etkiler, sandık. */
+const border = { size: 59999968, x: 0, z: 0 }, bars = new Map(), blocks = new Map();
+const stands = new Map(), mobs = [];
+/** Dolu bloklar tek tek tutulur; kutu doldurma ve silme sayıyla yanıtlanır. */
+const solid = new Map(), chests = new Map();
+const cells = (p) => { const l = []; for (let x = p[0]; x <= p[3]; x++) for (let y = p[1]; y <= p[4]; y++) for (let z = p[2]; z <= p[5]; z++) l.push(`${x} ${y} ${z}`); return l; };
+const stacks = (s) => { const l = []; let d = 0, a = 0; for (let i = 1; i < s.length - 1; i++) { if (s[i] === '{' && d++ === 0) a = i; if (s[i] === '}' && --d === 0) l.push(s.slice(a, i + 1)); } return l; }, slotNo = (n) => { const m = /^(\w+)\.(\w+)$/.exec(n); return m[1] === 'hotbar' ? Number(m[2]) : m[1] === 'inventory' ? 9 + Number(m[2]) : m[1] === 'container' ? Number(m[2]) : { feet: 100, legs: 101, chest: 102, head: 103, offhand: -106 }[m[2]]; };
+const at = (list, n) => stacks(list).find((x) => new RegExp(`Slot: ?${n}b`).test(x)), put = (list, n, x) => `[${[...stacks(list).filter((y) => !new RegExp(`Slot: ?${n}b`).test(y)), ...(x ? [x.replace(/Slot: ?-?\d+b/, `Slot: ${n}b`)] : [])].join(', ')}]`;
+function game(l) {
+  let m;
+  const note = () => fs.appendFileSync('oyun.txt', `${l}\n`), far = (a, b) => Math.hypot(...a.pos.map((v, i) => v - b.pos[i]));
+  if (l === 'worldborder get') return reply(`The world border is currently ${border.size} block(s) wide`);
+  if ((m = /^worldborder set (\d+)$/.exec(l))) { note(); border.size = Number(m[1]); return reply(`Set the world border to ${m[1]} block(s) wide`); }
+  if ((m = /^worldborder center (\S+) (\S+)$/.exec(l))) { note(); Object.assign(border, { x: Number(m[1]), z: Number(m[2]) }); return reply(`Set the center of the world border to ${m[1]}, ${m[2]}`); }
+  if ((m = /^worldborder damage amount (\S+)$/.exec(l))) { note(); return reply(`Set the world border damage to ${m[1]} per block each second`); }
+  if ((m = /^bossbar add (\S+) (.*)$/.exec(l))) { note(); bars.set(m[1], JSON.parse(m[2]).text); return reply(`Created custom bossbar [${bars.get(m[1])}]`); }
+  if ((m = /^bossbar remove (\S+)$/.exec(l))) { note(); return reply(bars.delete(m[1]) ? 'Removed custom bossbar [x]' : `No bossbar exists with the ID '${m[1]}'`); }
+  if ((m = /^bossbar set (\S+) name (.*)$/.exec(l))) { bars.set(m[1], JSON.parse(m[2]).text); fs.appendFileSync('baslik.txt', `cubuk ${bars.get(m[1])}\n`); return reply(`Custom bossbar [${bars.get(m[1])}] has been renamed`); }
+  if (/^bossbar set /.test(l)) return reply('Custom bossbar [x] has changed value to 1');
+  if ((m = /^effect (give|clear) (\w+) (\S+)/.exec(l))) { note(); return reply(m[1] === 'give' ? `Applied effect ${m[3]} to ${m[2]}` : "Target doesn't have the requested effect"); }
+  if ((m = /^title (\w+) (title|subtitle) (.*)$/.exec(l))) { fs.appendFileSync('baslik.txt', `${m[1]} ${m[2]} ${JSON.parse(m[3]).text}\n`); return reply(`Showing new ${m[2]} for ${m[1]}`); }
+  if ((m = /^title (\w+) times/.exec(l))) return reply(`Changed title display times for ${m[1]}`);
+  if ((m = /^execute as (\w+) at @s run playsound (\S+)/.exec(l))) return reply(`Played sound ${m[2]} to ${m[1]}`);
+  if ((m = /^execute in (\S+) run tp (\w+) (\S+) (\S+) (\S+)/.exec(l))) { note(); const p = men.get(m[2]); if (!p) return reply('No entity was found'); Object.assign(p, { pos: m.slice(3, 6).map(Number), d: dims.indexOf(m[1]) }); return reply(`Teleported ${m[2]} to ${m[3]}, ${m[4]}, ${m[5]}`); }
+  if ((m = /^execute at (\w+) if entity @a\[name=(\w+),distance=\.\.(\S+)\]$/.exec(l))) { const [a, b] = [men.get(m[1]), men.get(m[2])]; return reply(a && b && a.d === b.d && far(a, b) <= Number(m[3]) ? 'Test passed, count: 1' : 'Test failed'); }
+  if ((m = /^summon minecraft:armor_stand (\S+) (\S+) (\S+) \{Tags:\["(\w+)"/.exec(l))) { note(); stands.set(m[4], m.slice(1, 4).map(Number)); return reply('Summoned new Armor Stand'); }
+  if ((m = /^summon (\S+) (\S+) (\S+) (\S+) \{Tags:\["nearlan_dalga"/.exec(l))) { note(); if (/bozuk/.test(m[1])) return reply('Unable to summon entity'); mobs.push(m[1]); return reply('Summoned new Zombie'); }
+  if (l === 'execute if entity @a[tag=nearlan_yok]') return reply('Test failed');
+  if (l === 'execute if entity @e[tag=nearlan_dalga]') return reply(mobs.length ? `Test passed, count: ${mobs.length}` : 'Test failed');
+  if (/^kill @e\[tag=nearlan_dalga\]$/.test(l)) { note(); const n = mobs.splice(0).length; return reply(n ? `Killed ${n} entities` : 'No entity was found'); }
+  if ((m = /^oldur (\d+)$/.exec(l))) { mobs.splice(0, Number(m[1])); return undefined; }
+  if ((m = /^fill (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) minecraft:(\w+)(?: (keep|replace minecraft:(\w+)))?$/.exec(l))) {
+    if (!/ sessiz$/.test(l)) note();
+    if (fs.existsSync('yuklenmedi.txt')) return reply('That position is not loaded');
+    let n = 0;
+    for (const c of cells(m.slice(1, 7).map(Number))) { const was = solid.get(c) ?? (blocks.has(c) ? 'chest' : 'air'); if ((m[8] === 'keep' && was !== 'air') || (m[9] && was !== m[9]) || was === m[7]) continue; n++; if (m[7] === 'air') { solid.delete(c); blocks.delete(c); chests.delete(c); } else solid.set(c, m[7]); }
+    fs.writeFileSync('bloklar.txt', String(solid.size));
+    return reply(n ? `Successfully filled ${n} block(s)` : 'No blocks were filled');
+  }
+  if ((m = /^dag (\S+ \S+ \S+)$/.exec(l))) { solid.set(m[1], 'stone'); return undefined; }
+  if ((m = /^loot insert (\S+ \S+ \S+) loot (\S+)$/.exec(l))) { note(); if (!chests.has(m[1])) return reply('The target block is not a container'); if (m[2].endsWith('bos')) return reply('Dropped 0 items from loot table x'); const had = stacks(chests.get(m[1])).length; for (let i = 0; i < 3 && had + i < 24; i++) chests.set(m[1], put(chests.get(m[1]), had + i, `{Slot: 0b, id: "${m[2].split(':')[0]}:esya${i}", count: 2}`)); return reply(`Dropped 6 items from loot table ${m[2]}`); }
+  if ((m = /^data get block (\S+ \S+ \S+) Items$/.exec(l))) return reply(chests.has(m[1]) ? `${m[1].replaceAll(' ', ', ')} has the following block data: ${chests.get(m[1])}` : 'The target block is not a block entity');
+  if ((m = /^item replace block (\S+ \S+ \S+) (\S+) with (\S+)(?: (\d+))?$/.exec(l))) { note(); chests.set(m[1], put(chests.get(m[1]), slotNo(m[2]), `{Slot: 0b, id: "${m[3]}", count: ${m[4] ?? 1}}`)); return reply('Replaced a slot at x with [y]'); }
+  if ((m = /^item replace block (\S+ \S+ \S+) (\S+) from entity (\w+) (\S+)$/.exec(l))) { chests.set(m[1], put(chests.get(m[1]), slotNo(m[2]), at(men.get(m[3]).inv, slotNo(m[4])))); return reply('Replaced a slot at x with [y]'); }
+  if ((m = /^item replace entity (\w+) (\S+) from block (\S+ \S+ \S+) (\S+)$/.exec(l))) { if (!chests.has(m[3]) || !men.has(m[1])) return reply('Source position is not a container'); men.get(m[1]).inv = put(men.get(m[1]).inv, slotNo(m[2]), at(chests.get(m[3]), slotNo(m[4]))); return reply('Replaced a slot on x with [y]'); }
+  if ((m = /^clear (\w+)$/.exec(l))) { note(); men.get(m[1]).inv = '[]'; return reply('Removed 3 item(s) from player x'); }
+  if ((m = /^setblock (\S+ \S+ \S+) minecraft:(\w+)( keep)?$/.exec(l)) && m[2] !== 'chest') { note(); if (m[2] === 'air') { blocks.delete(m[1]); chests.delete(m[1]); } else { blocks.set(m[1], `minecraft:${m[2]}`); if (m[2] === 'barrel') chests.set(m[1], '[]'); if (m[2] === 'sea_lantern') solid.set(m[1], m[2]); } return reply(`Changed the block at ${m[1]}`); }
+  if ((m = /^execute if data entity (\w+) SelectedItem$/.exec(l))) return reply(at(men.get(m[1])?.inv ?? '[]', 0) ? 'Test passed, count: 1' : 'Test failed');
+  if (/^(tag|spreadplayers .*nearlan_oyun|execute at \w+ run particle|execute as @e\[type=minecraft:item)/.test(l)) { note(); return undefined; }
+  if ((m = /^execute at (\w+) run playsound/.exec(l))) return reply('Played sound x to y');
+  if ((m = /^spreadplayers (\S+) (\S+) 0 6 false @e/.exec(l))) { const tag = /tag=(\w+)/.exec(l)[1]; if (fs.existsSync('deniz.txt')) return reply('Could not spread 1 entity/entities around 0, 0 (too many entities for space - try using spread of at most 0.0)'); stands.set(tag, [Number(m[1]) + 2.5, 71, Number(m[2]) - 1.5]); return reply(`Spread 1 player(s) around ${m[1]}, ${m[2]} with an average distance of 0.00 blocks apart`); }
+  if ((m = /^data get entity @e\[type=minecraft:armor_stand,tag=(\w+),limit=1\] Pos$/.exec(l))) { const stand = stands.get(m[1]); return reply(stand ? `Armor Stand has the following entity data: [${stand.map((v) => `${Number.isInteger(v) ? v.toFixed(1) : v}d`).join(', ')}]` : 'No entity was found'); }
+  if ((m = /^setblock (\S+ \S+ \S+) (minecraft:chest)$/.exec(l))) { note(); blocks.set(m[1], m[2]); chests.set(m[1], '[]'); return reply(`Changed the block at ${m[1].replaceAll(' ', ', ')}`); }
+  if ((m = /^execute if block (\S+ \S+ \S+) (\S+)$/.exec(l))) return reply(blocks.get(m[1]) === m[2] ? 'Test passed' : 'Test failed');
+  if ((m = /^kill @e\[type=minecraft:armor_stand,tag=(\w+)/.exec(l))) { stands.delete(m[1]); return reply('Killed Armor Stand'); }
+  if ((m = /^tellraw @a (.*)$/.exec(l))) { fs.appendFileSync('baslik.txt', `herkes > ${JSON.parse(m[1]).text}\n`); return undefined; }
+  if ((m = /^de (\w+) (.*)$/.exec(l))) return say(`<${m[1]}> ${m[2]}`);
+  return undefined;
+}
 let level = conf.difficulty ?? 'normal', ms = 20, frozen = false;
 const big = (s) => s[0].toUpperCase() + s.slice(1), dims = ['minecraft:overworld', 'minecraft:the_nether', 'minecraft:the_end'], modes = ['survival', 'creative', 'adventure', 'spectator'];
 function ask(l) {
@@ -49,7 +108,8 @@ function ask(l) {
   if ((m = /^ol (\w+)$/.exec(l))) { const p = men.get(m[1]); p.death = { d: p.d, pos: p.pos.map(Math.floor) }; p.inv = '[]'; return say(`${m[1]} fell from a high place`); }
   if ((m = /^dus (\w+)$/.exec(l))) { men.delete(m[1]); say(`${m[1]} lost connection: Disconnected`); return say(`${m[1]} left the game`); }
   if ((m = /^bak (\w+) (\S+)$/.exec(l))) { men.get(m[1]).yaw = Number(m[2]); return undefined; }
-  if ((m = /^execute as (\w+) run data get entity @s (Pos|Rotation|Dimension)$/.exec(l))) { const p = men.get(m[1]); return p && reply(`${m[1]} has the following entity data: ${{ Pos: `[${p.pos.map((x) => `${Number.isInteger(x) ? x.toFixed(1) : x}d`).join(', ')}]`, Rotation: `[${(p.yaw ?? 0).toFixed(1)}f, 3.5f]`, Dimension: `"${dims[p.d]}"` }[m[2]]}`); }
+  if ((m = /^execute as (\w+) run data get entity @s (Pos|Rotation|Dimension|playerGameType|Health)$/.exec(l))) { const p = men.get(m[1]); return p && reply(`${m[1]} has the following entity data: ${{ Pos: `[${p.pos.map((x) => `${Number.isInteger(x) ? x.toFixed(1) : x}d`).join(', ')}]`, Rotation: `[${(p.yaw ?? 0).toFixed(1)}f, 3.5f]`, Dimension: `"${dims[p.d]}"`, playerGameType: p.mode, Health: p.out ? '0.0f' : '20.0f' }[m[2]]}`); }
+  if ((m = /^(yat|kalk) (\w+)$/.exec(l))) { men.get(m[2]).out = m[1] === 'yat'; return undefined; } // ölüm ekranında durur, yeniden canlanır
   if ((m = /^title (\w+) actionbar (.*)$/.exec(l))) { fs.appendFileSync('baslik.txt', `${m[1]} ${JSON.parse(m[2]).text ?? ''}\n`); return reply(`Showing new actionbar title for ${m[1]}`); }
   if ((m = /^tellraw (\w+) (.*)$/.exec(l))) { fs.appendFileSync('baslik.txt', `${m[1]} > ${JSON.parse(m[2]).text}\n`); return undefined; }
   if ((m = /^kick (\w+)/.exec(l))) { men.delete(m[1]); say(`${m[1]} lost connection: Kicked by an operator`); say(`${m[1]} left the game`); return reply(`Kicked ${m[1]}: Kicked by an operator`); }
@@ -64,6 +124,8 @@ function ask(l) {
   if (l === 'kill @e[type=item,tag=!nearlan_olum]') { const n = lying; lying = 0; return reply(`Killed ${n} entities`); }
   if (l === 'execute if entity @e[type=item]') return reply('Test failed');
   if ((m = /^forceload (add|remove) (-?\d+) (-?\d+) (-?\d+) (-?\d+)$/.exec(l))) {
+    fs.appendFileSync('acik.txt', `${l}\n`);
+    if (fs.existsSync('zaten.txt') && m[1] === 'add') return reply('No chunks were marked for force loading');
     const [a, b, c, d] = m.slice(2).map((x) => Math.floor(Number(x) / 16)), n = (c - a + 1) * (d - b + 1);
     if (m[1] === 'add') for (let x = a; x <= c; x++) for (let z = b; z <= d; z++) { // oluşturulan parçanın bölge dosyasındaki yeri dolar
       const f = path.join(world, 'region', `r.${x >> 5}.${z >> 5}.mca`), r = fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(8192);
@@ -98,7 +160,7 @@ function ask(l) {
   if ((m = /^execute as @a run data get entity @s (\w+)$/.exec(l))) for (const [n, p] of men) {
     if (m[1] === 'equipment') { reply('Found no elements matching equipment'); continue; }
     if (m[1] === 'LastDeathLocation' && !p.death) { reply('Found no elements matching LastDeathLocation'); continue; }
-    reply(`${n} has the following entity data: ${{ Pos: () => `[${p.pos.map((x) => `${Number.isInteger(x) ? x.toFixed(1) : x}d`).join(', ')}]`, Dimension: () => `"${dims[p.d]}"`, playerGameType: () => String(p.mode), LastDeathLocation: () => `{pos: [I; ${p.death.pos.join(', ')}], dimension: "${dims[p.death.d]}"}` }[m[1]]()}`);
+    reply(`${n} has the following entity data: ${{ Pos: () => `[${p.pos.map((x) => `${Number.isInteger(x) ? x.toFixed(1) : x}d`).join(', ')}]`, Dimension: () => `"${dims[p.d]}"`, playerGameType: () => String(p.mode), Rotation: () => `[${(p.yaw ?? 0).toFixed(1)}f, 3.5f]`, LastDeathLocation: () => `{pos: [I; ${p.death.pos.join(', ')}], dimension: "${dims[p.death.d]}"}` }[m[1]]()}`);
   }
   return undefined;
 }
@@ -121,6 +183,7 @@ process.stdin.on('data', (d) => {
     if (l === 'save-on') { saving = true; reply('Automatic saving is now enabled'); }
     if (l.startsWith('save-all')) { save(); reply('Saving the game (this may take a moment!)'); reply('Saved the game'); }
     ask(l);
+    game(l);
   }
 });
 process.stdin.on('end', () => { save(); process.exit(0); });
